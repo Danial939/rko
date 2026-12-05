@@ -1,0 +1,108 @@
+from datetime import datetime
+from sqlalchemy import select, text
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from .config import settings
+from .models import Base, ConversationMessage, Lead, OfferTemplate, Reminder
+
+settings.ensure_data_dir()
+engine = create_async_engine(settings.database_url)
+Session = async_sessionmaker(engine, expire_on_commit=False, class_=AsyncSession)
+
+
+async def init_db() -> None:
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+        # Lightweight forward migration for databases created by the first version.
+        if settings.database_url.startswith("sqlite"):
+            existing = {row[1] for row in (await conn.execute(text("PRAGMA table_info(leads)"))).all()}
+            for column, sql_type in {"offer_id": "INTEGER", "partner_reward": "FLOAT", "expense": "FLOAT DEFAULT 0"}.items():
+                if column not in existing:
+                    await conn.execute(text(f"ALTER TABLE leads ADD COLUMN {column} {sql_type}"))
+
+
+async def add_lead(owner_id: int, **values) -> Lead:
+    async with Session() as session:
+        lead = Lead(owner_id=owner_id, **values)
+        session.add(lead)
+        await session.commit(); await session.refresh(lead)
+        return lead
+
+
+async def get_lead(owner_id: int, lead_id: int) -> Lead | None:
+    async with Session() as session:
+        return await session.scalar(select(Lead).where(Lead.id == lead_id, Lead.owner_id == owner_id))
+
+
+async def list_leads(owner_id: int, status: str | None = None, limit: int = 20) -> list[Lead]:
+    async with Session() as session:
+        q = select(Lead).where(Lead.owner_id == owner_id).order_by(Lead.due_at.is_(None), Lead.due_at, Lead.updated_at.desc()).limit(limit)
+        if status: q = q.where(Lead.status == status)
+        return list((await session.scalars(q)).all())
+
+async def add_offer(owner_id: int, **values) -> OfferTemplate:
+    async with Session() as session:
+        item = OfferTemplate(owner_id=owner_id, **values)
+        session.add(item); await session.commit(); await session.refresh(item)
+        return item
+
+async def get_offer(owner_id: int, offer_id: int) -> OfferTemplate | None:
+    async with Session() as session:
+        return await session.scalar(select(OfferTemplate).where(OfferTemplate.id == offer_id, OfferTemplate.owner_id == owner_id))
+
+async def update_offer(owner_id: int, offer_id: int, **values) -> OfferTemplate | None:
+    async with Session() as session:
+        item = await session.scalar(select(OfferTemplate).where(OfferTemplate.id == offer_id, OfferTemplate.owner_id == owner_id))
+        if not item: return None
+        for key, value in values.items(): setattr(item, key, value)
+        await session.commit(); await session.refresh(item)
+        return item
+
+async def delete_offer(owner_id: int, offer_id: int) -> bool:
+    async with Session() as session:
+        item = await session.scalar(select(OfferTemplate).where(OfferTemplate.id == offer_id, OfferTemplate.owner_id == owner_id))
+        if not item: return False
+        await session.delete(item); await session.commit()
+        return True
+
+async def list_offers(owner_id: int) -> list[OfferTemplate]:
+    async with Session() as session:
+        return list((await session.scalars(select(OfferTemplate).where(OfferTemplate.owner_id == owner_id, OfferTemplate.active.is_(True)).order_by(OfferTemplate.platform, OfferTemplate.name))).all())
+
+
+async def update_lead(owner_id: int, lead_id: int, **values) -> Lead | None:
+    async with Session() as session:
+        lead = await session.scalar(select(Lead).where(Lead.id == lead_id, Lead.owner_id == owner_id))
+        if not lead: return None
+        for key, value in values.items(): setattr(lead, key, value)
+        await session.commit(); await session.refresh(lead)
+        return lead
+
+
+async def add_reminder(owner_id: int, lead_id: int, message: str, remind_at: datetime) -> Reminder:
+    async with Session() as session:
+        item = Reminder(owner_id=owner_id, lead_id=lead_id, message=message, remind_at=remind_at)
+        session.add(item); await session.commit(); await session.refresh(item)
+        return item
+
+
+async def pending_reminders() -> list[Reminder]:
+    async with Session() as session:
+        return list((await session.scalars(select(Reminder).where(Reminder.sent_at.is_(None)))).all())
+
+
+async def mark_reminder_sent(reminder_id: int) -> None:
+    async with Session() as session:
+        item = await session.get(Reminder, reminder_id)
+        if item: item.sent_at = datetime.utcnow(); await session.commit()
+
+
+async def add_chat_message(owner_id: int, role: str, content: str) -> None:
+    async with Session() as session:
+        session.add(ConversationMessage(owner_id=owner_id, role=role, content=content[:4000]))
+        await session.commit()
+
+
+async def recent_chat(owner_id: int, limit: int = 12) -> list[ConversationMessage]:
+    async with Session() as session:
+        rows = list((await session.scalars(select(ConversationMessage).where(ConversationMessage.owner_id == owner_id).order_by(ConversationMessage.created_at.desc()).limit(limit))).all())
+        return list(reversed(rows))
