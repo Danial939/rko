@@ -7,7 +7,7 @@
 
 ## 2. Railway
 1. New Project → Deploy from GitHub repo → выберите репозиторий.
-2. Railway подхватит `railway.json` и `Dockerfile`: сборка через Dockerfile, команда запуска `python -m app.main`.
+2. Railway подхватит `railway.json` и `Dockerfile`: сборка через Dockerfile, команда запуска задана в Dockerfile.
 3. Вкладка Variables → добавьте:
    - BOT_TOKEN = токен от @BotFather
    - OWNER_TELEGRAM_ID = ваш numeric ID
