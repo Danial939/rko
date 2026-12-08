@@ -404,6 +404,8 @@ async def main():
     port=int(os.environ.get("PORT","8080"))
     runner=web.AppRunner(webapp.make_app(create_reminder)); await runner.setup()
     await web.TCPSite(runner,"0.0.0.0",port).start(); logging.info("Mini App on port %s", port)
-    if settings.webapp_url: await bot.set_chat_menu_button(menu_button=MenuButtonWebApp(text="Приложение",web_app=WebAppInfo(url=settings.webapp_url)))
+    if settings.webapp_base:
+        try: await bot.set_chat_menu_button(menu_button=MenuButtonWebApp(text="Приложение",web_app=WebAppInfo(url=settings.webapp_base)))
+        except Exception as exc: logging.warning("Не удалось поставить кнопку мини-аппа: %s", exc)
     await dp.start_polling(bot)
 if __name__=="__main__": logging.basicConfig(level=logging.INFO); asyncio.run(main())

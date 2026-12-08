@@ -13,6 +13,13 @@ class Settings(BaseSettings):
     tokenfast_model: str = "qwen3.8-flash"
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
+    @property
+    def webapp_base(self) -> str:
+        url = self.webapp_url.strip().rstrip("/")
+        if url and not url.startswith(("http://", "https://")):
+            url = "https://" + url
+        return url
+
     def ensure_data_dir(self) -> None:
         if self.database_url.startswith("sqlite"):
             Path("data").mkdir(exist_ok=True)
