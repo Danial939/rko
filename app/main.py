@@ -382,6 +382,26 @@ async def urgent(m:Message):
     xs=[x for x in await db.list_leads(m.from_user.id,limit=1000) if x.due_at and x.due_at<=datetime.now()+timedelta(days=7) and x.status not in DONE|{"Отказ","Архив"}]
     await m.answer("<b>Срок в ближайшие 7 дней</b>\n\n"+("\n\n".join(lead_card(x) for x in xs) if xs else "Нет срочных задач."))
 
+@router.message(F.document)
+async def import_db(m:Message):
+    """Владелец отправляет файл .db боту: база объединяется с текущей, дубли не создаются."""
+    if not allowed(m.from_user.id): return
+    if not (m.document.file_name or "").endswith(".db"):
+        await m.answer("Чтобы объединить базу, отправьте файл с расширением .db"); return
+    import tempfile
+    from pathlib import Path
+    from . import merge_db
+    tmp=Path(tempfile.gettempdir())/f"import_{m.document.file_unique_id}.db"
+    await bot.download(m.document,destination=tmp)
+    try:
+        target=settings.database_url.split(":///",1)[1]
+        stats=merge_db.merge(str(tmp),target)
+    except Exception as exc:
+        await m.answer(f"Не смог объединить базу: {exc}"); return
+    finally:
+        tmp.unlink(missing_ok=True)
+    await m.answer("✅ База объединена с текущей.\n\n"+"\n".join(f"{k}: {v}" for k,v in stats.items() if k!="backup")+"\n\nНовые записи уже видны в мини-аппе.")
+
 scheduler=AsyncIOScheduler(timezone=MOSCOW); bot:Bot
 async def deliver(rid):
     r=next((x for x in await db.pending_reminders() if x.id==rid),None)

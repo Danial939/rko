@@ -1,0 +1,100 @@
+"""
+Слияние офферов, лидов и напоминаний из одной SQLite-базы в другую.
+
+Использование:
+    python -m app.merge_db ИСТОЧНИК.db ЦЕЛЬ.db
+
+- Ничего не удаляет и не меняет существующие записи в ЦЕЛИ.
+- Оффер считается дублем, если совпали владелец, название и площадка.
+- Лид считается дублем, если совпали владелец, клиент, оффер и дата создания.
+- Новые записи получают новые id, связи (оффер лида, лид напоминания) переписываются.
+- Перед записью создаётся резервная копия ЦЕЛИ рядом с ней (*.backup.db).
+"""
+import shutil
+import sqlite3
+import sys
+from pathlib import Path
+
+
+def columns(conn, table):
+    return [row[1] for row in conn.execute(f"PRAGMA table_info({table})")]
+
+
+def copy_row(src, dst, table, row, overrides):
+    cols = [c for c in columns(src, table) if c != "id"]
+    values = [overrides.get(c, row[c]) for c in cols]
+    placeholders = ",".join("?" * len(cols))
+    cur = dst.execute(
+        f"INSERT INTO {table} ({','.join(cols)}) VALUES ({placeholders})", values
+    )
+    return cur.lastrowid
+
+
+def merge(source_path: str, target_path: str) -> dict:
+    target = Path(target_path)
+    backup = target.with_suffix(".backup.db")
+    shutil.copy2(target, backup)
+
+    src = sqlite3.connect(source_path)
+    src.row_factory = sqlite3.Row
+    dst = sqlite3.connect(target_path)
+    dst.row_factory = sqlite3.Row
+    stats = {"offers_added": 0, "offers_matched": 0, "leads_added": 0, "leads_matched": 0, "reminders_added": 0}
+
+    try:
+        offer_map = {}
+        for o in src.execute("SELECT * FROM offer_templates"):
+            found = dst.execute(
+                "SELECT id FROM offer_templates WHERE owner_id=? AND name=? AND platform=?",
+                (o["owner_id"], o["name"], o["platform"]),
+            ).fetchone()
+            if found:
+                offer_map[o["id"]] = found["id"]
+                stats["offers_matched"] += 1
+            else:
+                offer_map[o["id"]] = copy_row(src, dst, "offer_templates", o, {})
+                stats["offers_added"] += 1
+
+        lead_map = {}
+        for l in src.execute("SELECT * FROM leads"):
+            found = dst.execute(
+                "SELECT id FROM leads WHERE owner_id=? AND full_name=? AND offer=? AND created_at=?",
+                (l["owner_id"], l["full_name"], l["offer"], l["created_at"]),
+            ).fetchone()
+            if found:
+                lead_map[l["id"]] = found["id"]
+                stats["leads_matched"] += 1
+            else:
+                new_offer = offer_map.get(l["offer_id"]) if l["offer_id"] else None
+                lead_map[l["id"]] = copy_row(src, dst, "leads", l, {"offer_id": new_offer})
+                stats["leads_added"] += 1
+
+        for r in src.execute("SELECT * FROM reminders"):
+            new_lead = lead_map.get(r["lead_id"])
+            if not new_lead:
+                continue
+            exists = dst.execute(
+                "SELECT 1 FROM reminders WHERE lead_id=? AND message=? AND remind_at=?",
+                (new_lead, r["message"], r["remind_at"]),
+            ).fetchone()
+            if not exists:
+                copy_row(src, dst, "reminders", r, {"lead_id": new_lead})
+                stats["reminders_added"] += 1
+
+        dst.commit()
+    except Exception:
+        dst.rollback()
+        raise
+    finally:
+        src.close()
+        dst.close()
+    stats["backup"] = str(backup)
+    return stats
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 3:
+        print(__doc__)
+        sys.exit(1)
+    for key, value in merge(sys.argv[1], sys.argv[2]).items():
+        print(f"{key}: {value}")
