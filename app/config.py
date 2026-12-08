@@ -7,6 +7,7 @@ class Settings(BaseSettings):
     owner_telegram_id: int | None = None
     database_url: str = "sqlite+aiosqlite:///data/rko_manager.db"
     timezone: str = "Europe/Moscow"
+    webapp_url: str = ""
     tokenfast_api_key: str = ""
     tokenfast_base_url: str = "https://tokenfast.click/v1"
     tokenfast_model: str = "qwen3.8-flash"

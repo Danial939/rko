@@ -396,5 +396,14 @@ async def restore_reminders():
 async def main():
     global bot
     if not settings.bot_token: raise RuntimeError("Заполните BOT_TOKEN в .env")
-    await db.init_db(); bot=Bot(settings.bot_token,default=DefaultBotProperties(parse_mode="HTML")); dp=Dispatcher(); dp.include_router(router); scheduler.start(); await restore_reminders(); await dp.start_polling(bot)
+    await db.init_db(); bot=Bot(settings.bot_token,default=DefaultBotProperties(parse_mode="HTML")); dp=Dispatcher(); dp.include_router(router); scheduler.start(); await restore_reminders()
+    import os
+    from aiohttp import web
+    from aiogram.types import MenuButtonWebApp, WebAppInfo
+    from . import webapp
+    port=int(os.environ.get("PORT","8080"))
+    runner=web.AppRunner(webapp.make_app(create_reminder)); await runner.setup()
+    await web.TCPSite(runner,"0.0.0.0",port).start(); logging.info("Mini App on port %s", port)
+    if settings.webapp_url: await bot.set_chat_menu_button(menu_button=MenuButtonWebApp(text="Приложение",web_app=WebAppInfo(url=settings.webapp_url)))
+    await dp.start_polling(bot)
 if __name__=="__main__": logging.basicConfig(level=logging.INFO); asyncio.run(main())
