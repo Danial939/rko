@@ -14,7 +14,7 @@ from .config import settings
 
 router=Router(); MOSCOW=ZoneInfo(settings.timezone)
 PLATFORMS=["LeadGid","RKP Group","Pampadu","FCN","Другая"]; TYPES=["РКО","МФО","Кредит","Карта","Другое"]
-STATUSES=["В работе","Ждёт курьера","Идёт в банк","Получил (без ЦД)","Выполнил ЦД","Выполнил","Отказ","Архив"]; DONE={"Выполнил","Выполнил ЦД"}
+STATUSES=["В работе","Ожидание выплаты","Завершен","Отказ"]; DONE={"Завершен"}
 class OfferForm(StatesGroup):
     platform=State(); platform_text=State(); kind=State(); kind_text=State(); name=State(); url=State(); reward=State(); payout=State(); target=State()
 class LeadForm(StatesGroup):

@@ -15,6 +15,9 @@ import sqlite3
 import sys
 from pathlib import Path
 
+# Должно совпадать с app/database.py
+STATUS_MAP = {"Выполнил": "Завершен", "Выполнил ЦД": "Завершен", "Архив": "Завершен", "Получил (без ЦД)": "Ожидание выплаты", "Идёт в банк": "Ожидание выплаты", "Ждёт курьера": "В работе"}
+
 
 def columns(conn, table):
     return [row[1] for row in conn.execute(f"PRAGMA table_info({table})")]
@@ -66,7 +69,8 @@ def merge(source_path: str, target_path: str) -> dict:
                 stats["leads_matched"] += 1
             else:
                 new_offer = offer_map.get(l["offer_id"]) if l["offer_id"] else None
-                lead_map[l["id"]] = copy_row(src, dst, "leads", l, {"offer_id": new_offer})
+                new_status = STATUS_MAP.get(l["status"], l["status"])
+                lead_map[l["id"]] = copy_row(src, dst, "leads", l, {"offer_id": new_offer, "status": new_status})
                 stats["leads_added"] += 1
 
         for r in src.execute("SELECT * FROM reminders"):

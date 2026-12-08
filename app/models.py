@@ -25,6 +25,10 @@ class Lead(Base):
     status: Mapped[str] = mapped_column(String(80), default="В работе", index=True)
     due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=False), nullable=True, index=True)
     notes: Mapped[str] = mapped_column(Text, default="")
+    source: Mapped[str] = mapped_column(String(80), default="")
+    phone: Mapped[str] = mapped_column(String(40), default="")
+    tg_username: Mapped[str] = mapped_column(String(80), default="")
+    cards: Mapped[str] = mapped_column(String(200), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
     reminders: Mapped[list["Reminder"]] = relationship(back_populates="lead", cascade="all, delete-orphan")
@@ -42,6 +46,8 @@ class OfferTemplate(Base):
     client_payout: Mapped[float] = mapped_column(Float, default=0)
     target_action: Mapped[str] = mapped_column(Text, default="")
     active: Mapped[bool] = mapped_column(Boolean, default=True)
+    requires: Mapped[str] = mapped_column(String(200), default="")
+    icon: Mapped[str] = mapped_column(String(8), default="🏦")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 
@@ -64,3 +70,14 @@ class ConversationMessage(Base):
     role: Mapped[str] = mapped_column(String(20))
     content: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+
+
+class Note(Base):
+    """Личный кабинет: памятки о ЦД, выплатах и прочем."""
+    __tablename__ = "notes"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    owner_id: Mapped[int] = mapped_column(Integer, index=True)
+    category: Mapped[str] = mapped_column(String(40), default="Прочее")
+    title: Mapped[str] = mapped_column(String(160), default="")
+    body: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)

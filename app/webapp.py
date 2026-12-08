@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import json
+import re
 import time
 from datetime import datetime
 from pathlib import Path
@@ -11,10 +12,14 @@ from aiohttp import web
 from . import database as db
 from .config import settings
 
-STATUSES = ["В работе", "Ждёт курьера", "Идёт в банк", "Получил (без ЦД)", "Выполнил ЦД", "Выполнил", "Отказ", "Архив"]
+STATUSES = ["В работе", "Ожидание выплаты", "Завершен", "Отказ"]
+NOTE_CATEGORIES = ["ЦД", "Выплаты", "Прочее"]
 PAGE = Path(__file__).parent / "miniapp" / "index.html"
-LEAD_EDITABLE = {"full_name", "status", "due_at", "expense", "payout", "partner_reward", "notes", "target_action", "url"}
-OFFER_FIELDS = {"name", "platform", "lead_type", "referral_url", "partner_reward", "client_payout", "target_action"}
+LEAD_EDITABLE = {"full_name", "status", "due_at", "expense", "payout", "partner_reward", "notes",
+                 "target_action", "url", "source", "phone", "tg_username", "cards"}
+OFFER_FIELDS = {"name", "platform", "lead_type", "referral_url", "partner_reward", "client_payout",
+                "target_action", "requires", "icon"}
+NOTE_FIELDS = {"category", "title", "body"}
 NUMERIC = {"expense", "payout", "partner_reward", "client_payout"}
 
 
@@ -45,6 +50,25 @@ def parse_dt(v):
     return datetime.fromisoformat(v) if v else None
 
 
+def as_list(v) -> str:
+    """Список карт/требований хранится строкой через запятую."""
+    if isinstance(v, list):
+        return ",".join(x.strip() for x in v if x and str(x).strip())
+    return (v or "").strip()
+
+
+def split_list(s) -> list[str]:
+    return [x for x in (s or "").split(",") if x]
+
+
+def clean_phone(v) -> str:
+    return re.sub(r"[^\d+]", "", v or "")
+
+
+def clean_username(v) -> str:
+    return (v or "").strip().lstrip("@").strip()
+
+
 def lead_json(x) -> dict:
     partner, payout, expense = x.partner_reward or 0, x.payout or 0, x.expense or 0
     return {
@@ -52,7 +76,9 @@ def lead_json(x) -> dict:
         "offer": x.offer, "url": x.url, "full_name": x.full_name, "payout": payout,
         "partner_reward": partner, "expense": expense, "target_action": x.target_action,
         "status": x.status, "due_at": x.due_at.isoformat(timespec="minutes") if x.due_at else None,
-        "notes": x.notes, "profit": partner - payout - expense,
+        "notes": x.notes, "source": x.source or "", "phone": x.phone or "",
+        "tg_username": x.tg_username or "", "cards": split_list(x.cards),
+        "profit": partner - payout - expense, "created_at": x.created_at.isoformat(),
     }
 
 
@@ -61,7 +87,12 @@ def offer_json(o) -> dict:
         "id": o.id, "platform": o.platform, "lead_type": o.lead_type, "name": o.name,
         "referral_url": o.referral_url, "partner_reward": o.partner_reward,
         "client_payout": o.client_payout, "target_action": o.target_action,
+        "requires": split_list(o.requires), "icon": o.icon or "🏦",
     }
+
+
+def note_json(n) -> dict:
+    return {"id": n.id, "category": n.category, "title": n.title, "body": n.body}
 
 
 @web.middleware
@@ -106,6 +137,8 @@ async def create_lead(request):
         partner_reward=offer.partner_reward, expense=parse_num(d.get("expense")),
         target_action=offer.target_action, status="В работе",
         due_at=parse_dt(d.get("due_at")), notes=(d.get("notes") or "").strip(),
+        source=(d.get("source") or "").strip(), phone=clean_phone(d.get("phone")),
+        tg_username=clean_username(d.get("tg_username")), cards=as_list(d.get("cards")),
     )
     return web.json_response(lead_json(x))
 
@@ -125,9 +158,15 @@ async def patch_lead(request):
             values[key] = parse_dt(value)
         elif key in NUMERIC:
             values[key] = parse_num(value)
+        elif key == "phone":
+            values[key] = clean_phone(value)
+        elif key == "tg_username":
+            values[key] = clean_username(value)
+        elif key == "cards":
+            values[key] = as_list(value)
         else:
             values[key] = (value or "").strip()
-    # Клиент «Я» означает, что выплаты клиенту нет (если выплату явно не меняли)
+    # Клиент «Я»: выплаты клиенту нет, если выплату явно не меняли
     if values.get("full_name", "").lower() == "я" and "payout" not in d:
         values["payout"] = 0.0
     x = await db.update_lead(uid, int(request.match_info["id"]), **values)
@@ -161,7 +200,8 @@ async def create_offer(request):
         uid, platform=(d.get("platform") or "").strip(), lead_type=(d.get("lead_type") or "РКО").strip(),
         name=(d.get("name") or "").strip(), referral_url=(d.get("referral_url") or "").strip(),
         partner_reward=parse_num(d.get("partner_reward")), client_payout=parse_num(d.get("client_payout")),
-        target_action=(d.get("target_action") or "").strip(),
+        target_action=(d.get("target_action") or "").strip(), requires=as_list(d.get("requires")),
+        icon=(d.get("icon") or "🏦").strip()[:8],
     )
     return web.json_response(offer_json(o))
 
@@ -171,12 +211,59 @@ async def patch_offer(request):
     d = await request.json()
     values = {}
     for key, value in d.items():
-        if key in OFFER_FIELDS:
-            values[key] = parse_num(value) if key in NUMERIC else (value or "").strip()
+        if key not in OFFER_FIELDS:
+            continue
+        if key in NUMERIC:
+            values[key] = parse_num(value)
+        elif key == "requires":
+            values[key] = as_list(value)
+        elif key == "icon":
+            values[key] = (value or "🏦").strip()[:8]
+        else:
+            values[key] = (value or "").strip()
     o = await db.update_offer(uid, int(request.match_info["id"]), **values)
     if not o:
         return web.json_response({"error": "Оффер не найден"}, status=404)
     return web.json_response(offer_json(o))
+
+
+async def delete_offer(request):
+    """Мягкое удаление: оффер скрывается, а лиды, которые на него ссылаются, остаются."""
+    o = await db.update_offer(request["uid"], int(request.match_info["id"]), active=False)
+    if not o:
+        return web.json_response({"error": "Оффер не найден"}, status=404)
+    return web.json_response({"ok": True})
+
+
+async def list_notes(request):
+    return web.json_response([note_json(n) for n in await db.list_notes(request["uid"])])
+
+
+async def create_note(request):
+    d = await request.json()
+    category = d.get("category") if d.get("category") in NOTE_CATEGORIES else "Прочее"
+    n = await db.add_note(request["uid"], category=category,
+                          title=(d.get("title") or "").strip() or "Без названия",
+                          body=(d.get("body") or "").strip())
+    return web.json_response(note_json(n))
+
+
+async def patch_note(request):
+    d = await request.json()
+    values = {k: (v or "").strip() for k, v in d.items() if k in NOTE_FIELDS}
+    if "category" in values and values["category"] not in NOTE_CATEGORIES:
+        values["category"] = "Прочее"
+    n = await db.update_note(request["uid"], int(request.match_info["id"]), **values)
+    if not n:
+        return web.json_response({"error": "Заметка не найдена"}, status=404)
+    return web.json_response(note_json(n))
+
+
+async def delete_note(request):
+    ok = await db.delete_note(request["uid"], int(request.match_info["id"]))
+    if not ok:
+        return web.json_response({"error": "Заметка не найдена"}, status=404)
+    return web.json_response({"ok": True})
 
 
 def make_app(schedule_reminder) -> web.Application:
@@ -190,4 +277,9 @@ def make_app(schedule_reminder) -> web.Application:
     app.router.add_get("/api/offers", list_offers)
     app.router.add_post("/api/offers", create_offer)
     app.router.add_patch(r"/api/offers/{id:\d+}", patch_offer)
+    app.router.add_delete(r"/api/offers/{id:\d+}", delete_offer)
+    app.router.add_get("/api/notes", list_notes)
+    app.router.add_post("/api/notes", create_note)
+    app.router.add_patch(r"/api/notes/{id:\d+}", patch_note)
+    app.router.add_delete(r"/api/notes/{id:\d+}", delete_note)
     return app

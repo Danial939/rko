@@ -2,7 +2,14 @@ from datetime import datetime
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from .config import settings
-from .models import Base, ConversationMessage, Lead, OfferTemplate, Reminder
+from .models import Base, ConversationMessage, Lead, Note, OfferTemplate, Reminder
+
+SQLITE_NEW_COLUMNS = {
+    "leads": {"source": "VARCHAR(80) DEFAULT ''", "phone": "VARCHAR(40) DEFAULT ''", "tg_username": "VARCHAR(80) DEFAULT ''", "cards": "VARCHAR(200) DEFAULT ''"},
+    "offer_templates": {"requires": "VARCHAR(200) DEFAULT ''", "icon": "VARCHAR(8) DEFAULT '🏦'"},
+}
+# Старые статусы переносятся в новые, данные не теряются.
+STATUS_MAP = {"Выполнил": "Завершен", "Выполнил ЦД": "Завершен", "Архив": "Завершен", "Получил (без ЦД)": "Ожидание выплаты", "Идёт в банк": "Ожидание выплаты", "Ждёт курьера": "В работе"}
 
 settings.ensure_data_dir()
 engine = create_async_engine(settings.database_url)
@@ -18,6 +25,13 @@ async def init_db() -> None:
             for column, sql_type in {"offer_id": "INTEGER", "partner_reward": "FLOAT", "expense": "FLOAT DEFAULT 0"}.items():
                 if column not in existing:
                     await conn.execute(text(f"ALTER TABLE leads ADD COLUMN {column} {sql_type}"))
+            for table, cols in SQLITE_NEW_COLUMNS.items():
+                have = {row[1] for row in (await conn.execute(text(f"PRAGMA table_info({table})"))).all()}
+                for column, sql_type in cols.items():
+                    if column not in have:
+                        await conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {sql_type}"))
+            for old, new in STATUS_MAP.items():
+                await conn.execute(text("UPDATE leads SET status=:new WHERE status=:old"), {"new": new, "old": old})
 
 
 async def add_lead(owner_id: int, **values) -> Lead:
@@ -106,3 +120,32 @@ async def recent_chat(owner_id: int, limit: int = 12) -> list[ConversationMessag
     async with Session() as session:
         rows = list((await session.scalars(select(ConversationMessage).where(ConversationMessage.owner_id == owner_id).order_by(ConversationMessage.created_at.desc()).limit(limit))).all())
         return list(reversed(rows))
+
+
+async def list_notes(owner_id: int) -> list[Note]:
+    async with Session() as session:
+        return list((await session.scalars(select(Note).where(Note.owner_id == owner_id).order_by(Note.created_at.desc()))).all())
+
+
+async def add_note(owner_id: int, **values) -> Note:
+    async with Session() as session:
+        item = Note(owner_id=owner_id, **values)
+        session.add(item); await session.commit(); await session.refresh(item)
+        return item
+
+
+async def update_note(owner_id: int, note_id: int, **values) -> Note | None:
+    async with Session() as session:
+        item = await session.scalar(select(Note).where(Note.id == note_id, Note.owner_id == owner_id))
+        if not item: return None
+        for key, value in values.items(): setattr(item, key, value)
+        await session.commit(); await session.refresh(item)
+        return item
+
+
+async def delete_note(owner_id: int, note_id: int) -> bool:
+    async with Session() as session:
+        item = await session.scalar(select(Note).where(Note.id == note_id, Note.owner_id == owner_id))
+        if not item: return False
+        await session.delete(item); await session.commit()
+        return True
