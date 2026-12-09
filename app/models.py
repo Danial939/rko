@@ -48,6 +48,8 @@ class OfferTemplate(Base):
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     requires: Mapped[str] = mapped_column(String(200), default="")
     icon: Mapped[str] = mapped_column(String(8), default="🏦")
+    logo_slug: Mapped[str] = mapped_column(String(80), default="")
+    logo_data: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 
