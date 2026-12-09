@@ -139,6 +139,11 @@ def offer_values(d: dict) -> dict:
     return values
 
 
+def valid_upload(v) -> bool:
+    """Свой логотип, загруженный в форме оффера: картинка до ~300 КБ."""
+    return isinstance(v, str) and v.startswith("data:image/") and len(v) <= 400_000
+
+
 async def fetch_logo(slug: str) -> str:
     """Скачивает логотип один раз и возвращает data-URL. При ошибке — пустая строка (покажем букву)."""
     if not slug:
@@ -273,7 +278,10 @@ async def list_logos(request):
 async def create_offer(request):
     d = await request.json()
     v = offer_values(d)
-    v["logo_data"] = await fetch_logo(v.get("logo_slug", ""))
+    if valid_upload(d.get("logo_data")):
+        v["logo_slug"], v["logo_data"] = "", d["logo_data"]
+    else:
+        v["logo_data"] = await fetch_logo(v.get("logo_slug", ""))
     o = await db.add_offer(
         request["uid"], platform=v.get("platform", ""), lead_type=v.get("lead_type") or "РКО",
         name=v.get("name", ""), referral_url=v.get("referral_url", ""),
@@ -285,9 +293,12 @@ async def create_offer(request):
 
 
 async def patch_offer(request):
-    v = offer_values(await request.json())
+    body = await request.json()
+    v = offer_values(body)
     v.pop("icon", None)
-    if "logo_slug" in v:
+    if valid_upload(body.get("logo_data")):
+        v["logo_slug"], v["logo_data"] = "", body["logo_data"]
+    elif "logo_slug" in v:
         v["logo_data"] = await fetch_logo(v["logo_slug"])
     o = await db.update_offer(request["uid"], int(request.match_info["id"]), **v)
     if not o:

@@ -464,6 +464,7 @@ function offerSheet(o) {
     <label>Название</label><input id="name" value="${esc(v.name)}" placeholder="Например, ЛайкЗайм">
     <label>Логотип оффера <span class="opt">(загружается только здесь)</span></label>
     <div class="logos" id="logoGrid">Загрузка логотипов…</div>
+    <div class="btns" style="margin-top:8px"><button type="button" class="btn ghost" id="pickLogo">📁 Свой логотип (например, МФО)</button><input type="file" id="logoFile" accept="image/png,image/jpeg,image/webp" style="display:none"></div>
     <label>Партнёрка</label>${chipGroup("platform", platforms, [v.platform].filter(Boolean), false)}
     <label>Тип</label>
     ${chipGroup("lead_type", TYPES, typeCustom ? [CUSTOM] : [v.lead_type], false, "type_custom")}
@@ -478,19 +479,32 @@ function offerSheet(o) {
     <label>Цель / ЦД</label><textarea id="target_action">${esc(v.target_action)}</textarea>
     <div class="btns">${o ? `<button class="btn danger" id="del">Удалить</button>` : ""}<button class="btn" id="save">${o ? "Сохранить" : "Создать"}</button></div>`,
   () => {
-    let selLogo = v.logo_slug || "";
+    let selLogo = v.logo_slug || "", selData = "";
     const drawLogos = list => {
       $("#logoGrid").innerHTML = `<button type="button" class="logo ${!selLogo ? "on" : ""}" data-slug=""><span>Без логотипа</span></button>` +
         list.map(l => `<button type="button" class="logo ${l.slug === selLogo ? "on" : ""}" data-slug="${esc(l.slug)}"><img loading="lazy" src="${esc(l.url)}" alt=""><span>${esc(l.name)}</span></button>`).join("");
     };
     $("#logoGrid").onclick = e => {
       const b = e.target.closest(".logo"); if (!b) return;
-      selLogo = b.dataset.slug;
+      selLogo = b.dataset.slug; selData = "";
+      $("#pickLogo").textContent = "📁 Свой логотип (например, МФО)";
       document.querySelectorAll("#logoGrid .logo").forEach(x => x.classList.toggle("on", x === b));
+    };
+    $("#pickLogo").onclick = () => $("#logoFile").click();
+    $("#logoFile").onchange = e => {
+      const f = e.target.files[0]; if (!f) return;
+      if (f.size > 250000) { toast("Файл больше 250 КБ, возьмите картинку поменьше"); return; }
+      const r = new FileReader();
+      r.onload = () => {
+        selData = r.result; selLogo = "";
+        document.querySelectorAll("#logoGrid .logo").forEach(x => x.classList.remove("on"));
+        $("#pickLogo").textContent = "✓ Свой логотип выбран";
+      };
+      r.readAsDataURL(f);
     };
     api("/api/logos").then(drawLogos).catch(() => { $("#logoGrid").textContent = "Не удалось загрузить логотипы"; });
     $("#save").onclick = async () => {
-      const body = { name: val("name"), logo_slug: selLogo, platform: readSingle("platform"), lead_type: readSingle("lead_type", "type_custom") || "РКО",
+      const body = { name: val("name"), logo_slug: selLogo, logo_data: selData, platform: readSingle("platform"), lead_type: readSingle("lead_type", "type_custom") || "РКО",
         requires: pick("requires"), referral_url: val("referral_url"), partner_reward: numOf("partner_reward"),
         client_payout: numOf("client_payout"), target_action: val("target_action") };
       if (!body.name) { toast("Введите название"); return; }
