@@ -241,7 +241,7 @@ function leadRow(x) {
   return `<div class="swipe"><div class="sdel" data-ldel="${x.id}">Удалить</div>${leadCard(x)}</div>`;
 }
 function leadCard(x) {
-  const d = dueText(x.due_at), p = profit(x);
+  const o = offerOf(x), d = dueText(x.due_at), p = profit(x);
   let keys = "";
   if (isSelf(x)) keys = `На себе · открыто ${S.leads.filter(l => isSelf(l) && isOpen(l)).length}`;
   else { const others = clientLeads(keyName(x)); if (others.length > 1) keys = "Офферы клиента: " + others.map(o => o.offer).join(" · "); }
