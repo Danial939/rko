@@ -1,5 +1,6 @@
 from datetime import datetime
 from sqlalchemy import select, text
+from sqlalchemy import update as sa_update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from .config import settings
 from .models import Base, ConversationMessage, Lead, Note, OfferTemplate, Reminder
@@ -32,6 +33,8 @@ async def init_db() -> None:
                         await conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {sql_type}"))
             for old, new in STATUS_MAP.items():
                 await conn.execute(text("UPDATE leads SET status=:new WHERE status=:old"), {"new": new, "old": old})
+            for table in ("offer_templates", "leads"):
+                await conn.execute(text(f"UPDATE {table} SET platform='RKO Group' WHERE platform='RKP Group'"))
 
 
 async def add_lead(owner_id: int, **values) -> Lead:
@@ -149,3 +152,26 @@ async def delete_note(owner_id: int, note_id: int) -> bool:
         if not item: return False
         await session.delete(item); await session.commit()
         return True
+
+
+async def delete_lead(owner_id: int, lead_id: int) -> bool:
+    async with Session() as session:
+        lead = await session.scalar(select(Lead).where(Lead.id == lead_id, Lead.owner_id == owner_id))
+        if not lead:
+            return False
+        for r in (await session.scalars(select(Reminder).where(Reminder.lead_id == lead_id))).all():
+            await session.delete(r)
+        await session.delete(lead)
+        await session.commit()
+        return True
+
+
+async def expire_due_leads(now: datetime) -> int:
+    """Срок ЦД прошёл: убираем дату и переводим лид в «Ожидание выплаты»."""
+    async with Session() as session:
+        res = await session.execute(
+            sa_update(Lead).where(Lead.status == "В работе", Lead.due_at.is_not(None), Lead.due_at <= now)
+            .values(status="Ожидание выплаты", due_at=None)
+        )
+        await session.commit()
+        return res.rowcount or 0

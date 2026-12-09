@@ -16,6 +16,7 @@ import sys
 from pathlib import Path
 
 # Должно совпадать с app/database.py
+PLATFORM_RENAME = {"RKP Group": "RKO Group"}
 STATUS_MAP = {"Выполнил": "Завершен", "Выполнил ЦД": "Завершен", "Архив": "Завершен", "Получил (без ЦД)": "Ожидание выплаты", "Идёт в банк": "Ожидание выплаты", "Ждёт курьера": "В работе"}
 
 
@@ -47,15 +48,16 @@ def merge(source_path: str, target_path: str) -> dict:
     try:
         offer_map = {}
         for o in src.execute("SELECT * FROM offer_templates"):
+            plat = PLATFORM_RENAME.get(o["platform"], o["platform"])
             found = dst.execute(
                 "SELECT id FROM offer_templates WHERE owner_id=? AND name=? AND platform=?",
-                (o["owner_id"], o["name"], o["platform"]),
+                (o["owner_id"], o["name"], plat),
             ).fetchone()
             if found:
                 offer_map[o["id"]] = found["id"]
                 stats["offers_matched"] += 1
             else:
-                offer_map[o["id"]] = copy_row(src, dst, "offer_templates", o, {})
+                offer_map[o["id"]] = copy_row(src, dst, "offer_templates", o, {"platform": plat})
                 stats["offers_added"] += 1
 
         lead_map = {}
@@ -70,7 +72,8 @@ def merge(source_path: str, target_path: str) -> dict:
             else:
                 new_offer = offer_map.get(l["offer_id"]) if l["offer_id"] else None
                 new_status = STATUS_MAP.get(l["status"], l["status"])
-                lead_map[l["id"]] = copy_row(src, dst, "leads", l, {"offer_id": new_offer, "status": new_status})
+                new_platform = PLATFORM_RENAME.get(l["platform"], l["platform"])
+                lead_map[l["id"]] = copy_row(src, dst, "leads", l, {"offer_id": new_offer, "status": new_status, "platform": new_platform})
                 stats["leads_added"] += 1
 
         for r in src.execute("SELECT * FROM reminders"):

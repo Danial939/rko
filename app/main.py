@@ -3,7 +3,7 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 from aiogram import Bot, Dispatcher, F, Router
 from aiogram.client.default import DefaultBotProperties
-from aiogram.filters import CommandStart, StateFilter
+from aiogram.filters import Command, CommandStart, StateFilter
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, InlineKeyboardButton as Btn, InlineKeyboardMarkup as KB, KeyboardButton, Message, ReplyKeyboardMarkup
@@ -379,7 +379,7 @@ async def analytics(m:Message):
     await m.answer(f"<b>📊 Аналитика</b>\n\n<b>Неделя:</b> {week[0]} лидов · доход {money(week[1])} · расходы {money(week[2])} · прибыль {money(week[3])}\n<b>Месяц (потенциально):</b> {mo[0]} · доход {money(mo[1])} · расходы {money(mo[2])} · прибыль {money(mo[3])}\n<b>Месяц (выполнено):</b> {done[0]} · заработано {money(done[3])}\n\n<b>Лучшие офферы:</b>\n{top}")
 @router.message(F.text=="⏰ Срочно")
 async def urgent(m:Message):
-    xs=[x for x in await db.list_leads(m.from_user.id,limit=1000) if x.due_at and x.due_at<=datetime.now()+timedelta(days=7) and x.status not in DONE|{"Отказ","Архив"}]
+    xs=[x for x in await db.list_leads(m.from_user.id,limit=1000) if x.due_at and x.due_at<=datetime.now(MOSCOW).replace(tzinfo=None)+timedelta(days=7) and x.status not in DONE|{"Отказ","Архив"}]
     await m.answer("<b>Срок в ближайшие 7 дней</b>\n\n"+("\n\n".join(lead_card(x) for x in xs) if xs else "Нет срочных задач."))
 
 @router.message(F.document)
@@ -413,16 +413,36 @@ async def create_reminder(x,uid,when,msg):
 async def restore_reminders():
     for r in await db.pending_reminders():
         if r.remind_at>datetime.now(): scheduler.add_job(deliver,"date",run_date=r.remind_at,args=[r.id],id=f"reminder-{r.id}",replace_existing=True)
+def db_file_path() -> str:
+    return settings.database_url.split(":///",1)[1]
+
+async def send_backup():
+    from aiogram.types import FSInputFile
+    await bot.send_document(settings.owner_telegram_id, FSInputFile(db_file_path()), caption="Резервная копия базы RKO")
+
+async def send_backup_job():
+    if settings.owner_telegram_id: await send_backup()
+
+async def expire_job():
+    n=await db.expire_due_leads(datetime.now(MOSCOW).replace(tzinfo=None))
+    if n: logging.info("Срок прошёл, переведено в «Ожидание выплаты»: %s", n)
+
+@router.message(Command("backup"))
+async def cmd_backup(m:Message):
+    if not allowed(m.from_user.id): return
+    await send_backup()
+
 async def main():
     global bot
     if not settings.bot_token: raise RuntimeError("Заполните BOT_TOKEN в .env")
-    await db.init_db(); bot=Bot(settings.bot_token,default=DefaultBotProperties(parse_mode="HTML")); dp=Dispatcher(); dp.include_router(router); scheduler.start(); await restore_reminders()
+    await db.init_db(); bot=Bot(settings.bot_token,default=DefaultBotProperties(parse_mode="HTML")); dp=Dispatcher(); dp.include_router(router); scheduler.add_job(expire_job,"interval",minutes=5,id="expire_due"); scheduler.add_job(send_backup_job,"cron",hour=3,minute=0,id="daily_backup")
+    scheduler.start(); await restore_reminders()
     import os
     from aiohttp import web
     from aiogram.types import MenuButtonWebApp, WebAppInfo
     from . import webapp
     port=int(os.environ.get("PORT","8080"))
-    runner=web.AppRunner(webapp.make_app(create_reminder)); await runner.setup()
+    runner=web.AppRunner(webapp.make_app(create_reminder, send_backup)); await runner.setup()
     await web.TCPSite(runner,"0.0.0.0",port).start(); logging.info("Mini App on port %s", port)
     if settings.webapp_base:
         try: await bot.set_chat_menu_button(menu_button=MenuButtonWebApp(text="Приложение",web_app=WebAppInfo(url=settings.webapp_base)))

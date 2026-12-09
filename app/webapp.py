@@ -10,6 +10,7 @@ from urllib.parse import parse_qsl
 from aiohttp import web
 
 from . import database as db
+from .ai import ask_ai
 from .config import settings
 
 STATUSES = ["В работе", "Ожидание выплаты", "Завершен", "Отказ"]
@@ -21,6 +22,8 @@ OFFER_FIELDS = {"name", "platform", "lead_type", "referral_url", "partner_reward
                 "target_action", "requires", "icon"}
 NOTE_FIELDS = {"category", "title", "body"}
 NUMERIC = {"expense", "payout", "partner_reward", "client_payout"}
+ALIASES = {"client_payout": "payout", "reward": "partner_reward", "client": "full_name",
+           "cd": "target_action", "link": "url", "bank_cards": "cards", "deadline": "due_at"}
 
 
 def verify_init_data(init_data: str) -> dict | None:
@@ -51,7 +54,6 @@ def parse_dt(v):
 
 
 def as_list(v) -> str:
-    """Список карт/требований хранится строкой через запятую."""
     if isinstance(v, list):
         return ",".join(x.strip() for x in v if x and str(x).strip())
     return (v or "").strip()
@@ -67,6 +69,54 @@ def clean_phone(v) -> str:
 
 def clean_username(v) -> str:
     return (v or "").strip().lstrip("@").strip()
+
+
+def lead_values(d: dict) -> dict:
+    """Переводит данные от мини-аппа или помощника в поля лида. Неизвестные поля пропускаются."""
+    values = {}
+    for raw_key, value in d.items():
+        key = ALIASES.get(raw_key, raw_key)
+        if key not in LEAD_EDITABLE:
+            continue
+        if key == "status":
+            if value not in STATUSES:
+                raise ValueError(f"неизвестный статус «{value}»")
+            values[key] = value
+        elif key == "due_at":
+            values[key] = parse_dt(value)
+        elif key in NUMERIC:
+            values[key] = parse_num(value)
+        elif key == "phone":
+            values[key] = clean_phone(value)
+        elif key == "tg_username":
+            values[key] = clean_username(value)
+        elif key == "cards":
+            values[key] = as_list(value)
+        else:
+            values[key] = (value or "").strip()
+    if values.get("full_name", "").lower() == "я" and "payout" not in values:
+        values["payout"] = 0.0
+    return values
+
+
+OFFER_ALIASES = {"reward": "partner_reward", "cd": "target_action", "link": "referral_url", "payout": "client_payout"}
+
+
+def offer_values(d: dict) -> dict:
+    values = {}
+    for key, value in d.items():
+        key = OFFER_ALIASES.get(key, key)
+        if key not in OFFER_FIELDS:
+            continue
+        if key in NUMERIC:
+            values[key] = parse_num(value)
+        elif key == "requires":
+            values[key] = as_list(value)
+        elif key == "icon":
+            values[key] = (value or "🏦").strip()[:8]
+        else:
+            values[key] = (value or "").strip()
+    return values
 
 
 def lead_json(x) -> dict:
@@ -87,12 +137,29 @@ def offer_json(o) -> dict:
         "id": o.id, "platform": o.platform, "lead_type": o.lead_type, "name": o.name,
         "referral_url": o.referral_url, "partner_reward": o.partner_reward,
         "client_payout": o.client_payout, "target_action": o.target_action,
-        "requires": split_list(o.requires), "icon": o.icon or "🏦",
+        "requires": split_list(o.requires), "icon": o.icon or "",
     }
 
 
 def note_json(n) -> dict:
     return {"id": n.id, "category": n.category, "title": n.title, "body": n.body}
+
+
+async def create_lead_from(uid: int, d: dict):
+    offer = await db.get_offer(uid, int(d["offer_id"]))
+    if not offer:
+        raise ValueError("оффер не найден")
+    name = (d.get("full_name") or "").strip()
+    return await db.add_lead(
+        uid, offer_id=offer.id, platform=offer.platform, lead_type=offer.lead_type, offer=offer.name,
+        url=offer.referral_url, full_name=name,
+        payout=0.0 if name.lower() == "я" else offer.client_payout,
+        partner_reward=offer.partner_reward, expense=parse_num(d.get("expense")),
+        target_action=offer.target_action, status="В работе",
+        due_at=parse_dt(d.get("due_at")), notes=(d.get("notes") or "").strip(),
+        source=(d.get("source") or "").strip(), phone=clean_phone(d.get("phone")),
+        tg_username=clean_username(d.get("tg_username")), cards=as_list(d.get("cards")),
+    )
 
 
 @web.middleware
@@ -124,55 +191,22 @@ async def list_leads(request):
 
 
 async def create_lead(request):
-    uid = request["uid"]
-    d = await request.json()
-    offer = await db.get_offer(uid, int(d["offer_id"]))
-    if not offer:
-        return web.json_response({"error": "Оффер не найден"}, status=400)
-    name = (d.get("full_name") or "").strip()
-    x = await db.add_lead(
-        uid, offer_id=offer.id, platform=offer.platform, lead_type=offer.lead_type, offer=offer.name,
-        url=offer.referral_url, full_name=name,
-        payout=0.0 if name.lower() == "я" else offer.client_payout,
-        partner_reward=offer.partner_reward, expense=parse_num(d.get("expense")),
-        target_action=offer.target_action, status="В работе",
-        due_at=parse_dt(d.get("due_at")), notes=(d.get("notes") or "").strip(),
-        source=(d.get("source") or "").strip(), phone=clean_phone(d.get("phone")),
-        tg_username=clean_username(d.get("tg_username")), cards=as_list(d.get("cards")),
-    )
+    x = await create_lead_from(request["uid"], await request.json())
     return web.json_response(lead_json(x))
 
 
 async def patch_lead(request):
-    uid = request["uid"]
-    d = await request.json()
-    values = {}
-    for key, value in d.items():
-        if key not in LEAD_EDITABLE:
-            continue
-        if key == "status":
-            if value not in STATUSES:
-                raise ValueError("неизвестный статус")
-            values[key] = value
-        elif key == "due_at":
-            values[key] = parse_dt(value)
-        elif key in NUMERIC:
-            values[key] = parse_num(value)
-        elif key == "phone":
-            values[key] = clean_phone(value)
-        elif key == "tg_username":
-            values[key] = clean_username(value)
-        elif key == "cards":
-            values[key] = as_list(value)
-        else:
-            values[key] = (value or "").strip()
-    # Клиент «Я»: выплаты клиенту нет, если выплату явно не меняли
-    if values.get("full_name", "").lower() == "я" and "payout" not in d:
-        values["payout"] = 0.0
-    x = await db.update_lead(uid, int(request.match_info["id"]), **values)
+    x = await db.update_lead(request["uid"], int(request.match_info["id"]), **lead_values(await request.json()))
     if not x:
         return web.json_response({"error": "Лид не найден"}, status=404)
     return web.json_response(lead_json(x))
+
+
+async def delete_lead(request):
+    ok = await db.delete_lead(request["uid"], int(request.match_info["id"]))
+    if not ok:
+        return web.json_response({"error": "Лид не найден"}, status=404)
+    return web.json_response({"ok": True})
 
 
 async def remind(request):
@@ -194,41 +228,28 @@ async def list_offers(request):
 
 
 async def create_offer(request):
-    uid = request["uid"]
     d = await request.json()
+    v = offer_values(d)
     o = await db.add_offer(
-        uid, platform=(d.get("platform") or "").strip(), lead_type=(d.get("lead_type") or "РКО").strip(),
-        name=(d.get("name") or "").strip(), referral_url=(d.get("referral_url") or "").strip(),
-        partner_reward=parse_num(d.get("partner_reward")), client_payout=parse_num(d.get("client_payout")),
-        target_action=(d.get("target_action") or "").strip(), requires=as_list(d.get("requires")),
-        icon=(d.get("icon") or "🏦").strip()[:8],
+        request["uid"], platform=v.get("platform", ""), lead_type=v.get("lead_type") or "РКО",
+        name=v.get("name", ""), referral_url=v.get("referral_url", ""),
+        partner_reward=v.get("partner_reward", 0.0), client_payout=v.get("client_payout", 0.0),
+        target_action=v.get("target_action", ""), requires=v.get("requires", ""), icon="",
     )
     return web.json_response(offer_json(o))
 
 
 async def patch_offer(request):
-    uid = request["uid"]
-    d = await request.json()
-    values = {}
-    for key, value in d.items():
-        if key not in OFFER_FIELDS:
-            continue
-        if key in NUMERIC:
-            values[key] = parse_num(value)
-        elif key == "requires":
-            values[key] = as_list(value)
-        elif key == "icon":
-            values[key] = (value or "🏦").strip()[:8]
-        else:
-            values[key] = (value or "").strip()
-    o = await db.update_offer(uid, int(request.match_info["id"]), **values)
+    v = offer_values(await request.json())
+    v.pop("icon", None)
+    o = await db.update_offer(request["uid"], int(request.match_info["id"]), **v)
     if not o:
         return web.json_response({"error": "Оффер не найден"}, status=404)
     return web.json_response(offer_json(o))
 
 
 async def delete_offer(request):
-    """Мягкое удаление: оффер скрывается, а лиды, которые на него ссылаются, остаются."""
+    """Мягкое удаление: оффер скрывается, лиды по нему остаются."""
     o = await db.update_offer(request["uid"], int(request.match_info["id"]), active=False)
     if not o:
         return web.json_response({"error": "Оффер не найден"}, status=404)
@@ -266,13 +287,68 @@ async def delete_note(request):
     return web.json_response({"ok": True})
 
 
-def make_app(schedule_reminder) -> web.Application:
+async def send_backup(request):
+    await request.app["send_backup"]()
+    return web.json_response({"ok": True})
+
+
+async def assistant(request):
+    """Помощник: отвечает и предлагает изменения. Ничего не меняет без подтверждения."""
+    uid = request["uid"]
+    d = await request.json()
+    text = (d.get("message") or "").strip()
+    if not text:
+        raise ValueError("пустое сообщение")
+    offers = await db.list_offers(uid)
+    leads = await db.list_leads(uid, limit=500)
+    ctx = "Офферы:\n" + "\n".join(
+        f"#{o.id} {o.name} | {o.platform} | {o.lead_type} | вознаграждение {o.partner_reward} | выплата клиенту {o.client_payout} | банки: {o.requires or 'без ограничений'}"
+        for o in offers) + "\n\nЛиды:\n" + "\n".join(
+        f"#{x.id} {x.full_name or 'без имени'} | оффер {x.offer} ({x.platform}) | статус {x.status} | срок {x.due_at or '-'} | "
+        f"выплата {x.payout} | вознаграждение {x.partner_reward} | расход {x.expense} | источник {x.source or '-'} | "
+        f"банки клиента {x.cards or '-'} | заметка {x.notes or '-'}" for x in leads)
+    result = await ask_ai(text, ctx, (d.get("history") or "")[-2000:])
+    return web.json_response({"reply": result.get("reply", ""), "proposal": result.get("proposal")})
+
+
+async def assistant_apply(request):
+    uid = request["uid"]
+    p = (await request.json()).get("proposal") or {}
+    kind, fields = p.get("kind"), p.get("fields") or {}
+    if kind == "update_lead":
+        if not p.get("lead_id"):
+            raise ValueError("не указан номер лида")
+        x = await db.update_lead(uid, int(p["lead_id"]), **lead_values(fields))
+        if not x:
+            raise ValueError("лид не найден")
+        return web.json_response({"text": f"Лид #{x.id} обновлён"})
+    if kind == "create_lead":
+        x = await create_lead_from(uid, {**fields, "offer_id": p.get("offer_id")})
+        return web.json_response({"text": f"Лид #{x.id} создан"})
+    if kind == "create_offer":
+        o = await db.add_offer(uid, platform=fields.get("platform", ""), lead_type=fields.get("lead_type", "РКО"),
+                               name=fields.get("name", ""), referral_url=fields.get("referral_url", ""),
+                               partner_reward=parse_num(fields.get("partner_reward")),
+                               client_payout=parse_num(fields.get("client_payout")),
+                               target_action=fields.get("target_action", ""), requires=as_list(fields.get("requires")), icon="")
+        return web.json_response({"text": f"Оффер «{o.name}» создан"})
+    raise ValueError("это предложение нельзя применить автоматически")
+
+
+async def backup_file(request):
+    path = Path(settings.database_url.split(":///", 1)[1])
+    return web.FileResponse(path, headers={"Content-Disposition": "attachment; filename=rko_manager.db"})
+
+
+def make_app(schedule_reminder, send_backup_fn) -> web.Application:
     app = web.Application(middlewares=[errors, owner_only])
     app["schedule_reminder"] = schedule_reminder
+    app["send_backup"] = send_backup_fn
     app.router.add_get("/", index)
     app.router.add_get("/api/leads", list_leads)
     app.router.add_post("/api/leads", create_lead)
     app.router.add_patch(r"/api/leads/{id:\d+}", patch_lead)
+    app.router.add_delete(r"/api/leads/{id:\d+}", delete_lead)
     app.router.add_post(r"/api/leads/{id:\d+}/remind", remind)
     app.router.add_get("/api/offers", list_offers)
     app.router.add_post("/api/offers", create_offer)
@@ -282,4 +358,8 @@ def make_app(schedule_reminder) -> web.Application:
     app.router.add_post("/api/notes", create_note)
     app.router.add_patch(r"/api/notes/{id:\d+}", patch_note)
     app.router.add_delete(r"/api/notes/{id:\d+}", delete_note)
+    app.router.add_post("/api/backup/send", send_backup)
+    app.router.add_get("/api/backup", backup_file)
+    app.router.add_post("/api/assistant", assistant)
+    app.router.add_post("/api/assistant/apply", assistant_apply)
     return app

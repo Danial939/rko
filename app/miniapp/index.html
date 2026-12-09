@@ -12,25 +12,30 @@ html,body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.4 -apple-sy
 body{padding-bottom:86px}
 button,input,select,textarea{font:inherit;color:inherit}
 header{position:sticky;top:0;z-index:5;background:rgba(12,14,20,.92);backdrop-filter:blur(10px);padding:14px 16px 10px;display:flex;align-items:center;justify-content:space-between}
-header h1{font-size:20px;margin:0;font-weight:700;letter-spacing:-.01em}
-.round{width:40px;height:40px;border-radius:14px;border:0;background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff;font-size:22px;cursor:pointer;display:flex;align-items:center;justify-content:center}
-main{padding:0 14px}
+header h1{font-size:20px;margin:0;font-weight:700}
+.round{width:40px;height:40px;border-radius:14px;border:0;background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff;font-size:22px;cursor:pointer}
+main{padding:0 14px;max-width:1100px;margin:0 auto}
 .hero{border-radius:22px;padding:18px;background:linear-gradient(135deg,#5a3cf0 0%,#2b2f8f 55%,#0f7f88 120%);box-shadow:0 10px 30px rgba(90,60,240,.25);margin-bottom:14px}
 .hero .hl{font-size:12px;opacity:.75;text-transform:uppercase;letter-spacing:.08em}
 .hero .big{font-size:34px;font-weight:800;margin:4px 0 10px;letter-spacing:-.02em}
-.hero .hrow{display:flex;gap:16px;font-size:13px;opacity:.95}
-.hero .hint{margin-top:12px;font-size:12.5px;opacity:.8}
+.hero .hrow{display:flex;gap:16px;font-size:13px;flex-wrap:wrap}
+.hero .hint{margin-top:10px;font-size:12.5px;opacity:.85}
 .search{width:100%;padding:12px 14px;border-radius:14px;border:0;background:var(--card);margin:2px 0 10px;outline:none}
 .chips{display:flex;gap:7px;overflow-x:auto;padding-bottom:10px;scrollbar-width:none}
 .chips::-webkit-scrollbar{display:none}
 .fchip{flex:none;padding:7px 13px;border-radius:999px;background:var(--card);color:var(--mut);font-size:13px;border:0;cursor:pointer}
 .fchip.on{background:var(--txt);color:var(--bg);font-weight:600}
-.lcard,.ocard,.note,.stat{background:var(--card);border-radius:18px;padding:13px;display:flex;gap:12px;align-items:center;margin-bottom:10px;cursor:pointer;border:1px solid var(--line)}
-.ico{flex:none;width:44px;height:44px;border-radius:14px;background:var(--card2);display:flex;align-items:center;justify-content:center;font-size:22px}
+.olist{display:grid;grid-template-columns:1fr;gap:8px}
+@media (min-width:760px){.olist{grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}}
+.grp{grid-column:1/-1;font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:var(--mut);margin:14px 2px 2px}
+.lcard,.ocard{background:var(--card);border-radius:18px;padding:12px;display:flex;gap:12px;align-items:center;cursor:pointer;border:1px solid var(--line);width:100%}
+.av{flex:none;width:40px;height:40px;border-radius:13px;background:linear-gradient(135deg,rgba(124,92,255,.35),rgba(46,230,214,.25));display:flex;align-items:center;justify-content:center;font-weight:700;font-size:15px}
 .lmid{flex:1;min-width:0}
 .lname{font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lsub{color:var(--mut);font-size:13px;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ltags{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:7px}
+.ltags{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px}
+.lnote{font-size:12.5px;color:var(--txt);opacity:.8;margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lkeys{font-size:12px;color:var(--blue);margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pill{font-size:11.5px;padding:3px 9px;border-radius:999px;background:var(--card2);color:var(--mut);white-space:nowrap}
 .pill.work{background:rgba(110,168,255,.16);color:var(--blue)}
 .pill.pay{background:rgba(255,184,77,.16);color:var(--warn)}
@@ -44,17 +49,16 @@ main{padding:0 14px}
 .lmoney{font-weight:750;white-space:nowrap;font-size:16px;text-align:right}
 .lmoney small{display:block;font-size:11px;color:var(--mut);font-weight:500}
 .pos{color:var(--pos)}.neg{color:var(--neg)}
-.swipe{position:relative;overflow:hidden;border-radius:18px;margin-bottom:10px}
-.swipe .ocard{margin:0;position:relative;z-index:1;background:var(--card)}
-.sdel{position:absolute;right:0;top:0;bottom:0;width:96px;display:flex;align-items:center;justify-content:center;background:var(--neg);color:#fff;font-weight:650;z-index:0;border-radius:0 18px 18px 0;cursor:pointer}
+.swipe{position:relative;overflow:hidden;border-radius:18px}
+.swipe .ocard,.swipe .lcard{position:relative;z-index:1}
+.sdel{position:absolute;right:0;top:0;bottom:0;width:96px;display:flex;align-items:center;justify-content:center;background:var(--neg);color:#fff;font-weight:650;z-index:0;cursor:pointer}
 nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:rgba(18,20,28,.96);backdrop-filter:blur(12px);border-top:1px solid var(--line);padding:7px 4px calc(7px + env(safe-area-inset-bottom));z-index:6}
 nav button{flex:1;background:none;border:0;color:var(--mut);font-size:10.5px;padding:3px 0;display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer}
 nav button .i{font-size:19px}
 nav button.on{color:var(--txt)}
-nav button.on .i{transform:scale(1.12)}
-.overlay{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:10;display:none;align-items:flex-end}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:10;display:none;align-items:flex-end;justify-content:center}
 .overlay.open{display:flex}
-.sheet{background:#121520;width:100%;max-height:92vh;display:flex;flex-direction:column;border-radius:24px 24px 0 0;border-top:1px solid var(--line);transition:transform .2s}
+.sheet{background:#121520;width:100%;max-width:640px;max-height:92vh;display:flex;flex-direction:column;border-radius:24px 24px 0 0;border-top:1px solid var(--line);transition:transform .2s}
 .grab{width:40px;height:5px;border-radius:3px;background:rgba(255,255,255,.2);margin:9px auto 4px;flex:none}
 .shead{display:flex;align-items:center;justify-content:space-between;padding:6px 16px 6px 18px;flex:none}
 .shead h2{font-size:17px;margin:0;font-weight:700}
@@ -68,29 +72,32 @@ textarea{min-height:64px;resize:vertical}
 .chips2{display:flex;flex-wrap:wrap;gap:7px}
 .pk{padding:8px 13px;border-radius:12px;border:0;background:var(--card);color:var(--mut);font-size:13.5px;cursor:pointer}
 .pk.on{background:var(--acc);color:#fff;font-weight:600}
-.hscroll{display:flex;gap:9px;overflow-x:auto;padding:2px 2px 8px;scrollbar-width:none}
-.hscroll::-webkit-scrollbar{display:none}
-.opick{flex:none;width:148px;text-align:left;border:0;background:var(--card);border-radius:16px;padding:11px;cursor:pointer;border:1.5px solid transparent}
-.opick.on{border-color:var(--acc)}
-.opick .n{font-weight:650;font-size:14px;margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.opick .p{font-size:12px;color:var(--mut);margin-top:2px}
-.opick .c{font-size:11.5px;margin-top:7px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.btns{display:flex;gap:9px;margin-top:20px}
-.btn{flex:1;padding:14px;border-radius:15px;border:0;font-weight:650;font-size:15px;cursor:pointer;text-align:center;text-decoration:none;display:block;background:linear-gradient(135deg,var(--acc),#5b8cff);color:#fff}
+.btns{display:flex;gap:9px;margin-top:18px;flex-wrap:wrap}
+.btn{flex:1;min-width:120px;padding:14px;border-radius:15px;border:0;font-weight:650;font-size:15px;cursor:pointer;text-align:center;text-decoration:none;display:block;background:linear-gradient(135deg,var(--acc),#5b8cff);color:#fff}
 .btn.ghost{background:var(--card2);color:var(--txt)}
 .btn.danger{background:rgba(255,107,129,.15);color:var(--neg)}
-.money-big{font-size:18px;font-weight:750;padding-top:12px}
-.pick-icons{display:grid;grid-template-columns:repeat(8,1fr);gap:7px}
-.pick-icons .pk{padding:8px 0;text-align:center;font-size:20px}
+.money-big{font-size:18px;font-weight:750;padding-top:10px}
+.infobox{background:var(--card);border-radius:14px;padding:11px 12px;margin-top:10px;font-size:13px;color:var(--mut)}
+.infobox b{color:var(--txt)}
+.warn{color:var(--warn)}
 .section{font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:var(--mut);margin:18px 2px 8px}
 .bar{height:6px;border-radius:4px;background:rgba(255,255,255,.07);overflow:hidden;margin-top:9px}
 .bar>i{display:block;height:100%;border-radius:4px;background:linear-gradient(90deg,var(--acc),var(--acc2))}
 .pnr{background:var(--card);border-radius:18px;padding:14px;margin-bottom:10px;border:1px solid var(--line)}
 .pnr .row{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 .pnr .name{font-weight:700;font-size:15.5px}
-.offline{background:var(--card);border-radius:18px;padding:22px;text-align:center;color:var(--mut);margin-top:10px}
+.note{background:var(--card);border-radius:18px;padding:13px;display:flex;gap:12px;align-items:center;margin-bottom:10px;cursor:pointer;border:1px solid var(--line)}
 .empty{color:var(--mut);text-align:center;padding:30px 12px}
+.chat{display:flex;flex-direction:column;gap:10px;margin-bottom:12px}
+.bub{max-width:85%;padding:10px 13px;border-radius:16px;font-size:14.5px;white-space:pre-wrap;word-break:break-word}
+.bub.me{align-self:flex-end;background:linear-gradient(135deg,var(--acc),#5b8cff);color:#fff;border-bottom-right-radius:6px}
+.bub.ai{align-self:flex-start;background:var(--card);border-bottom-left-radius:6px}
+.prop{align-self:flex-start;max-width:92%;background:var(--card2);border:1px solid rgba(124,92,255,.4);border-radius:16px;padding:11px 12px;font-size:13.5px}
+.prop .btns{margin-top:9px}
+.cin{position:sticky;bottom:0;display:flex;gap:8px;background:var(--bg);padding:8px 0}
+.cin input{flex:1}
+.cin button{width:48px;border:0;border-radius:14px;background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff;font-size:18px;cursor:pointer}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:96px;background:rgba(20,22,30,.95);color:#fff;padding:11px 16px;border-radius:14px;z-index:20;display:none;font-size:14px;max-width:90%;border:1px solid var(--line)}
 </style>
 </head>
@@ -107,12 +114,12 @@ const INIT = tg ? tg.initData : "";
 const STATUSES = ["В работе","Ожидание выплаты","Завершен","Отказ"];
 const OPEN = new Set(["В работе","Ожидание выплаты"]);
 const SOURCES = ["Threads","Instagram","TikTok","YouTube","Telegram","Сарафанка","Реклама"];
-const CARDS = ["Мир","Visa","Mastercard","UnionPay","Нет карты"];
-const TYPES = ["РКО","МФО","Карта","Страхование"];
-const ICONS = ["🏦","💳","💸","💰","🟢","🔵","🟣","🟠","🔴","⭐","🎯","🚀","📱","🛒","🧾","🏧","🪙","📈"];
+const BANKS = ["Альфа-Банк","Т-Банк","ВТБ","Сбер","Озон Банк","ПСБ","Райффайзен","Газпромбанк","Открытие","Росбанк","Почта Банк"];
+const PARTNERS = ["RKO Group","Pampadu","FCN","LeadGid"];
+const TYPES = ["РКО","МФО","Карта"];
 const NOTE_CATS = ["ЦД","Выплаты","Прочее"];
 const CUSTOM = "＋ Другое";
-const S = { tab: "leads", leads: [], offers: [], notes: [], filter: "open", q: "", ncat: "Все" };
+const S = { tab: "leads", leads: [], offers: [], notes: [], filter: "open", q: "", oq: "", ncat: "Все", chat: [], onPick: null };
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -120,11 +127,15 @@ const money = x => Math.round(Number(x) || 0).toLocaleString("ru-RU").replace(/\
 const profit = x => (x.partner_reward || 0) - (x.payout || 0) - (x.expense || 0);
 const sumP = a => a.reduce((s, x) => s + profit(x), 0);
 const isOpen = x => OPEN.has(x.status);
+const isSelf = x => (x.full_name || "").trim().toLowerCase() === "я";
+const keyName = x => (isSelf(x) ? "" : (x.full_name || "").trim().toLowerCase());
+const clientLeads = k => (k ? S.leads.filter(l => keyName(l) === k) : []);
 const inWeek = x => x.due_at && (new Date(x.due_at) - Date.now()) < 7 * 864e5;
 const val = id => (($("#" + id) || {}).value ?? "").trim();
 const numOf = id => Number(String(val(id)).replace(/\s/g, "").replace(",", ".") || 0);
 const offerOf = x => S.offers.find(o => o.id === x.offer_id);
 const statusCls = s => ({"В работе":"work","Ожидание выплаты":"pay","Завершен":"done","Отказ":"bad"})[s] || "";
+const initial = s => (String(s || "?").trim()[0] || "?").toUpperCase();
 
 function dueText(iso) {
   if (!iso) return { t: "без срока", c: "" };
@@ -155,10 +166,7 @@ function chipGroup(group, options, selected, multi, customId) {
     all.map(o => `<button type="button" class="pk ${sel.includes(o) ? "on" : ""}" data-pk="${esc(o)}">${esc(o)}</button>`).join("") + `</div>`;
 }
 function pick(group) { return [...document.querySelectorAll(`.chips2[data-group="${group}"] .pk.on`)].map(b => b.dataset.pk); }
-function readSingle(group, customId) {
-  const s = pick(group)[0] || "";
-  return s === CUSTOM ? val(customId) : s;
-}
+function readSingle(group, customId) { const s = pick(group)[0] || ""; return s === CUSTOM ? val(customId) : s; }
 document.addEventListener("click", e => {
   const b = e.target.closest(".pk");
   if (!b || !b.closest(".chips2")) return;
@@ -168,15 +176,17 @@ document.addEventListener("click", e => {
   if (g.dataset.custom) { const inp = document.getElementById(g.dataset.custom); if (inp) inp.style.display = pick(g.dataset.group).includes(CUSTOM) ? "block" : "none"; }
   g.dispatchEvent(new CustomEvent("pickchange", { bubbles: true }));
 });
+document.addEventListener("pickchange", () => { if (S.onPick) S.onPick(); });
 
 /* ---------- каркас ---------- */
 const TABS = [["leads","📋","Лиды"],["offers","🎯","Офферы"],["stats","📊","Статистика"],["cabinet","📘","Кабинет"],["assistant","✨","Помощник"]];
+const TITLES = { leads: "Лиды", offers: "Офферы", stats: "Статистика", cabinet: "Кабинет", assistant: "Помощник" };
 function renderNav() {
   $("#tabs").innerHTML = TABS.map(([k, i, n]) => `<button class="${S.tab === k ? "on" : ""}" data-tab="${k}"><span class="i">${i}</span>${n}</button>`).join("");
 }
 function render() {
   renderNav();
-  $("#title").textContent = { leads: "Лиды", offers: "Офферы", stats: "Статистика", cabinet: "Кабинет", assistant: "Помощник" }[S.tab];
+  $("#title").textContent = TITLES[S.tab];
   $("#addBtn").style.visibility = (S.tab === "leads" || S.tab === "offers" || S.tab === "cabinet") ? "visible" : "hidden";
   ({ leads: renderLeads, offers: renderOffers, stats: renderStats, cabinet: renderCabinet, assistant: renderAssistant })[S.tab]();
 }
@@ -187,12 +197,14 @@ function hero() {
   const earned = sumP(S.leads.filter(x => x.status === "Завершен"));
   const pending = sumP(S.leads.filter(x => x.status === "Ожидание выплаты"));
   const open = S.leads.filter(isOpen);
+  const self = open.filter(isSelf).length;
+  const clients = new Set(open.map(keyName).filter(Boolean)).size;
   const urgent = open.filter(x => x.due_at && inWeek(x)).length;
   const next = open.filter(x => x.due_at).sort((a, b) => new Date(a.due_at) - new Date(b.due_at))[0];
   return `<div class="hero">
     <div class="hl">Заработано</div><div class="big">${money(earned)}</div>
-    <div class="hrow"><div>Ожидает выплаты <b>${money(pending)}</b></div><div>Открытых <b>${open.length}</b></div></div>
-    <div class="hint">${urgent ? `🔥 Срочных за 7 дней: ${urgent}` : "Срочных за 7 дней нет"}${next ? ` · Ближайший: ${esc(next.full_name || "лид")}, ${esc(dueText(next.due_at).t)}` : ""}</div>
+    <div class="hrow"><div>Ожидает выплаты <b>${money(pending)}</b></div><div>Открыто офферов <b>${open.length}</b></div></div>
+    <div class="hint">Клиентов: ${clients}${self ? ` · на себе открыто ${self}` : ""}${urgent ? ` · срочных за 7 дней: ${urgent}` : ""}${next ? ` · ближайший срок: ${esc(next.full_name || "лид")}, ${esc(dueText(next.due_at).t)}` : ""}</div>
   </div>`;
 }
 function leadsList() {
@@ -201,7 +213,7 @@ function leadsList() {
     if (S.filter === "open" && !isOpen(x)) return false;
     if (S.filter === "urgent" && (!x.due_at || !isOpen(x) || !inWeek(x))) return false;
     if (!["open", "urgent", "all"].includes(S.filter) && x.status !== S.filter) return false;
-    return !q || [x.full_name, x.offer, x.platform, x.notes, x.source, x.phone, x.tg_username].join(" ").toLowerCase().includes(q);
+    return !q || [x.full_name, x.offer, x.platform, x.notes, x.source, x.phone, x.tg_username, x.cards.join(" ")].join(" ").toLowerCase().includes(q);
   }).sort((a, b) => {
     const ka = a.due_at ? new Date(a.due_at).getTime() : Infinity, kb = b.due_at ? new Date(b.due_at).getTime() : Infinity;
     return ka === kb ? 0 : ka < kb ? -1 : 1;
@@ -209,55 +221,70 @@ function leadsList() {
 }
 function renderLeads() {
   const chips = FILTERS.map(([k, n]) => `<button class="fchip ${S.filter === k ? "on" : ""}" data-filter="${esc(k)}">${esc(n)}</button>`).join("");
-  $("#view").innerHTML = hero() + `<input class="search" id="q" placeholder="Поиск: клиент, оффер, телефон…" value="${esc(S.q)}"><div class="chips">${chips}</div><div id="list"></div>`;
+  $("#view").innerHTML = hero() + `<input class="search" id="q" placeholder="Поиск: клиент, оффер, телефон…" value="${esc(S.q)}"><div class="chips">${chips}</div><div class="olist" id="list"></div>`;
   $("#q").oninput = e => { S.q = e.target.value; drawList(); };
   drawList();
 }
 function drawList() {
   const items = leadsList();
-  $("#list").innerHTML = items.length ? items.map(leadCard).join("") : `<div class="empty">Ничего не найдено</div>`;
+  $("#list").innerHTML = items.length ? items.map(leadRow).join("") : `<div class="empty" style="grid-column:1/-1">Ничего не найдено</div>`;
+  attachSwipes();
+}
+function leadRow(x) {
+  return `<div class="swipe"><div class="sdel" data-ldel="${x.id}">Удалить</div>${leadCard(x)}</div>`;
 }
 function leadCard(x) {
-  const o = offerOf(x), d = dueText(x.due_at), p = profit(x);
-  return `<div class="lcard" data-lead="${x.id}">
-    <div class="ico">${esc(o ? o.icon : "🏦")}</div>
+  const d = dueText(x.due_at), p = profit(x);
+  let keys = "";
+  if (isSelf(x)) keys = `На себе · открыто ${S.leads.filter(l => isSelf(l) && isOpen(l)).length}`;
+  else { const others = clientLeads(keyName(x)); if (others.length > 1) keys = "Офферы клиента: " + others.map(o => o.offer).join(" · "); }
+  return `<div class="lcard ocard" data-lead="${x.id}">
+    <div class="av">${esc(initial(x.full_name || x.offer))}</div>
     <div class="lmid">
-      <div class="lname">${esc(x.full_name || "Без имени")}</div>
-      <div class="lsub">${esc(x.offer)} · ${esc(x.platform)}</div>
+      <div class="lname">${esc(x.full_name || "Без имени")} <span class="tag" style="margin-left:4px">${esc(x.offer)}</span></div>
+      <div class="lsub">${esc(x.platform)}${x.cards.length ? " · банки: " + esc(x.cards.join(", ")) : ""}</div>
       <div class="ltags"><span class="pill ${statusCls(x.status)}">${esc(x.status)}</span>${x.source ? `<span class="tag">${esc(x.source)}</span>` : ""}<span class="due ${d.c}">${esc(d.t)}</span></div>
+      ${x.notes ? `<div class="lnote">📝 ${esc(x.notes)}</div>` : ""}
+      ${keys ? `<div class="lkeys">${esc(keys)}</div>` : ""}
     </div>
     <div class="lmoney ${p >= 0 ? "pos" : "neg"}">${money(p)}</div>
   </div>`;
 }
 function compat(o, cards) {
-  if (!o.requires.length) return { ok: true, txt: "без ограничений" };
-  if (!cards.length) return { ok: null, txt: "выберите карты клиента" };
-  return o.requires.some(r => cards.includes(r)) ? { ok: true, txt: "карта подходит" } : { ok: false, txt: "нужна: " + o.requires.join(", ") };
+  const req = o.requires || [];
+  if (!req.length) return { ok: true, txt: "без ограничений" };
+  if (!cards.length) return { ok: null, txt: "выберите банки клиента" };
+  return req.some(r => cards.includes(r)) ? { ok: true, txt: "банк подходит" } : { ok: false, txt: "нужен: " + req.join(", ") };
 }
 function badge(c) {
   if (c.ok === null) return `<span class="tag">${esc(c.txt)}</span>`;
   return `<span class="tag ${c.ok ? "ok" : "no"}">${c.ok ? "✅" : "❌"} ${esc(c.txt)}</span>`;
 }
-function offerPickHtml(selectedId, cards) {
-  return S.offers.map(o => `<button type="button" class="opick ${o.id === selectedId ? "on" : ""}" data-oid="${o.id}">
-    <div class="ico" style="width:36px;height:36px;font-size:18px;border-radius:11px">${esc(o.icon)}</div>
-    <div class="n">${esc(o.name)}</div><div class="p">${esc(o.platform)} · ${money(o.partner_reward)}</div>
-    <div class="c">${badge(compat(o, cards))}</div></button>`).join("") || `<div class="empty">Сначала добавьте оффер во вкладке «Офферы»</div>`;
+function groupedOffers(list) {
+  const groups = {};
+  list.forEach(o => { (groups[o.platform || "Без партнёрки"] = groups[o.platform || "Без партнёрки"] || []).push(o); });
+  return Object.keys(groups).sort().map(g => `<div class="grp">${esc(g)}</div>` + groups[g].map(fn => fn).join("")).join("");
 }
 
 function leadSheet(x) {
   const p = profit(x);
+  const k = keyName(x);
+  const others = clientLeads(k).filter(l => l.id !== x.id);
+  const info = isSelf(x)
+    ? `<div class="infobox">На себе открыто офферов: <b>${S.leads.filter(l => isSelf(l) && isOpen(l)).length}</b></div>`
+    : others.length ? `<div class="infobox">У этого клиента уже есть: <b>${esc(others.map(o => o.offer + " (" + o.status + ")").join(", "))}</b></div>` : "";
   const srcCustom = x.source && !SOURCES.includes(x.source);
   sheet(`Лид #${x.id}`, `
-    <div class="money-big ${p >= 0 ? "pos" : "neg"}">${money(p)} <span style="font-size:12px;color:var(--mut);font-weight:500">прибыль</span></div>
-    <label>Клиент <span class="opt">(необязательно)</span></label>
+    <div class="money-big ${p >= 0 ? "pos" : "neg"}">${money(p)} <span style="font-size:12px;color:var(--mut);font-weight:500">прибыль · ${esc(x.offer)}</span></div>
+    <label>Клиент <span class="opt">(необязательно, «Я» — для себя)</span></label>
     <input id="full_name" value="${esc(x.full_name)}" placeholder="ФИО или «Я»">
+    ${info}
     <label>Статус</label>${chipGroup("status", STATUSES, [x.status], false)}
     <label>Срок / ЦД <span class="opt">(необязательно)</span></label>
-    <input type="datetime-local" id="due_at" value="${x.due_at ? x.due_at.slice(0, 16) : ""}">
-    <label>Карты клиента</label>${chipGroup("cards", CARDS, x.cards, true)}
+    <div style="display:flex;gap:8px"><input type="datetime-local" id="due_at" value="${x.due_at ? x.due_at.slice(0, 16) : ""}" style="flex:1"><button class="btn ghost" style="flex:0;min-width:0;padding:0 14px" id="clearDue">✕</button></div>
+    <label>Банки, где открыт счёт у клиента</label>${chipGroup("cards", BANKS, x.cards, true)}
     <label>Откуда лид</label>${chipGroup("source", SOURCES, srcCustom ? [CUSTOM] : [x.source].filter(Boolean), false, "source_custom")}
-    <input id="source_custom" style="margin-top:8px;display:${srcCustom || (x.source && !SOURCES.includes(x.source)) ? "block" : "none"}" value="${srcCustom ? esc(x.source) : ""}" placeholder="Свой источник">
+    <input id="source_custom" style="margin-top:8px;display:${srcCustom ? "block" : "none"}" value="${srcCustom ? esc(x.source) : ""}" placeholder="Свой источник">
     <div class="grid2">
       <div><label>Телефон <span class="opt">(необяз.)</span></label><input type="tel" id="phone" value="${esc(x.phone)}" placeholder="+7…"></div>
       <div><label>Telegram <span class="opt">(необяз.)</span></label><input id="tg_username" value="${esc(x.tg_username)}" placeholder="@username"></div>
@@ -268,10 +295,10 @@ function leadSheet(x) {
       <div><label>Расходы</label><input type="number" id="expense" value="${x.expense}"></div>
       <div></div>
     </div>
+    <label>Заметка: что с ним делать</label><textarea id="notes">${esc(x.notes)}</textarea>
     <label>Что сделать (ЦД)</label><textarea id="target_action">${esc(x.target_action)}</textarea>
-    <label>Заметка</label><textarea id="notes">${esc(x.notes)}</textarea>
     <label>Ссылка</label><input id="url" value="${esc(x.url)}">
-    <div class="btns" style="flex-wrap:wrap">
+    <div class="btns">
       ${x.phone ? `<a class="btn ghost" href="tel:${esc(x.phone)}">📞 Позвонить</a>` : ""}
       ${x.tg_username ? `<button class="btn ghost" id="tgOpen">✈️ Telegram</button>` : ""}
       ${x.url ? `<button class="btn ghost" id="openUrl">🔗 Ссылка</button>` : ""}
@@ -282,21 +309,21 @@ function leadSheet(x) {
     <div class="btns"><button class="btn ghost" id="remind">Поставить напоминание</button></div>
     <div class="btns"><button class="btn" id="save">Сохранить</button></div>`,
   () => {
+    $("#clearDue").onclick = () => ($("#due_at").value = "");
     $("#save").onclick = async () => {
       const f = { full_name: val("full_name"), status: pick("status")[0] || x.status, due_at: val("due_at") || null,
         partner_reward: numOf("partner_reward"), payout: numOf("payout"), expense: numOf("expense"),
         target_action: val("target_action"), notes: val("notes"), url: val("url"),
-        source: readSingle("source", "source_custom"), phone: val("phone"), tg_username: val("tg_username"),
-        cards: pick("cards") };
+        source: readSingle("source", "source_custom"), phone: val("phone"), tg_username: val("tg_username"), cards: pick("cards") };
       const oldDue = x.due_at ? x.due_at.slice(0, 16) : null;
       const patch = {};
-      for (const k in f) {
+      for (const kk in f) {
         let same;
-        if (k === "due_at") same = f.due_at === oldDue;
-        else if (["partner_reward", "payout", "expense"].includes(k)) same = Number(x[k] || 0) === f[k];
-        else if (k === "cards") same = JSON.stringify(x.cards) === JSON.stringify(f.cards);
-        else same = String(x[k] ?? "") === String(f[k] ?? "");
-        if (!same) patch[k] = f[k];
+        if (kk === "due_at") same = f.due_at === oldDue;
+        else if (["partner_reward", "payout", "expense"].includes(kk)) same = Number(x[kk] || 0) === f[kk];
+        else if (kk === "cards") same = JSON.stringify(x.cards) === JSON.stringify(f.cards);
+        else same = String(x[kk] ?? "") === String(f[kk] ?? "");
+        if (!same) patch[kk] = f[kk];
       }
       if (!Object.keys(patch).length) { closeSheet(); return; }
       try { upsert(S.leads, await api(`/api/leads/${x.id}`, "PATCH", patch)); toast("Сохранено"); closeSheet(); render(); }
@@ -316,15 +343,17 @@ function tgOpen(u) { const url = `https://t.me/${u}`; tg ? tg.openTelegramLink(u
 function openLink(u) { tg ? tg.openLink(u) : window.open(u, "_blank"); }
 
 function newLeadSheet() {
-  let pickedId = null;
   if (!S.offers.length) { toast("Сначала добавьте оффер"); S.tab = "offers"; render(); return; }
+  let pickedId = null, oq = "";
   sheet("Новый лид", `
-    <label>Оффер</label>
-    <div class="hscroll" id="offerPick"></div>
-    <label>Карты клиента <span class="opt">(покажу, с чем можно работать)</span></label>
-    <div id="cardsBox">${chipGroup("cards", CARDS, [], true)}</div>
-    <label>Клиент <span class="opt">(необязательно, «Я» — если для себя)</span></label>
+    <label>Клиент <span class="opt">(необязательно, «Я» — для себя)</span></label>
     <input id="full_name" placeholder="ФИО или «Я»">
+    <div id="info"></div>
+    <label>Оффер</label>
+    <input class="search" id="oq" placeholder="Поиск оффера" style="margin:0 0 8px">
+    <div class="olist" id="olist" style="max-height:260px;overflow:auto;padding-right:2px"></div>
+    <label>Банки, где открыт счёт у клиента <span class="opt">(покажу, что подходит)</span></label>
+    <div id="banks">${chipGroup("cards", BANKS, [], true)}</div>
     <label>Откуда лид <span class="opt">(необязательно)</span></label>
     ${chipGroup("source", SOURCES, [], false, "source_custom")}
     <input id="source_custom" style="margin-top:8px;display:none" placeholder="Свой источник">
@@ -334,23 +363,29 @@ function newLeadSheet() {
     </div>
     <label>Срок / ЦД <span class="opt">(необязательно)</span></label>
     <input type="datetime-local" id="due_at">
-    <div class="grid2">
-      <div><label>Расходы</label><input type="number" id="expense" value="0"></div><div></div>
-    </div>
-    <label>Заметка <span class="opt">(необязательно)</span></label>
+    <div class="grid2"><div><label>Расходы</label><input type="number" id="expense" value="0"></div><div></div></div>
+    <label>Заметка: что с ним делать <span class="opt">(необязательно)</span></label>
     <textarea id="notes"></textarea>
     <div class="btns"><button class="btn" id="create">Создать лид</button></div>`,
   () => {
-    const refresh = () => {
+    const drawOffers = () => {
+      const q = $("#oq").value.trim().toLowerCase();
       const cards = pick("cards");
-      $("#offerPick").innerHTML = offerPickHtml(pickedId, cards);
+      const list = S.offers.filter(o => !q || (o.name + " " + o.platform + " " + o.lead_type).toLowerCase().includes(q));
+      const groups = {};
+      list.forEach(o => { (groups[o.platform || "Без партнёрки"] = groups[o.platform || "Без партнёрки"] || []).push(o); });
+      $("#olist").innerHTML = Object.keys(groups).sort().map(g => `<div class="grp">${esc(g)}</div>` + groups[g].map(o => `
+        <button type="button" class="ocard ${o.id === pickedId ? "" : ""}" data-oid="${o.id}" style="text-align:left;${o.id === pickedId ? "border-color:var(--acc);box-shadow:0 0 0 2px rgba(124,92,255,.45)" : ""}">
+          <div class="lmid"><div class="lname">${esc(o.name)}</div><div class="lsub">${esc(o.lead_type)}</div></div>
+          <div style="flex:none">${badge(compat(o, cards))}</div>
+        </button>`).join("")).join("") || `<div class="empty">Ничего не найдено</div>`;
+      $("#info").innerHTML = clientInfo(pickedId);
     };
-    $("#offerPick").onclick = e => {
-      const b = e.target.closest(".opick"); if (!b) return;
-      pickedId = Number(b.dataset.oid); refresh();
-    };
-    S.onPick = refresh;
-    refresh();
+    S.onPick = drawOffers;
+    $("#oq").oninput = drawOffers;
+    $("#olist").onclick = e => { const b = e.target.closest("[data-oid]"); if (!b) return; pickedId = Number(b.dataset.oid); drawOffers(); };
+    $("#full_name").oninput = drawOffers;
+    drawOffers();
     $("#create").onclick = async () => {
       if (!pickedId) { toast("Выберите оффер"); return; }
       try {
@@ -362,28 +397,45 @@ function newLeadSheet() {
     };
   });
 }
+function clientInfo(pickedId) {
+  const name = val("full_name");
+  const k = name.toLowerCase();
+  if (k === "я") {
+    const n = S.leads.filter(l => isSelf(l) && isOpen(l)).length;
+    return `<div class="infobox">На себе сейчас открыто офферов: <b>${n}</b></div>`;
+  }
+  const others = clientLeads(k);
+  if (!others.length) return "";
+  const picked = S.offers.find(o => o.id === pickedId);
+  const dup = picked && others.some(l => l.offer === picked.name);
+  return `<div class="infobox">У клиента уже: <b>${esc(others.map(o => o.offer + " (" + o.status + ")").join(", "))}</b>
+    ${dup ? `<div class="warn" style="margin-top:6px">⚠️ Оффер «${esc(picked.name)}» у этого клиента уже открыт</div>` : ""}</div>`;
+}
 
-/* ---------- офферы (свайп для удаления) ---------- */
+/* ---------- офферы ---------- */
 function renderOffers() {
-  $("#view").innerHTML = S.offers.length ? S.offers.map(o => {
+  const q = S.oq.toLowerCase();
+  const list = S.offers.filter(o => !q || (o.name + " " + o.platform + " " + o.lead_type).toLowerCase().includes(q));
+  const groups = {};
+  list.forEach(o => { (groups[o.platform || "Без партнёрки"] = groups[o.platform || "Без партнёрки"] || []).push(o); });
+  const rows = Object.keys(groups).sort().map(g => `<div class="grp">${esc(g)}</div>` + groups[g].map(o => {
     const m = (o.partner_reward || 0) - (o.client_payout || 0);
-    return `<div class="swipe" data-swipe="${o.id}">
-      <div class="sdel" data-del="${o.id}">Удалить</div>
+    return `<div class="swipe"><div class="sdel" data-del="${o.id}">Удалить</div>
       <div class="ocard" data-offer="${o.id}">
-        <div class="ico">${esc(o.icon)}</div>
-        <div class="lmid">
-          <div class="lname">${esc(o.name)}</div>
-          <div class="lsub">${esc(o.platform)} · ${esc(o.lead_type)}</div>
-          <div class="ltags">${o.requires.length ? `<span class="tag">нужна карта: ${esc(o.requires.join(", "))}</span>` : `<span class="tag ok">без ограничений</span>`}</div>
-        </div>
+        <div class="lmid"><div class="lname">${esc(o.name)}</div>
+        <div class="lsub">${esc(o.lead_type)} · ${o.requires.length ? "банки: " + esc(o.requires.join(", ")) : "без ограничений"}</div></div>
         <div class="lmoney ${m >= 0 ? "pos" : "neg"}">${money(m)}<small>маржа</small></div>
       </div></div>`;
-  }).join("") + `<div class="empty" style="padding-top:6px">← свайп влево, чтобы удалить</div>` : `<div class="empty">Офферов пока нет. Нажмите ＋</div>`;
+  }).join("")).join("");
+  $("#view").innerHTML = `<input class="search" id="oq" placeholder="Поиск оффера" value="${esc(S.oq)}">
+    <div class="olist" id="olist">${rows || `<div class="empty" style="grid-column:1/-1">Офферов пока нет. Нажмите ＋</div>`}</div>
+    ${S.offers.length ? `<div class="empty" style="padding-top:8px">← свайп влево, чтобы удалить</div>` : ""}`;
+  $("#oq").oninput = e => { S.oq = e.target.value; const pos = e.target.selectionStart; renderOffers(); const n = $("#oq"); n.focus(); n.setSelectionRange(pos, pos); };
   attachSwipes();
 }
 function attachSwipes() {
   document.querySelectorAll(".swipe").forEach(el => {
-    const card = el.querySelector(".ocard"); let x0 = null, dx = 0;
+    const card = el.querySelector(".ocard, .lcard"); let x0 = null, dx = 0;
     card.addEventListener("touchstart", e => { x0 = e.touches[0].clientX; card.style.transition = "none"; }, { passive: true });
     card.addEventListener("touchmove", e => { if (x0 === null) return; dx = Math.min(0, e.touches[0].clientX - x0); card.style.transform = `translateX(${Math.max(dx, -96)}px)`; }, { passive: true });
     card.addEventListener("touchend", () => {
@@ -396,24 +448,19 @@ function attachSwipes() {
     });
   });
 }
-function closeSwipes() { document.querySelectorAll(".swipe.open").forEach(el => { el.classList.remove("open"); el.querySelector(".ocard").style.transform = ""; }); }
+function closeSwipes() { document.querySelectorAll(".swipe.open").forEach(el => { el.classList.remove("open"); el.querySelector(".ocard, .lcard").style.transform = ""; }); }
 function offerSheet(o) {
-  const v = o || { platform: "", lead_type: "РКО", name: "", referral_url: "", partner_reward: "", client_payout: "0", target_action: "", requires: [], icon: "🏦" };
-  const platforms = [...new Set(S.offers.map(x => x.platform).filter(Boolean))];
-  const platCustom = !!v.platform && !platforms.includes(v.platform);
-  const typeCustom = !TYPES.includes(v.lead_type) && !!v.lead_type;
+  const v = o || { platform: "", lead_type: "РКО", name: "", referral_url: "", partner_reward: "", client_payout: "0", target_action: "", requires: [] };
+  const platforms = [...new Set([...PARTNERS, ...S.offers.map(x => x.platform).filter(Boolean)])];
+  const typeCustom = !!v.lead_type && !TYPES.includes(v.lead_type);
   sheet(o ? `Оффер #${o.id}` : "Новый оффер", `
     <label>Название</label><input id="name" value="${esc(v.name)}" placeholder="Например, ЛайкЗайм">
-    <div class="section" style="margin-top:14px">Иконка</div>
-    <div class="pick-icons" id="icons">${ICONS.map(ic => `<button type="button" class="pk ${ic === v.icon ? "on" : ""}" data-icon="${ic}">${ic}</button>`).join("")}</div>
-    <label>Партнёрка / площадка</label>
-    ${chipGroup("platform", platforms, platCustom ? [CUSTOM] : [v.platform].filter(Boolean), false, "platform_custom")}
-    <input id="platform_custom" style="margin-top:8px;display:${platCustom ? "block" : "none"}" value="${platCustom ? esc(v.platform) : ""}" placeholder="Новая площадка">
+    <label>Партнёрка</label>${chipGroup("platform", platforms, [v.platform].filter(Boolean), false)}
     <label>Тип</label>
     ${chipGroup("lead_type", TYPES, typeCustom ? [CUSTOM] : [v.lead_type], false, "type_custom")}
     <input id="type_custom" style="margin-top:8px;display:${typeCustom ? "block" : "none"}" value="${typeCustom ? esc(v.lead_type) : ""}" placeholder="Свой тип">
-    <label>Карты, которые нужны <span class="opt">(пусто = без ограничений)</span></label>
-    ${chipGroup("requires", CARDS.filter(c => c !== "Нет карты"), v.requires, true)}
+    <label>Банки, нужные для оффера <span class="opt">(ничего не выбрано = без ограничений)</span></label>
+    ${chipGroup("requires", BANKS, v.requires, true)}
     <label>Реферальная ссылка</label><input id="referral_url" value="${esc(v.referral_url)}">
     <div class="grid2">
       <div><label>Вознаграждение</label><input type="number" id="partner_reward" value="${v.partner_reward}"></div>
@@ -422,16 +469,9 @@ function offerSheet(o) {
     <label>Цель / ЦД</label><textarea id="target_action">${esc(v.target_action)}</textarea>
     <div class="btns">${o ? `<button class="btn danger" id="del">Удалить</button>` : ""}<button class="btn" id="save">${o ? "Сохранить" : "Создать"}</button></div>`,
   () => {
-    let icon = v.icon;
-    $("#icons").onclick = e => {
-      const b = e.target.closest("[data-icon]"); if (!b) return;
-      icon = b.dataset.icon;
-      document.querySelectorAll("#icons .pk").forEach(x => x.classList.toggle("on", x === b));
-    };
     $("#save").onclick = async () => {
-      const body = { name: val("name"), icon, platform: readSingle("platform", "platform_custom"),
-        lead_type: readSingle("lead_type", "type_custom") || "РКО", requires: pick("requires"),
-        referral_url: val("referral_url"), partner_reward: numOf("partner_reward"),
+      const body = { name: val("name"), platform: readSingle("platform"), lead_type: readSingle("lead_type", "type_custom") || "РКО",
+        requires: pick("requires"), referral_url: val("referral_url"), partner_reward: numOf("partner_reward"),
         client_payout: numOf("client_payout"), target_action: val("target_action") };
       if (!body.name) { toast("Введите название"); return; }
       try {
@@ -452,6 +492,15 @@ async function removeOffer(id) {
     } catch (e) { toast(e.message); }
   });
 }
+async function removeLead(id) {
+  confirmDo("Удалить лид?", async () => {
+    try {
+      await api(`/api/leads/${id}`, "DELETE");
+      S.leads = S.leads.filter(l => l.id !== id);
+      toast("Лид удалён"); render();
+    } catch (e) { toast(e.message); }
+  });
+}
 
 /* ---------- статистика ---------- */
 function renderStats() {
@@ -461,13 +510,11 @@ function renderStats() {
     const g = groups[key] = groups[key] || { earned: 0, pending: 0, count: 0, offers: {} };
     const p = profit(x);
     g.count++;
-    if (x.status === "Завершен") g.earned += p;
-    else if (x.status === "Ожидание выплаты") g.pending += p;
+    if (x.status === "Завершен") g.earned += p; else if (x.status === "Ожидание выплаты") g.pending += p;
     const ok = x.offer || "—";
     g.offers[ok] = g.offers[ok] || { earned: 0, pending: 0, count: 0 };
     g.offers[ok].count++;
-    if (x.status === "Завершен") g.offers[ok].earned += p;
-    else if (x.status === "Ожидание выплаты") g.offers[ok].pending += p;
+    if (x.status === "Завершен") g.offers[ok].earned += p; else if (x.status === "Ожидание выплаты") g.offers[ok].pending += p;
   }
   const list = Object.entries(groups).sort((a, b) => (b[1].earned + b[1].pending) - (a[1].earned + a[1].pending));
   const max = Math.max(1, ...list.map(([, g]) => g.earned + g.pending));
@@ -479,7 +526,7 @@ function renderStats() {
     <div class="section">По партнёркам</div>
     ${list.length ? list.map(([name, g]) => `<div class="pnr">
         <div class="row"><span class="name">${esc(name)}</span><span class="money ${g.earned >= 0 ? "pos" : "neg"}">${money(g.earned)}</span></div>
-        <div class="sub" style="color:var(--mut);font-size:12.5px;margin-top:3px">${g.pending ? `ожидает ${money(g.pending)} · ` : ""}лидов ${g.count}</div>
+        <div style="color:var(--mut);font-size:12.5px;margin-top:3px">${g.pending ? `ожидает ${money(g.pending)} · ` : ""}записей ${g.count}</div>
         <div class="bar"><i style="width:${Math.round(100 * (g.earned + g.pending) / max)}%"></i></div>
         ${Object.entries(g.offers).map(([o, v]) => `<div class="row" style="margin-top:9px;font-size:13px"><span style="color:var(--mut)">${esc(o)} · ${v.count}</span><span>${money(v.earned)}${v.pending ? ` <span style="color:var(--warn)">+${money(v.pending)}</span>` : ""}</span></div>`).join("")}
       </div>`).join("") : `<div class="empty">Пока нет лидов для статистики</div>`}`;
@@ -489,18 +536,24 @@ function renderStats() {
 function renderCabinet() {
   const cats = ["Все", ...NOTE_CATS];
   const items = S.notes.filter(n => S.ncat === "Все" || n.category === S.ncat);
-  $("#view").innerHTML = `<div class="chips">${cats.map(c => `<button class="fchip ${S.ncat === c ? "on" : ""}" data-ncat="${c}">${c}</button>`).join("")}</div>` +
+  $("#view").innerHTML = `
+    <div class="note" id="backupBtn" style="justify-content:space-between"><div><div class="lname">💾 Резервная копия</div><div class="lsub">Отправить файл базы в Telegram</div></div><span class="tag">отправить</span></div>
+    <div class="chips" style="margin-top:6px">${cats.map(c => `<button class="fchip ${S.ncat === c ? "on" : ""}" data-ncat="${c}">${c}</button>`).join("")}</div>` +
     (items.length ? items.map(n => `<div class="note" data-note="${n.id}">
-        <div class="ico" style="font-size:18px">${n.category === "ЦД" ? "🎯" : n.category === "Выплаты" ? "💸" : "🗒️"}</div>
+        <div class="av" style="font-size:16px">${n.category === "ЦД" ? "🎯" : n.category === "Выплаты" ? "💸" : "🗒️"}</div>
         <div class="lmid"><div class="lname">${esc(n.title)}</div>
         <div class="lsub" style="white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical">${esc(n.body || "Без текста")}</div></div>
         <span class="tag">${esc(n.category)}</span></div>`).join("")
       : `<div class="empty">Здесь будут памятки: ЦД, выплаты, сроки. Нажмите ＋</div>`);
+  $("#backupBtn").onclick = async () => {
+    try { await api("/api/backup/send", "POST"); toast("Файл базы отправлен в чат с ботом"); }
+    catch (e) { toast(e.message); }
+  };
 }
 function noteSheet(n) {
   const v = n || { title: "", body: "", category: "ЦД" };
   sheet(n ? "Памятка" : "Новая памятка", `
-    <label>Название</label><input id="title" value="${esc(v.title)}" placeholder="Например, ЦД для ЛайкЗайма">
+    <label>Название</label><input id="title" value="${esc(v.title)}" placeholder="Например, ЦД для Альфа-Банка">
     <label>Раздел</label>${chipGroup("category", NOTE_CATS, [v.category], false)}
     <label>Текст</label><textarea id="body" style="min-height:160px">${esc(v.body)}</textarea>
     <div class="btns">${n ? `<button class="btn danger" id="ndel">Удалить</button>` : ""}<button class="btn" id="nsave">Сохранить</button></div>`,
@@ -520,15 +573,56 @@ function noteSheet(n) {
   });
 }
 
-/* ---------- помощник (следующий этап) ---------- */
+/* ---------- помощник ---------- */
 function renderAssistant() {
-  $("#view").innerHTML = `<div class="offline">
-    <div style="font-size:34px;margin-bottom:6px">✨</div>
-    <div style="color:var(--txt);font-weight:650;font-size:16px">Помощник скоро здесь</div>
-    <div style="margin-top:8px;font-size:13.5px;line-height:1.5">Он будет видеть ваши лиды и офферы, искать по ним, предлагать изменения и вносить их после вашего подтверждения.</div></div>`;
+  const msgs = S.chat.map((m, i) => {
+    if (m.role === "me") return `<div class="bub me">${esc(m.text)}</div>`;
+    let html = `<div class="bub ai">${esc(m.text)}</div>`;
+    if (m.proposal) {
+      const p = m.proposal;
+      const fields = Object.entries(p.fields || {}).map(([k, v]) => `<div>${esc(k)}: <b>${esc(String(v))}</b></div>`).join("");
+      html += `<div class="prop"><div style="font-weight:650;margin-bottom:4px">Предлагаю изменить</div>
+        <div style="color:var(--mut)">${p.kind === "update_lead" ? `лид #${esc(p.lead_id)}` : esc(p.kind)}</div>
+        <div style="margin-top:6px">${fields}</div>
+        ${m.applied ? `<div class="tag ok" style="margin-top:8px;display:inline-block">Применено</div>` :
+          `<div class="btns"><button class="btn" data-apply="${i}">Применить</button><button class="btn ghost" data-skip="${i}">Не надо</button></div>`}</div>`;
+    }
+    return html;
+  }).join("");
+  $("#view").innerHTML = `<div class="chat" id="chat">${msgs || `<div class="empty">Спросите, например: «Отметь Богдана по Альфа-Банку как завершенный» или «Сколько я заработал на RKO Group»</div>`}</div>
+    <div class="cin"><input id="amsg" placeholder="Напишите помощнику…"><button id="asend" aria-label="Отправить">➤</button></div>`;
+  const send = async () => {
+    const text = val("amsg");
+    if (!text) return;
+    S.chat.push({ role: "me", text });
+    const history = S.chat.slice(-6).map(m => (m.role === "me" ? "Я: " : "Помощник: ") + m.text).join("\n");
+    S.chat.push({ role: "ai", text: "Думаю…", pending: true });
+    renderAssistant();
+    try {
+      const r = await api("/api/assistant", "POST", { message: text, history });
+      S.chat = S.chat.filter(m => !m.pending);
+      S.chat.push({ role: "ai", text: r.reply || "Готово.", proposal: r.proposal && r.proposal.kind !== "none" ? r.proposal : null });
+    } catch (e) {
+      S.chat = S.chat.filter(m => !m.pending);
+      S.chat.push({ role: "ai", text: e.message });
+    }
+    renderAssistant();
+    const c = $("#chat"); if (c) c.lastElementChild && c.lastElementChild.scrollIntoView({ block: "end" });
+  };
+  $("#asend").onclick = send;
+  $("#amsg").onkeydown = e => { if (e.key === "Enter") send(); };
+  $("#view").onclick = async e => {
+    const a = e.target.closest("[data-apply]"), s = e.target.closest("[data-skip]");
+    if (s) { S.chat[Number(s.dataset.skip)].proposal = null; renderAssistant(); return; }
+    if (!a) return;
+    const m = S.chat[Number(a.dataset.apply)];
+    try { const r = await api("/api/assistant/apply", "POST", { proposal: m.proposal }); m.applied = true; toast(r.text || "Применено"); await load(false); }
+    catch (err) { toast(err.message); }
+  };
+  const c = $("#chat"); if (c) c.scrollTop = c.scrollHeight;
 }
 
-/* ---------- шторка: кнопка закрытия и свайп вниз ---------- */
+/* ---------- шторка: закрытие кнопкой и свайпом вниз ---------- */
 function sheet(title, html, onMount) {
   const el = $("#sheet");
   el.style.transform = "";
@@ -539,7 +633,6 @@ function sheet(title, html, onMount) {
   if (onMount) onMount();
 }
 function closeSheet() { $("#ov").classList.remove("open"); $("#sheet").style.transform = ""; S.onPick = null; }
-document.addEventListener("pickchange", () => { if (S.onPick) S.onPick(); });
 function attachSheetSwipe(el) {
   let y0 = null, dy = 0;
   el.addEventListener("touchstart", e => {
@@ -562,18 +655,21 @@ $("#ov").onclick = e => { if (e.target.id === "ov") closeSheet(); };
 
 /* ---------- события ---------- */
 document.addEventListener("click", e => {
-  const t = e.target.closest("[data-tab],[data-filter],[data-lead],[data-offer],[data-del],[data-ncat],[data-note]");
+  const del = e.target.closest("[data-del],[data-ldel]");
+  if (del) {
+    if (del.dataset.del) removeOffer(Number(del.dataset.del));
+    else removeLead(Number(del.dataset.ldel));
+    return;
+  }
+  const t = e.target.closest("[data-tab],[data-filter],[data-lead],[data-offer],[data-ncat],[data-note]");
   if (!t) return;
   if (t.dataset.tab) { S.tab = t.dataset.tab; render(); return; }
   if (t.dataset.filter) { S.filter = t.dataset.filter; renderLeads(); return; }
   if (t.dataset.ncat) { S.ncat = t.dataset.ncat; renderCabinet(); return; }
   if (t.dataset.note) { const n = S.notes.find(x => x.id == t.dataset.note); if (n) noteSheet(n); return; }
+  if (t.closest(".swipe.open")) { closeSwipes(); return; }
   if (t.dataset.lead) { const x = S.leads.find(l => l.id == t.dataset.lead); if (x) leadSheet(x); return; }
-  if (t.dataset.del) { removeOffer(Number(t.dataset.del)); return; }
-  if (t.dataset.offer) {
-    if (t.closest(".swipe.open")) { closeSwipes(); return; }
-    const o = S.offers.find(q => q.id == t.dataset.offer); if (o) offerSheet(o);
-  }
+  if (t.dataset.offer) { const o = S.offers.find(q => q.id == t.dataset.offer); if (o) offerSheet(o); }
 });
 $("#addBtn").onclick = () => {
   if (S.tab === "offers") offerSheet(null);
@@ -582,10 +678,12 @@ $("#addBtn").onclick = () => {
 };
 $("#tabs").onclick = e => { const b = e.target.closest("[data-tab]"); if (b) { S.tab = b.dataset.tab; render(); } };
 
-async function load() {
+async function load(first = true) {
   try {
     const [leads, offers, notes] = await Promise.all([api("/api/leads"), api("/api/offers"), api("/api/notes")]);
-    S.leads = leads; S.offers = offers; S.notes = notes; render();
+    S.leads = leads; S.offers = offers; S.notes = notes;
+    if (first || S.tab !== "assistant") render();
+    else renderNav();
   } catch (e) {
     $("#view").innerHTML = `<div class="empty">${esc(e.message)}</div>`;
     renderNav();
