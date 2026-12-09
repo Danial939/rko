@@ -418,7 +418,14 @@ def db_file_path() -> str:
 
 async def send_backup():
     from aiogram.types import FSInputFile
-    await bot.send_document(settings.owner_telegram_id, FSInputFile(db_file_path()), caption="Резервная копия базы RKO")
+    from aiogram.exceptions import TelegramNetworkError
+    for attempt in range(3):
+        try:
+            await bot.send_document(settings.owner_telegram_id, FSInputFile(db_file_path()), caption="Резервная копия базы RKO")
+            return
+        except TelegramNetworkError:
+            if attempt == 2: raise
+            await asyncio.sleep(2 + attempt * 2)
 
 async def send_backup_job():
     if settings.owner_telegram_id: await send_backup()
