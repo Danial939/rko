@@ -1,3 +1,4 @@
+import base64
 import hashlib
 import hmac
 import json
@@ -7,6 +8,7 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import parse_qsl
 
+import aiohttp
 from aiohttp import web
 
 from . import database as db
@@ -22,6 +24,22 @@ OFFER_FIELDS = {"name", "platform", "lead_type", "referral_url", "partner_reward
                 "target_action", "requires", "icon"}
 NOTE_FIELDS = {"category", "title", "body"}
 NUMERIC = {"expense", "payout", "partner_reward", "client_payout"}
+# Логотипы берутся из репозитория melpnz/rblp (тёмная версия, цветной кружок).
+# Файл скачивается на сервер только при сохранении оффера, в приложении сторонних ссылок нет.
+LOGO_URL = "https://raw.githubusercontent.com/melpnz/rblp/master/dark/png/icon%20%2B%20colored%20background/{slug}.png"
+LOGOS = [
+    ("alfabank", "Альфа-Банк"), ("tbank", "Т-Банк"), ("vtb", "ВТБ"), ("sberbank", "Сбербанк"),
+    ("ozon", "ОЗОН Банк"), ("psbank", "Промсвязьбанк"), ("raiffeisen", "Райффайзен"),
+    ("gazprombank", "ГПБ"), ("open", "Открытие"), ("rosbank", "РосБанк"), ("pochtabank", "Почта Банк"),
+    ("mkb", "МКБ"), ("tochka", "Точка"), ("sovcombank", "Совкомбанк"), ("rencredit", "Ренессанс Кредит"),
+    ("homecredit", "ХКФ Банк"), ("rsb", "Русский Стандарт"), ("uralsib", "Уралсиб"),
+    ("modulbank", "Модульбанк"), ("yoomoney", "ЮMoney"), ("yandex", "Яндекс"), ("wb-bank", "Вайлдберриз"),
+    ("akbars", "Ак Барс"), ("lockobank", "Локо"), ("oney", "Оней"), ("mtsbank", "МТС"), ("domrfbank", "ДОМ.РФ"),
+    ("rshb", "Россельхозбанк"), ("sbp", "СБП"), ("otpbank", "ОТП"), ("bcs-bank", "БКС"),
+    ("kontur-bank", "Контур.Банк"), ("ubrr", "УБРиР"), ("rncb", "РНКБ"), ("qiwibank", "Киви"),
+    ("ingobank", "Ингосстрах"), ("avangard", "Авангард"), ("ing", "ИНГ Банк"), ("citibank", "Ситибанк"),
+]
+LOGO_SLUGS = {slug for slug, _ in LOGOS}
 ALIASES = {"client_payout": "payout", "reward": "partner_reward", "client": "full_name",
            "cd": "target_action", "link": "url", "bank_cards": "cards", "deadline": "due_at"}
 
@@ -99,7 +117,7 @@ def lead_values(d: dict) -> dict:
     return values
 
 
-OFFER_ALIASES = {"reward": "partner_reward", "cd": "target_action", "link": "referral_url", "payout": "client_payout"}
+OFFER_ALIASES = {"reward": "partner_reward", "cd": "target_action", "link": "referral_url", "payout": "client_payout", "logo": "logo_slug"}
 
 
 def offer_values(d: dict) -> dict:
@@ -114,9 +132,29 @@ def offer_values(d: dict) -> dict:
             values[key] = as_list(value)
         elif key == "icon":
             values[key] = (value or "🏦").strip()[:8]
+        elif key == "logo_slug":
+            values[key] = (value or "").strip() if (value or "").strip() in LOGO_SLUGS else ""
         else:
             values[key] = (value or "").strip()
     return values
+
+
+async def fetch_logo(slug: str) -> str:
+    """Скачивает логотип один раз и возвращает data-URL. При ошибке — пустая строка (покажем букву)."""
+    if not slug:
+        return ""
+    try:
+        timeout = aiohttp.ClientTimeout(total=10)
+        async with aiohttp.ClientSession(timeout=timeout) as session:
+            async with session.get(LOGO_URL.format(slug=slug)) as r:
+                if r.status != 200:
+                    return ""
+                data = await r.read()
+                if len(data) > 300_000:
+                    return ""
+                return "data:image/png;base64," + base64.b64encode(data).decode()
+    except (aiohttp.ClientError, TimeoutError):
+        return ""
 
 
 def lead_json(x) -> dict:
@@ -138,6 +176,7 @@ def offer_json(o) -> dict:
         "referral_url": o.referral_url, "partner_reward": o.partner_reward,
         "client_payout": o.client_payout, "target_action": o.target_action,
         "requires": split_list(o.requires), "icon": o.icon or "",
+        "logo_slug": o.logo_slug or "", "logo": o.logo_data or "",
     }
 
 
@@ -227,14 +266,20 @@ async def list_offers(request):
     return web.json_response([offer_json(o) for o in await db.list_offers(request["uid"])])
 
 
+async def list_logos(request):
+    return web.json_response([{"slug": slug, "name": name, "url": LOGO_URL.format(slug=slug)} for slug, name in LOGOS])
+
+
 async def create_offer(request):
     d = await request.json()
     v = offer_values(d)
+    v["logo_data"] = await fetch_logo(v.get("logo_slug", ""))
     o = await db.add_offer(
         request["uid"], platform=v.get("platform", ""), lead_type=v.get("lead_type") or "РКО",
         name=v.get("name", ""), referral_url=v.get("referral_url", ""),
         partner_reward=v.get("partner_reward", 0.0), client_payout=v.get("client_payout", 0.0),
         target_action=v.get("target_action", ""), requires=v.get("requires", ""), icon="",
+        logo_slug=v.get("logo_slug", ""), logo_data=v["logo_data"],
     )
     return web.json_response(offer_json(o))
 
@@ -242,6 +287,8 @@ async def create_offer(request):
 async def patch_offer(request):
     v = offer_values(await request.json())
     v.pop("icon", None)
+    if "logo_slug" in v:
+        v["logo_data"] = await fetch_logo(v["logo_slug"])
     o = await db.update_offer(request["uid"], int(request.match_info["id"]), **v)
     if not o:
         return web.json_response({"error": "Оффер не найден"}, status=404)
@@ -351,6 +398,7 @@ def make_app(schedule_reminder, send_backup_fn) -> web.Application:
     app.router.add_delete(r"/api/leads/{id:\d+}", delete_lead)
     app.router.add_post(r"/api/leads/{id:\d+}/remind", remind)
     app.router.add_get("/api/offers", list_offers)
+    app.router.add_get("/api/logos", list_logos)
     app.router.add_post("/api/offers", create_offer)
     app.router.add_patch(r"/api/offers/{id:\d+}", patch_offer)
     app.router.add_delete(r"/api/offers/{id:\d+}", delete_offer)

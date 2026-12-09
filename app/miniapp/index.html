@@ -31,6 +31,12 @@ main{padding:0 14px;max-width:1100px;margin:0 auto}
 .lcard,.ocard{background:var(--card);border-radius:18px;padding:12px;display:flex;gap:12px;align-items:center;cursor:pointer;border:1px solid var(--line);width:100%}
 .av{flex:none;width:40px;height:40px;border-radius:13px;background:linear-gradient(135deg,rgba(124,92,255,.35),rgba(46,230,214,.25));display:flex;align-items:center;justify-content:center;font-weight:700;font-size:15px}
 .lmid{flex:1;min-width:0}
+.avimg{flex:none;width:40px;height:40px;border-radius:13px;object-fit:contain;background:#fff;padding:3px}
+.logos{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px;max-height:240px;overflow-y:auto;padding:2px}
+.logo{border:1.5px solid transparent;background:var(--card);border-radius:14px;padding:8px 6px;display:flex;flex-direction:column;align-items:center;gap:5px;cursor:pointer;color:var(--txt);font-size:12px}
+.logo img{width:36px;height:36px;object-fit:contain}
+.logo.on{border-color:var(--acc);box-shadow:0 0 0 2px rgba(124,92,255,.35)}
+.logo span{text-align:center;line-height:1.15}
 .lname{font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lsub{color:var(--mut);font-size:13px;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ltags{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px}
@@ -136,6 +142,7 @@ const numOf = id => Number(String(val(id)).replace(/\s/g, "").replace(",", ".") 
 const offerOf = x => S.offers.find(o => o.id === x.offer_id);
 const statusCls = s => ({"В работе":"work","Ожидание выплаты":"pay","Завершен":"done","Отказ":"bad"})[s] || "";
 const initial = s => (String(s || "?").trim()[0] || "?").toUpperCase();
+const logoAv = (o, txt) => (o && o.logo ? `<img class="avimg" src="${o.logo}" alt="">` : `<div class="av">${esc(initial(txt || (o && o.name) || "?"))}</div>`);
 
 function dueText(iso) {
   if (!iso) return { t: "без срока", c: "" };
@@ -239,7 +246,7 @@ function leadCard(x) {
   if (isSelf(x)) keys = `На себе · открыто ${S.leads.filter(l => isSelf(l) && isOpen(l)).length}`;
   else { const others = clientLeads(keyName(x)); if (others.length > 1) keys = "Офферы клиента: " + others.map(o => o.offer).join(" · "); }
   return `<div class="lcard ocard" data-lead="${x.id}">
-    <div class="av">${esc(initial(x.full_name || x.offer))}</div>
+    ${logoAv(o, x.full_name || x.offer)}
     <div class="lmid">
       <div class="lname">${esc(x.full_name || "Без имени")} <span class="tag" style="margin-left:4px">${esc(x.offer)}</span></div>
       <div class="lsub">${esc(x.platform)}${x.cards.length ? " · банки: " + esc(x.cards.join(", ")) : ""}</div>
@@ -376,7 +383,7 @@ function newLeadSheet() {
       list.forEach(o => { (groups[o.platform || "Без партнёрки"] = groups[o.platform || "Без партнёрки"] || []).push(o); });
       $("#olist").innerHTML = Object.keys(groups).sort().map(g => `<div class="grp">${esc(g)}</div>` + groups[g].map(o => `
         <button type="button" class="ocard ${o.id === pickedId ? "" : ""}" data-oid="${o.id}" style="text-align:left;${o.id === pickedId ? "border-color:var(--acc);box-shadow:0 0 0 2px rgba(124,92,255,.45)" : ""}">
-          <div class="lmid"><div class="lname">${esc(o.name)}</div><div class="lsub">${esc(o.lead_type)}</div></div>
+          ${logoAv(o, o.name)}<div class="lmid"><div class="lname">${esc(o.name)}</div><div class="lsub">${esc(o.lead_type)}</div></div>
           <div style="flex:none">${badge(compat(o, cards))}</div>
         </button>`).join("")).join("") || `<div class="empty">Ничего не найдено</div>`;
       $("#info").innerHTML = clientInfo(pickedId);
@@ -422,7 +429,7 @@ function renderOffers() {
     const m = (o.partner_reward || 0) - (o.client_payout || 0);
     return `<div class="swipe"><div class="sdel" data-del="${o.id}">Удалить</div>
       <div class="ocard" data-offer="${o.id}">
-        <div class="lmid"><div class="lname">${esc(o.name)}</div>
+        ${logoAv(o, o.name)}<div class="lmid"><div class="lname">${esc(o.name)}</div>
         <div class="lsub">${esc(o.lead_type)} · ${o.requires.length ? "банки: " + esc(o.requires.join(", ")) : "без ограничений"}</div></div>
         <div class="lmoney ${m >= 0 ? "pos" : "neg"}">${money(m)}<small>маржа</small></div>
       </div></div>`;
@@ -455,6 +462,8 @@ function offerSheet(o) {
   const typeCustom = !!v.lead_type && !TYPES.includes(v.lead_type);
   sheet(o ? `Оффер #${o.id}` : "Новый оффер", `
     <label>Название</label><input id="name" value="${esc(v.name)}" placeholder="Например, ЛайкЗайм">
+    <label>Логотип оффера <span class="opt">(загружается только здесь)</span></label>
+    <div class="logos" id="logoGrid">Загрузка логотипов…</div>
     <label>Партнёрка</label>${chipGroup("platform", platforms, [v.platform].filter(Boolean), false)}
     <label>Тип</label>
     ${chipGroup("lead_type", TYPES, typeCustom ? [CUSTOM] : [v.lead_type], false, "type_custom")}
@@ -469,8 +478,19 @@ function offerSheet(o) {
     <label>Цель / ЦД</label><textarea id="target_action">${esc(v.target_action)}</textarea>
     <div class="btns">${o ? `<button class="btn danger" id="del">Удалить</button>` : ""}<button class="btn" id="save">${o ? "Сохранить" : "Создать"}</button></div>`,
   () => {
+    let selLogo = v.logo_slug || "";
+    const drawLogos = list => {
+      $("#logoGrid").innerHTML = `<button type="button" class="logo ${!selLogo ? "on" : ""}" data-slug=""><span>Без логотипа</span></button>` +
+        list.map(l => `<button type="button" class="logo ${l.slug === selLogo ? "on" : ""}" data-slug="${esc(l.slug)}"><img loading="lazy" src="${esc(l.url)}" alt=""><span>${esc(l.name)}</span></button>`).join("");
+    };
+    $("#logoGrid").onclick = e => {
+      const b = e.target.closest(".logo"); if (!b) return;
+      selLogo = b.dataset.slug;
+      document.querySelectorAll("#logoGrid .logo").forEach(x => x.classList.toggle("on", x === b));
+    };
+    api("/api/logos").then(drawLogos).catch(() => { $("#logoGrid").textContent = "Не удалось загрузить логотипы"; });
     $("#save").onclick = async () => {
-      const body = { name: val("name"), platform: readSingle("platform"), lead_type: readSingle("lead_type", "type_custom") || "РКО",
+      const body = { name: val("name"), logo_slug: selLogo, platform: readSingle("platform"), lead_type: readSingle("lead_type", "type_custom") || "РКО",
         requires: pick("requires"), referral_url: val("referral_url"), partner_reward: numOf("partner_reward"),
         client_payout: numOf("client_payout"), target_action: val("target_action") };
       if (!body.name) { toast("Введите название"); return; }
