@@ -16,6 +16,7 @@ class Lead(Base):
     lead_type: Mapped[str] = mapped_column(String(80), default="РКО")
     offer: Mapped[str] = mapped_column(String(160), default="")
     url: Mapped[str] = mapped_column(String(500), default="")
+    partner_url: Mapped[str] = mapped_column(String(500), default="")
     full_name: Mapped[str] = mapped_column(String(160), default="")
     payout: Mapped[float | None] = mapped_column(Float, nullable=True)
     # partner_reward = your expected income; payout = payment to the client.
@@ -42,6 +43,7 @@ class OfferTemplate(Base):
     lead_type: Mapped[str] = mapped_column(String(80))
     name: Mapped[str] = mapped_column(String(160))
     referral_url: Mapped[str] = mapped_column(String(500), default="")
+    partner_url: Mapped[str] = mapped_column(String(500), default="")
     partner_reward: Mapped[float] = mapped_column(Float, default=0)
     client_payout: Mapped[float] = mapped_column(Float, default=0)
     target_action: Mapped[str] = mapped_column(Text, default="")

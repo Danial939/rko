@@ -6,8 +6,8 @@ from .config import settings
 from .models import Base, ConversationMessage, Lead, Note, OfferTemplate, Reminder
 
 SQLITE_NEW_COLUMNS = {
-    "leads": {"source": "VARCHAR(80) DEFAULT ''", "phone": "VARCHAR(40) DEFAULT ''", "tg_username": "VARCHAR(80) DEFAULT ''", "cards": "VARCHAR(200) DEFAULT ''"},
-    "offer_templates": {"requires": "VARCHAR(200) DEFAULT ''", "icon": "VARCHAR(8) DEFAULT '🏦'", "logo_slug": "VARCHAR(80) DEFAULT ''", "logo_data": "TEXT DEFAULT ''"},
+    "leads": {"source": "VARCHAR(80) DEFAULT ''", "phone": "VARCHAR(40) DEFAULT ''", "tg_username": "VARCHAR(80) DEFAULT ''", "cards": "VARCHAR(200) DEFAULT ''", "partner_url": "VARCHAR(500) DEFAULT ''"},
+    "offer_templates": {"requires": "VARCHAR(200) DEFAULT ''", "icon": "VARCHAR(8) DEFAULT '🏦'", "logo_slug": "VARCHAR(80) DEFAULT ''", "logo_data": "TEXT DEFAULT ''", "partner_url": "VARCHAR(500) DEFAULT ''"},
 }
 # Старые статусы переносятся в новые, данные не теряются.
 STATUS_MAP = {"Выполнил": "Завершен", "Выполнил ЦД": "Завершен", "Архив": "Завершен", "Получил (без ЦД)": "Ожидание выплаты", "Идёт в банк": "Ожидание выплаты", "Ждёт курьера": "В работе"}

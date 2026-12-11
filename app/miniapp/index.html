@@ -257,7 +257,7 @@ function leadCard(x) {
     </div>
     <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">
       <div class="lmoney ${p >= 0 ? "pos" : "neg"}">${money(p)}</div>
-      ${x.url ? `<button class="linkbtn" data-open="${esc(x.url)}" aria-label="Открыть оффер">🔗</button>` : ""}
+      ${x.partner_url ? `<button class="linkbtn" data-open="${esc(x.partner_url)}" aria-label="Открыть оффер в партнёрке">🔗</button>` : ""}
     </div>
   </div>`;
 }
@@ -308,11 +308,11 @@ function leadSheet(x) {
     </div>
     <label>Заметка: что с ним делать</label><textarea id="notes">${esc(x.notes)}</textarea>
     <label>Что сделать (ЦД)</label><textarea id="target_action">${esc(x.target_action)}</textarea>
-    <label>Ссылка на оффер</label><input id="url" value="${esc(x.url)}" placeholder="https://…">
+    <label>Ссылка на оффер в партнёрке <span class="opt">(откроется из бота)</span></label><input id="partner_url" value="${esc(x.partner_url)}" placeholder="https://…">
     <div class="btns">
       ${x.phone ? `<a class="btn ghost" href="tel:${esc(x.phone)}">📞 Позвонить</a>` : ""}
       ${x.tg_username ? `<button class="btn ghost" id="tgOpen">✈️ Telegram</button>` : ""}
-      ${x.url ? `<button class="btn ghost" id="openUrl">🔗 Ссылка</button>` : ""}
+      ${x.partner_url ? `<button class="btn ghost" id="openUrl">🔗 Оффер в партнёрке</button>` : ""}
     </div>
     <div class="section">Напоминание</div>
     <input type="datetime-local" id="r_at">
@@ -324,7 +324,7 @@ function leadSheet(x) {
     $("#save").onclick = async () => {
       const f = { full_name: val("full_name"), status: pick("status")[0] || x.status, due_at: val("due_at") || null,
         partner_reward: numOf("partner_reward"), payout: numOf("payout"), expense: numOf("expense"),
-        target_action: val("target_action"), notes: val("notes"), url: val("url"),
+        target_action: val("target_action"), notes: val("notes"), partner_url: val("partner_url"),
         source: readSingle("source", "source_custom"), phone: val("phone"), tg_username: val("tg_username"), cards: pick("cards") };
       const oldDue = x.due_at ? x.due_at.slice(0, 16) : null;
       const patch = {};
@@ -341,7 +341,7 @@ function leadSheet(x) {
       catch (e) { toast(e.message); }
     };
     if ($("#tgOpen")) $("#tgOpen").onclick = () => tgOpen(x.tg_username);
-    if ($("#openUrl")) $("#openUrl").onclick = () => openLink(x.url);
+    if ($("#openUrl")) $("#openUrl").onclick = () => openLink(x.partner_url);
     $("#remind").onclick = async () => {
       const at = val("r_at");
       if (!at) { toast("Укажите дату и время"); return; }
@@ -475,7 +475,8 @@ function offerSheet(o) {
     <input id="type_custom" style="margin-top:8px;display:${typeCustom ? "block" : "none"}" value="${typeCustom ? esc(v.lead_type) : ""}" placeholder="Свой тип">
     <label>Банки, нужные для оффера <span class="opt">(ничего не выбрано = без ограничений)</span></label>
     ${chipGroup("requires", BANKS, v.requires, true)}
-    <label>Ссылка на оффер (реферальная)</label><input id="referral_url" value="${esc(v.referral_url)}" placeholder="https://…">
+    <label>Ссылка на оффер в партнёрке <span class="opt">(откроется из бота)</span></label><input id="partner_url" value="${esc(v.partner_url)}" placeholder="https://…">
+    <label>Реферальная ссылка <span class="opt">(для себя, в приложении не открывается)</span></label><input id="referral_url" value="${esc(v.referral_url)}" placeholder="https://…">
     <div class="grid2">
       <div><label>Вознаграждение</label><input type="number" id="partner_reward" value="${v.partner_reward}"></div>
       <div><label>Выплата клиенту</label><input type="number" id="client_payout" value="${v.client_payout}"></div>
@@ -509,7 +510,7 @@ function offerSheet(o) {
     api("/api/logos").then(drawLogos).catch(() => { $("#logoGrid").textContent = "Не удалось загрузить логотипы"; });
     $("#save").onclick = async () => {
       const body = { name: val("name"), logo_slug: selLogo, logo_data: selData, platform: readSingle("platform"), lead_type: readSingle("lead_type", "type_custom") || "РКО",
-        requires: pick("requires"), referral_url: val("referral_url"), partner_reward: numOf("partner_reward"),
+        requires: pick("requires"), referral_url: val("referral_url"), partner_url: val("partner_url"), partner_reward: numOf("partner_reward"),
         client_payout: numOf("client_payout"), target_action: val("target_action") };
       if (!body.name) { toast("Введите название"); return; }
       try {

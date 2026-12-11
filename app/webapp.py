@@ -19,8 +19,8 @@ STATUSES = ["В работе", "Ожидание выплаты", "Заверш�
 NOTE_CATEGORIES = ["ЦД", "Выплаты", "Прочее"]
 PAGE = Path(__file__).parent / "miniapp" / "index.html"
 LEAD_EDITABLE = {"full_name", "status", "due_at", "expense", "payout", "partner_reward", "notes",
-                 "target_action", "url", "source", "phone", "tg_username", "cards"}
-OFFER_FIELDS = {"name", "platform", "lead_type", "referral_url", "partner_reward", "client_payout",
+                 "target_action", "url", "partner_url", "source", "phone", "tg_username", "cards"}
+OFFER_FIELDS = {"name", "platform", "lead_type", "referral_url", "partner_url", "partner_reward", "client_payout",
                 "target_action", "requires", "icon"}
 NOTE_FIELDS = {"category", "title", "body"}
 NUMERIC = {"expense", "payout", "partner_reward", "client_payout"}
@@ -166,7 +166,7 @@ def lead_json(x) -> dict:
     partner, payout, expense = x.partner_reward or 0, x.payout or 0, x.expense or 0
     return {
         "id": x.id, "offer_id": x.offer_id, "platform": x.platform, "lead_type": x.lead_type,
-        "offer": x.offer, "url": x.url, "full_name": x.full_name, "payout": payout,
+        "offer": x.offer, "url": x.url, "partner_url": x.partner_url or "", "full_name": x.full_name, "payout": payout,
         "partner_reward": partner, "expense": expense, "target_action": x.target_action,
         "status": x.status, "due_at": x.due_at.isoformat(timespec="minutes") if x.due_at else None,
         "notes": x.notes, "source": x.source or "", "phone": x.phone or "",
@@ -178,7 +178,7 @@ def lead_json(x) -> dict:
 def offer_json(o) -> dict:
     return {
         "id": o.id, "platform": o.platform, "lead_type": o.lead_type, "name": o.name,
-        "referral_url": o.referral_url, "partner_reward": o.partner_reward,
+        "referral_url": o.referral_url, "partner_url": o.partner_url or "", "partner_reward": o.partner_reward,
         "client_payout": o.client_payout, "target_action": o.target_action,
         "requires": split_list(o.requires), "icon": o.icon or "",
         "logo_slug": o.logo_slug or "", "logo": o.logo_data or "",
@@ -196,7 +196,7 @@ async def create_lead_from(uid: int, d: dict):
     name = (d.get("full_name") or "").strip()
     return await db.add_lead(
         uid, offer_id=offer.id, platform=offer.platform, lead_type=offer.lead_type, offer=offer.name,
-        url=offer.referral_url, full_name=name,
+        url=offer.referral_url, partner_url=offer.partner_url or "", full_name=name,
         payout=0.0 if name.lower() == "я" else offer.client_payout,
         partner_reward=offer.partner_reward, expense=parse_num(d.get("expense")),
         target_action=offer.target_action, status="В работе",
@@ -284,7 +284,7 @@ async def create_offer(request):
         v["logo_data"] = await fetch_logo(v.get("logo_slug", ""))
     o = await db.add_offer(
         request["uid"], platform=v.get("platform", ""), lead_type=v.get("lead_type") or "РКО",
-        name=v.get("name", ""), referral_url=v.get("referral_url", ""),
+        name=v.get("name", ""), referral_url=v.get("referral_url", ""), partner_url=v.get("partner_url", ""),
         partner_reward=v.get("partner_reward", 0.0), client_payout=v.get("client_payout", 0.0),
         target_action=v.get("target_action", ""), requires=v.get("requires", ""), icon="",
         logo_slug=v.get("logo_slug", ""), logo_data=v["logo_data"],
