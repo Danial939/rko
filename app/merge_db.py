@@ -25,7 +25,9 @@ def columns(conn, table):
 
 
 def copy_row(src, dst, table, row, overrides):
-    cols = [c for c in columns(src, table) if c != "id"]
+    # Копируем только колонки, которые есть в обеих базах (старая и новая схема совместимы)
+    target_cols = set(columns(dst, table))
+    cols = [c for c in columns(src, table) if c != "id" and c in target_cols]
     values = [overrides.get(c, row[c]) for c in cols]
     placeholders = ",".join("?" * len(cols))
     cur = dst.execute(
