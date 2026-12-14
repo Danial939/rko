@@ -1,0 +1,82 @@
+"""Public offer projection, separate from private CRM economics."""
+from urllib.parse import urlsplit
+from aiohttp import web
+from sqlalchemy import text
+from . import database as db
+from .config import settings
+
+async def init_storefront():
+    async with db.engine.begin() as conn:
+        await conn.execute(text("""CREATE TABLE IF NOT EXISTS storefront_offers (
+            owner_id BIGINT NOT NULL, offer_id INTEGER NOT NULL,
+            description TEXT NOT NULL, mode VARCHAR(12) NOT NULL,
+            published BOOLEAN NOT NULL DEFAULT FALSE,
+            PRIMARY KEY (owner_id, offer_id)
+        )"""))
+
+def safe_url(value):
+    try:
+        u = urlsplit(value or "")
+        return value if u.scheme == "https" and u.hostname and not u.username and not u.password else ""
+    except ValueError:
+        return ""
+
+async def rows(owner):
+    async with db.Session() as session:
+        result = await session.execute(text("SELECT offer_id, description, mode, published FROM storefront_offers WHERE owner_id=:owner"), {"owner": owner})
+        return {r.offer_id: dict(r._mapping) for r in result}
+
+async def admin_list(request):
+    owner = request["uid"]
+    saved = await rows(owner)
+    return web.json_response([{"id": o.id, "name": o.name, "category": o.lead_type,
+        **saved.get(o.id, {"description": "", "mode": "assisted", "published": False})}
+        for o in await db.list_offers(owner)])
+
+async def admin_save(request):
+    owner = request["uid"]
+    oid = int(request.match_info["id"])
+    offer = await db.get_offer(owner, oid)
+    if not offer or not offer.active:
+        raise web.HTTPNotFound()
+    data = await request.json()
+    description = data.get("description", "")
+    mode = data.get("mode", "assisted")
+    published = data.get("published", False)
+    if not isinstance(description, str) or len(description) > 4000 or mode not in ("direct", "assisted") or type(published) is not bool:
+        raise web.HTTPBadRequest(text="Invalid publication fields")
+    if published and (not description.strip() or (mode == "direct" and not safe_url(offer.referral_url))):
+        raise web.HTTPBadRequest(text="Publication requires description and a valid direct URL")
+    async with db.engine.begin() as conn:
+        await conn.execute(text("""INSERT INTO storefront_offers (owner_id, offer_id, description, mode, published)
+            VALUES (:owner, :oid, :description, :mode, :published)
+            ON CONFLICT (owner_id, offer_id) DO UPDATE SET description=excluded.description,
+            mode=excluded.mode, published=excluded.published"""),
+            dict(owner=owner, oid=oid, description=description.strip(), mode=mode, published=published))
+    return web.json_response({"ok": True})
+
+async def public_offers(request):
+    owner = settings.owner_telegram_id
+    if not owner:
+        return web.json_response([])
+    saved = await rows(owner)
+    result = []
+    for o in await db.list_offers(owner):
+        p = saved.get(o.id)
+        if not p or not p["published"]:
+            continue
+        url = safe_url(o.referral_url) if p["mode"] == "direct" else "https://t.me/clientrkobot?start=storefront"
+        if not url:
+            continue
+        result.append({"id": o.id, "name": o.name, "category": o.lead_type,
+            "description": p["description"], "mode": p["mode"], "url": url})
+    return web.json_response(result, headers={"Cache-Control": "no-store"})
+
+async def startup(app):
+    await init_storefront()
+
+def register(app):
+    app.on_startup.append(startup)
+    app.router.add_get("/api/storefront", admin_list)
+    app.router.add_put(r"/api/storefront/{id:\d+}", admin_save)
+    app.router.add_get("/public/offers", public_offers)
