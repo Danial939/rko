@@ -454,5 +454,31 @@ async def main():
     if settings.webapp_base:
         try: await bot.set_chat_menu_button(menu_button=MenuButtonWebApp(text="Приложение",web_app=WebAppInfo(url=settings.webapp_base)))
         except Exception as exc: logging.warning("Не удалось поставить кнопку мини-аппа: %s", exc)
-    await dp.start_polling(bot)
+    if not settings.client_bot_token:
+        await dp.start_polling(bot)
+        return
+    from .client_bot import init_intake, make_dispatcher, manager_keyboard
+    if not settings.owner_telegram_id or not settings.manager_username:
+        raise RuntimeError("Client bot requires OWNER_TELEGRAM_ID and MANAGER_USERNAME")
+    if settings.client_bot_token == settings.bot_token:
+        raise RuntimeError("Client bot must use a separate token")
+    manager_keyboard(settings.manager_username)
+    await init_intake()
+    client_bot = Bot(settings.client_bot_token)
+    client_dp = make_dispatcher(bot, settings.owner_telegram_id, settings.manager_username)
+    tasks = [
+        asyncio.create_task(dp.start_polling(bot, close_bot_session=False)),
+        asyncio.create_task(client_dp.start_polling(client_bot, handle_signals=False, close_bot_session=False)),
+    ]
+    try:
+        done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        for task in done:
+            task.result()
+    finally:
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        await client_bot.session.close()
+        await bot.session.close()
+        await runner.cleanup()
 if __name__=="__main__": logging.basicConfig(level=logging.INFO); asyncio.run(main())
