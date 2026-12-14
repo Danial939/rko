@@ -4,6 +4,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     bot_token: str = ""
+    client_bot_token: str = ""
+    manager_username: str = ""
     owner_telegram_id: int | None = None
     database_url: str = "sqlite+aiosqlite:///data/rko_manager.db"
     timezone: str = "Europe/Moscow"
