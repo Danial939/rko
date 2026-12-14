@@ -421,4 +421,6 @@ def make_app(schedule_reminder, send_backup_fn) -> web.Application:
     app.router.add_get("/api/backup", backup_file)
     app.router.add_post("/api/assistant", assistant)
     app.router.add_post("/api/assistant/apply", assistant_apply)
+    from .storefront import register
+    register(app)
     return app
