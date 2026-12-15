@@ -1,0 +1,88 @@
+"""Mini App interaction checks against synthetic API responses, not production."""
+import json
+from pathlib import Path
+from playwright.sync_api import sync_playwright, expect
+
+ROOT = Path(__file__).resolve().parents[1]
+HTML = (ROOT / "app/miniapp/index.html").read_text(encoding="utf-8")
+ORIGIN = "https://miniapp.test"
+OFFERS = [dict(id=i, name=f"Тестовый оффер {i}", lead_type="РКО", platform="RKO Group", active=True,
+               requires=[], logo="", partner_reward=1000, client_payout=0) for i in range(1, 25)]
+CARDS = [dict(id=o["id"], name=o["name"], category="РКО", mode="assisted", description="Тест",
+              published=False, has_card=True, direct_available=False, assisted_available=True,
+              logo_available=False, benefits=[], conditions="") for o in OFFERS]
+ANALYTICS = {"sources":[dict(source=s, views=1, clicks=0, requests=0) for s in ("threads","tiktok","instagram","telegram","vk","direct")]}
+
+
+def main():
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        for width in (320,390,1440):
+            page = browser.new_page(viewport={"width":width,"height":800}, has_touch=width<500)
+            errors = []
+            calls = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.route("https://telegram.org/**", lambda route: route.fulfill(content_type="application/javascript",body="window.Telegram={WebApp:{ready(){},expand(){},initData:'synthetic',showConfirm(m,cb){cb(true)}}};"))
+
+            def handler(route):
+                path = route.request.url.removeprefix(ORIGIN)
+                calls.append(path)
+                if path == "/":
+                    route.fulfill(content_type="text/html; charset=utf-8",body=HTML)
+                    return
+                values = {"/api/leads":[], "/api/notes":[], "/api/offers":OFFERS,
+                          "/api/storefront":CARDS, "/api/storefront/analytics":ANALYTICS,
+                          "/api/rko/drafts":[], "/api/storefront/1/suggest":{"public_title":"Расчётный счёт","description":"Описание","notice":"Проверьте условия","recommended_mode":"assisted"}}
+                route.fulfill(status=200 if path in values else 404,content_type="application/json",
+                              body=json.dumps(values.get(path,{"error":"Unknown test route"}),ensure_ascii=False))
+            page.route(ORIGIN+"/**",handler)
+            page.goto(ORIGIN+"/")
+            page.locator('[data-tab="offers"]').click()
+            expect(page.locator("#crmOffers")).to_be_visible()
+            expect(page.locator("#cardsPane")).to_be_hidden()
+            expect(page.locator("#trafficPane")).to_be_hidden()
+            expect(page.locator("#rkoQuery")).to_be_hidden()
+            expect(page.locator("#crmOffers .ocard")).to_have_count(24)
+            page.locator("#oq").fill("оффер 12")
+            expect(page.locator("#crmOffers .ocard")).to_have_count(1)
+            expect(page.locator("#oq")).to_be_focused()
+            page.locator('[data-pane="traffic"]').click()
+            expect(page.locator("#storefrontStats")).to_contain_text("Threads")
+            expect(page.locator("#crmOffers")).to_be_hidden()
+            expect(page.locator("#cardsPane")).to_be_hidden()
+            assert calls.count("/api/storefront/analytics")==1
+            page.locator('[data-pane="cards"]').click()
+            expect(page.locator("#storefrontList")).to_contain_text("Черновики: 24")
+            expect(page.locator("#trafficPane")).to_be_hidden()
+            assert calls.count("/api/storefront")==1
+            edit=page.get_by_role("button",name="Настроить карточку").first
+            for _ in range(3):
+                edit.click()
+                expect(page.get_by_role("dialog")).to_be_visible()
+                expect(page.locator("#sx")).to_be_focused()
+                assert page.locator("#view").evaluate("(el)=>el.inert")
+                page.locator("#publicTitle").fill("Новая карточка")
+                page.keyboard.press("Escape")
+                expect(page.get_by_role("dialog")).to_be_hidden()
+                expect(edit).to_be_focused()
+                assert not page.locator("#view").evaluate("(el)=>el.inert")
+            page.locator('[data-pane="rko"]').click()
+            expect(page.locator("#rkoQuery")).to_be_visible()
+            expect(page.locator("#cardsPane")).to_be_hidden()
+            page.locator("#rkoDrafts").click()
+            expect(page.locator("#rkoResults")).to_contain_text("Черновиков пока нет")
+            page.locator('[data-pane="crm"]').click()
+            expect(page.locator("#oq")).to_have_value("оффер 12")
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth+1")
+            page.locator('[data-tab="leads"]').click()
+            expect(page.locator("#title")).to_have_text("Лиды")
+            page.locator('[data-tab="offers"]').click()
+            expect(page.locator("#crmOffers")).to_be_visible()
+            assert not errors, errors
+            print(f"PASS Mini App {width}px")
+            page.close()
+        browser.close()
+
+
+if __name__=="__main__":
+    main()
