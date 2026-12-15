@@ -8,6 +8,23 @@ from app import client_bot, storefront
 
 
 class ClientIntakeTests(unittest.IsolatedAsyncioTestCase):
+    async def test_resolve_manager_contact_from_verified_private_chat(self):
+        owner = SimpleNamespace(get_chat=AsyncMock(return_value=SimpleNamespace(id=101, type="private", username="manager_test")))
+        self.assertEqual(await client_bot.resolve_manager_username(owner, 101), "manager_test")
+        owner.get_chat.assert_awaited_once_with(101)
+        self.assertEqual(await client_bot.resolve_manager_username(owner, 101, "@other_manager"), "other_manager")
+        owner.get_chat.assert_awaited_once_with(101)
+        owner.get_chat.return_value = SimpleNamespace(id=102, type="private", username="other_manager")
+        self.assertEqual(await client_bot.resolve_manager_username(owner, 101), "")
+        owner.get_chat.return_value = SimpleNamespace(id=101, type="supergroup", username="other_manager")
+        self.assertEqual(await client_bot.resolve_manager_username(owner, 101), "")
+        owner.get_chat.return_value = SimpleNamespace(id=101, type="private", username=None)
+        self.assertEqual(await client_bot.resolve_manager_username(owner, 101), "")
+        owner.get_chat.side_effect = RuntimeError("private error")
+        self.assertEqual(await client_bot.resolve_manager_username(owner, 101), "")
+        with self.assertRaises(ValueError):
+            await client_bot.resolve_manager_username(owner, 101, "https://example.test")
+
     async def test_storefront_links_exact_published_offer(self):
         offer = SimpleNamespace(id=12, name="Test offer", lead_type="РКО", referral_url="", active=True)
         publication = {12: {"published": True, "mode": "assisted", "description": "Public text", "public_title": "Client-facing title"}}
