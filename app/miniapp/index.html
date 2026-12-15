@@ -481,11 +481,50 @@ function renderOffers() {
   renderOriginalOffers();
   const storefront = document.createElement("section");
   storefront.style.cssText = "border:1px solid var(--line);border-radius:16px;padding:14px;margin:12px 0";
-  storefront.innerHTML = '<strong>Витрина</strong><div class="lsub">Публичные карточки активных офферов</div><div class="btns"><button class="btn ghost" id="storefrontAdmin">Управление витриной</button><button class="btn ghost" id="storefrontPreview">Открыть сайт</button></div><div id="storefrontList"></div>';
+  storefront.innerHTML = '<strong>Витрина</strong><div class="lsub">Публичные карточки активных офферов</div><div class="btns"><button class="btn ghost" id="storefrontAdmin">Управление витриной</button><button class="btn ghost" id="storefrontPreview">Открыть сайт</button></div><div class="btns"><button class="btn ghost" id="storefrontAnalytics">Источники трафика</button></div><div id="storefrontStats"></div><div id="storefrontList"></div>';
   $("#view").prepend(storefront);
   storefront.querySelector("#storefrontPreview").onclick = () => {
     const url = new URL("/storefront", location.origin).href;
     if (tg && tg.openLink) tg.openLink(url); else window.open(url,"_blank","noopener,noreferrer");
+  };
+  storefront.querySelector("#storefrontAnalytics").onclick = async () => {
+    const out = storefront.querySelector("#storefrontStats");
+    out.textContent = "Загрузка…";
+    try {
+      const data = await api("/api/storefront/analytics");
+      const labels = {threads:"Threads",tiktok:"TikTok",instagram:"Instagram",telegram:"Telegram",vk:"VK",other:"Другие",direct:"Без метки",storefront:"Витрина"};
+      out.replaceChildren();
+      const heading = document.createElement("strong");
+      heading.textContent = "Последние 30 дней";
+      out.append(heading);
+      for (const item of data.sources) {
+        const row = document.createElement("div");
+        row.style.cssText = "padding:10px 0;border-bottom:1px solid var(--line)";
+        const title = document.createElement("div");
+        title.textContent = labels[item.source] || "Другие";
+        const detail = document.createElement("div");
+        detail.className = "lsub";
+        detail.textContent = "Просмотры: "+item.views+" · Переходы: "+item.clicks+" · Обращения: "+item.requests;
+        row.append(title,detail);
+        if (["threads","tiktok","instagram","telegram","vk"].includes(item.source)) {
+          const btn = document.createElement("button");
+          btn.className = "btn ghost";
+          btn.textContent = "Копировать ссылку";
+          btn.onclick = async () => {
+            const url = new URL("/storefront", location.origin);
+            url.searchParams.set("utm_source",item.source);
+            try { await navigator.clipboard.writeText(url.href); toast("Ссылка скопирована"); }
+            catch { sheet("Ссылка · "+title.textContent,`<input readonly value="${esc(url.href)}" style="width:100%">`,()=>{}); }
+          };
+          row.append(btn);
+        }
+        out.append(row);
+      }
+      const note = document.createElement("div");
+      note.className = "lsub";
+      note.textContent = "Суммарные события, не уникальные люди и не подтверждённые банковские оформления. Источник определяется меткой ссылки.";
+      out.append(note);
+    } catch(e) { out.textContent = e.message; }
   };
   storefront.querySelector("#storefrontAdmin").onclick = async () => {
     const out = storefront.querySelector("#storefrontList");
