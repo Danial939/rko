@@ -141,7 +141,7 @@ const OPEN = new Set(["В работе","Ожидание выплаты"]);
 const SOURCES = ["Threads","Instagram","TikTok","YouTube","Telegram","Сарафанка","Реклама"];
 const BANKS = ["Альфа-Банк","Т-Банк","ВТБ","Сбер","Озон Банк","ПСБ","Райффайзен","Газпромбанк","Открытие","Росбанк","Почта Банк"];
 const PARTNERS = ["RKO Group","Pampadu","FCN","LeadGid"];
-const TYPES = ["РКО","МФО","Карта"];
+const TYPES = ["РКО","МФО","Карта","Дебетовая карта","Кредитная карта","Регистрация бизнеса"];
 const NOTE_CATS = ["ЦД","Выплаты","Прочее"];
 const CUSTOM = "＋ Другое";
 const S = { tab: "leads", leads: [], offers: [], notes: [], filter: "open", q: "", oq: "", ncat: "Все", chat: [], onPick: null, offerPane: "crm" };
@@ -467,7 +467,9 @@ function storefrontSheet(item) {
         const show_logo = $("#publicLogo").checked;
         if (benefits.length > 5 || benefits.some(x=>x.length>140)) { toast("До 5 преимуществ по 140 символов"); return; }
         const mode = pick("publicMode")[0] === "По ссылке" ? "direct" : "assisted";
+        if (published && !public_title) { toast("Добавь отдельное название для витрины"); $("#publicTitle").focus(); return; }
         if (published && !description) { toast("Добавь описание"); return; }
+        if (published && mode === "direct" && !item.direct_available) { toast("Добавь действительную HTTPS-ссылку в оффер"); return; }
         if (published && mode === "assisted" && !item.assisted_available) { toast("Клиентский бот пока не запущен"); return; }
         const buttons = [$("#publicSave"), $("#publicPublish")];
         buttons.forEach(b => b.disabled = true);
@@ -482,6 +484,7 @@ function storefrontSheet(item) {
         const button = $("#publicSuggest"); button.disabled = true;
         try {
           const suggested = await api("/api/storefront/"+item.id+"/suggest");
+          if (!button.isConnected || !$("#ov").classList.contains("open")) return;
           for (const [id, key] of [["publicTitle","public_title"],["publicProvider","provider"],["publicDescription","description"],["publicConditions","conditions"]]) {
             if (!val(id)) $("#"+id).value = suggested[key] || "";
           }
@@ -519,7 +522,7 @@ function renderOffers() {
     try {
       const data = await api("/api/storefront/analytics");
       analyticsLoaded = true;
-      const labels = {threads:"Threads",tiktok:"TikTok",instagram:"Instagram",telegram:"Telegram",vk:"VK",other:"Другие",direct:"Без метки",storefront:"Витрина"};
+      const labels = {threads:"Threads",tiktok:"TikTok",instagram:"Instagram",telegram:"Telegram",vk:"VK",other:"Другие",direct:"Без метки / прямые обращения",storefront:"Витрина без UTM"};
       out.replaceChildren();
       const heading = document.createElement("strong");
       heading.textContent = "Последние 30 дней";
@@ -597,7 +600,7 @@ function renderOffers() {
       const filter = document.createElement("select");
       filter.setAttribute("aria-label","Статус карточки");
       filter.style.cssText = "width:100%;margin-top:8px";
-      for (const [value,label] of [["all","Все карточки"],["published","Опубликованные"],["draft","Черновики"],["missing","Без карточки"]]) {
+      for (const [value,label] of [["all","Все карточки"],["published","Опубликованные"],["draft","Черновики"],["missing","Без карточки"],["attention","Требуют проверки"]]) {
         const option = document.createElement("option"); option.value=value; option.textContent=label; filter.append(option);
       }
       const list = document.createElement("div");
@@ -607,7 +610,7 @@ function renderOffers() {
         const q = search.value.trim().toLocaleLowerCase("ru");
         const visible = items.filter(item => {
           const status = item.published ? "published" : item.has_card ? "draft" : "missing";
-          return (filter.value === "all" || status === filter.value) && [item.name,item.public_title,item.provider,item.category].join(" ").toLocaleLowerCase("ru").includes(q);
+          return (filter.value === "all" || status === filter.value || (filter.value === "attention" && (item.publication_issues || []).length > 0)) && [item.name,item.public_title,item.provider,item.category].join(" ").toLocaleLowerCase("ru").includes(q);
         });
         if (!visible.length) { list.textContent = "Нет подходящих карточек."; return; }
         for (const item of visible) {
@@ -621,7 +624,9 @@ function renderOffers() {
           const edit = document.createElement("button");
           edit.className = "btn ghost"; edit.textContent = "Настроить карточку";
           edit.onclick = () => storefrontSheet(item);
-          row.append(title,status,edit); list.append(row);
+          row.append(title,status);
+          if ((item.publication_issues || []).length) { const issues=document.createElement("div"); issues.className="lsub"; issues.style.whiteSpace="normal"; issues.textContent=item.publication_issues.join(" · "); row.append(issues); }
+          row.append(edit); list.append(row);
         }
       }
       search.oninput=renderList;

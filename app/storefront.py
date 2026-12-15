@@ -2,6 +2,7 @@
 import base64
 import binascii
 import json
+import logging
 from urllib.parse import urlsplit
 from pathlib import Path
 from aiohttp import web
@@ -79,12 +80,27 @@ async def rows(owner):
         result = await session.execute(text("SELECT offer_id, description, mode, published, public_title, provider, benefits_json, conditions, show_logo FROM storefront_offers WHERE owner_id=:owner"), {"owner": owner})
         return {r.offer_id: dict(r._mapping) for r in result}
 
+def publication_issues(offer, card, ready):
+    fields = card_fields(card)
+    issues = []
+    if not fields["public_title"].strip():
+        issues.append("Нет публичного названия")
+    if not (card.get("description") or "").strip():
+        issues.append("Нет описания")
+    if card.get("mode") == "direct" and not safe_url(offer.referral_url):
+        issues.append("Нет HTTPS-ссылки")
+    if card.get("mode", "assisted") == "assisted" and not ready:
+        issues.append("Клиентский бот недоступен")
+    return issues
+
+
 async def admin_list(request):
     owner = request["uid"]
     saved = await rows(owner)
     return web.json_response([{"id": o.id, "name": o.name, "category": o.lead_type, "assisted_available": client_bot.is_ready(),
         "logo_available": safe_raster(getattr(o, "logo_data", "")) is not None,
         "has_card": o.id in saved, "direct_available": bool(safe_url(o.referral_url)),
+        "publication_issues": publication_issues(o, saved.get(o.id, {}), client_bot.is_ready()),
         "description": saved.get(o.id, {}).get("description", ""),
         "mode": saved.get(o.id, {}).get("mode", "assisted"),
         "published": bool(saved.get(o.id, {}).get("published")),
@@ -194,6 +210,18 @@ async def prepare_missing_cards(owner):
     return {"created": count, "existing": len(offers)-count}
 
 
+async def prepare_owner_drafts(owner):
+    """Best-effort creation of neutral, hidden cards; never block CRM or publish."""
+    if not owner:
+        return
+    try:
+        result = await prepare_missing_cards(owner)
+        if result["created"]:
+            logging.getLogger(__name__).info("Prepared %s hidden storefront drafts", result["created"])
+    except Exception as exc:
+        logging.getLogger(__name__).warning("Hidden draft preparation failed: %s", type(exc).__name__)
+
+
 async def admin_prepare(request):
     return web.json_response(await prepare_missing_cards(request["uid"]), headers={"Cache-Control": "no-store"})
 
@@ -225,6 +253,8 @@ async def admin_save(request):
     if not isinstance(fields["benefits"], list) or len(fields["benefits"]) > 5 or any(not isinstance(x, str) or len(x) > 140 for x in fields["benefits"]) or type(fields["show_logo"]) is not bool:
         return web.json_response({"error": "До пяти преимуществ по 140 символов"}, status=400)
     fields["benefits"] = [x.strip() for x in fields["benefits"] if x.strip()]
+    if published and not fields["public_title"]:
+        return web.json_response({"error": "Для публикации нужно отдельное название для клиента"}, status=400)
     if published and mode == "assisted" and not client_bot.is_ready():
         return web.json_response({"error": "Клиентский бот пока не запущен"}, status=400)
     if published and (not description.strip() or (mode == "direct" and not safe_url(offer.referral_url))):
@@ -325,6 +355,7 @@ async def startup(app):
     await init_storefront()
     await client_bot.init_intake()
     await storefront_analytics.init_analytics()
+    await prepare_owner_drafts(settings.owner_telegram_id)
 
 async def rko_search(request):
     from .rko_group import search_catalog, CatalogError

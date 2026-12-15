@@ -289,6 +289,8 @@ async def create_offer(request):
         target_action=v.get("target_action", ""), requires=v.get("requires", ""), icon="",
         logo_slug=v.get("logo_slug", ""), logo_data=v["logo_data"],
     )
+    from .storefront import prepare_owner_drafts
+    await prepare_owner_drafts(request["uid"])
     return web.json_response(offer_json(o))
 
 
@@ -322,6 +324,9 @@ async def patch_offer(request):
     o = await db.update_offer(request["uid"], int(request.match_info["id"]), **v)
     if not o:
         return web.json_response({"error": "Оффер не найден"}, status=404)
+    if o.active:
+        from .storefront import prepare_owner_drafts
+        await prepare_owner_drafts(request["uid"])
     return web.json_response(offer_json(o))
 
 

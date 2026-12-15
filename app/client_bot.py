@@ -18,7 +18,7 @@ from .storefront_analytics import normalize_source
 router = Router()
 log = logging.getLogger(__name__)
 BOT_USERNAME = "clientrkobot"
-PRODUCTS = {"card": "Дебетовая карта", "rko": "РКО", "business": "Регистрация бизнеса", "other": "Другой продукт"}
+PRODUCTS = {"card": "Дебетовая карта", "creditcard": "Кредитная карта", "rko": "РКО", "business": "Регистрация бизнеса", "loan": "Заём", "other": "Другой продукт"}
 _ready = False
 
 
@@ -90,7 +90,7 @@ async def start(message: Message):
             "Оформление не происходит автоматически, а условия уточняются до принятия решения.",
             reply_markup=consent_keyboard(key, channel))
         return
-    source = source if re.fullmatch(r"[A-Za-z0-9_-]{1,40}", source) else "direct"
+    source = normalize_source(source)
     await message.answer(
         "Здравствуйте! Выберите интересующий банковский продукт. При выборе мы сохраним ваш Telegram-контакт и интерес, "
         "чтобы менеджер мог ответить на обращение. Мы не являемся банком; условия определяет поставщик продукта.",
@@ -133,6 +133,7 @@ async def intake(callback: CallbackQuery, owner_bot: Bot, owner_id: int, manager
         await callback.answer("Некорректный выбор")
         return
     _, key, source = parts
+    source = normalize_source(source, "storefront" if key.startswith("offer_") else "direct")
     offer = await published_offer(key) if key.startswith("offer_") else None
     if key in PRODUCTS:
         product, offer_id = PRODUCTS[key], None

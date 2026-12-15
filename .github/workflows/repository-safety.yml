@@ -1,0 +1,40 @@
+name: Repository data boundary
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  data-boundary:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reject tracked CRM databases, dumps and local secrets
+        run: |
+          python - <<'PY'
+          import subprocess
+          from pathlib import PurePosixPath
+          paths = subprocess.check_output(["git", "ls-files", "-z"]).decode().split(chr(0))
+          forbidden = 0
+          for name in paths:
+              if not name:
+                  continue
+              p = PurePosixPath(name.lower())
+              filename = p.name
+              # An empty directory marker contains no CRM data.
+              if name == "data/.gitkeep" and not __import__("pathlib").Path(name).read_bytes():
+                  continue
+              if (
+                  any(part in {"data", "seed", "backups"} for part in p.parts[:-1])
+                  or filename.endswith((".db", ".db-wal", ".db-shm", ".db.gz", ".sqlite", ".sqlite3", ".sqlite-wal", ".sqlite3-wal", ".sqlite-shm", ".sqlite3-shm", ".sqlite.gz", ".sqlite3.gz"))
+                  or (filename.startswith(".env") and filename not in {".env.example", ".env.sample", ".env.template"})
+                  or filename in {"credentials.json", "service-account.json", "id_rsa", "id_ed25519"}
+              ):
+                  forbidden += 1
+                  print(f"Blocked tracked path: {name!r}")
+          if forbidden:
+              raise SystemExit(f"Blocked {forbidden} potentially sensitive tracked files. Inspect locally; do not print their contents.")
+          print("Tracked database and local-secret filename checks passed.")
+          PY
