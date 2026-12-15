@@ -11,6 +11,7 @@
 - Перед записью создаётся резервная копия ЦЕЛИ рядом с ней (*.backup.db).
 """
 import sqlite3
+from contextlib import closing
 import sys
 from pathlib import Path
 
@@ -44,7 +45,7 @@ def merge(source_path: str, target_path: str) -> dict:
     if backup.exists() and (backup.samefile(source) or backup.samefile(target)):
         raise ValueError("Путь резервной копии совпадает с исходной или целевой базой")
     # SQLite backup includes committed WAL data, unlike a raw file copy.
-    with sqlite3.connect(target_path) as original, sqlite3.connect(backup) as snapshot:
+    with closing(sqlite3.connect(target_path)) as original, closing(sqlite3.connect(backup)) as snapshot:
         original.backup(snapshot)
     src = sqlite3.connect(source_path)
     src.row_factory = sqlite3.Row
