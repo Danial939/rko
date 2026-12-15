@@ -628,6 +628,24 @@ function renderOffers() {
       note.className = "lsub";
       note.textContent = "Черновики создаются без ставок и непроверенных условий. Существующие карточки не изменяются.";
       out.append(note);
+      const reviewStates=new Map();
+      const reviewLabels={open:"Активен в каталоге RKO",inactive:"Неактивен в RKO",not_found:"Не найден в RKO",unknown:"Статус не подтверждён",unmapped:"Не привязан к UUID RKO",ambiguous:"Несколько привязок RKO"};
+      const review=document.createElement("button");
+      review.className="btn ghost";review.textContent="Проверить актуальность RKO";review.style.margin="12px 0";
+      const reviewNote=document.createElement("div");reviewNote.className="lsub";reviewNote.style.whiteSpace="normal";reviewNote.setAttribute("role","status");
+      review.onclick=async()=>{
+        review.disabled=true;reviewNote.textContent="Проверяем каталог…";
+        try{
+          const data=await api("/api/storefront/review-rko");
+          if(!review.isConnected)return;
+          reviewStates.clear();
+          for(const item of data.items||[])reviewStates.set(item.id,item.status);
+          const active=[...reviewStates.values()].filter(status=>status==="open").length;
+          reviewNote.textContent="Активны в RKO: "+active+" из "+reviewStates.size+". "+(data.complete?"Проверка каталога завершена. ":"Проверка неполная. ")+"Это не подтверждение права на рекламу или тарифов.";
+          renderList();
+        }catch(e){if(review.isConnected)reviewNote.textContent=e.message;}finally{review.disabled=false;}
+      };
+      out.append(review,reviewNote);
       const search = document.createElement("input");
       search.type = "search";
       search.placeholder = "Поиск по карточкам";
@@ -636,7 +654,7 @@ function renderOffers() {
       const filter = document.createElement("select");
       filter.setAttribute("aria-label","Статус карточки");
       filter.style.cssText = "width:100%;margin-top:8px";
-      for (const [value,label] of [["all","Все карточки"],["published","Опубликованные"],["draft","Черновики"],["missing","Без карточки"],["attention","Требуют проверки"]]) {
+      for (const [value,label] of [["all","Все карточки"],["published","Опубликованные"],["draft","Черновики"],["missing","Без карточки"],["attention","Требуют проверки"],["rko_review","RKO: требуют проверки"]]) {
         const option = document.createElement("option"); option.value=value; option.textContent=label; filter.append(option);
       }
       const list = document.createElement("div");
@@ -646,7 +664,7 @@ function renderOffers() {
         const q = search.value.trim().toLocaleLowerCase("ru");
         const visible = items.filter(item => {
           const status = item.published ? "published" : item.has_card ? "draft" : "missing";
-          return (filter.value === "all" || status === filter.value || (filter.value === "attention" && (item.publication_issues || []).length > 0)) && [item.name,item.public_title,item.provider,item.category].join(" ").toLocaleLowerCase("ru").includes(q);
+          return (filter.value === "all" || status === filter.value || (filter.value === "attention" && (item.publication_issues || []).length > 0) || (filter.value === "rko_review" && reviewStates.has(item.id) && reviewStates.get(item.id)!=="open")) && [item.name,item.public_title,item.provider,item.category].join(" ").toLocaleLowerCase("ru").includes(q);
         });
         if (!visible.length) { list.textContent = "Нет подходящих карточек."; return; }
         for (const item of visible) {
@@ -662,6 +680,7 @@ function renderOffers() {
           edit.onclick = () => storefrontSheet(item);
           row.append(title,status);
           if ((item.publication_issues || []).length) { const issues=document.createElement("div"); issues.className="lsub"; issues.style.whiteSpace="normal"; issues.textContent=item.publication_issues.join(" · "); row.append(issues); }
+          if(reviewStates.has(item.id)){const reviewStatus=document.createElement("div");reviewStatus.className="lsub";reviewStatus.style.whiteSpace="normal";reviewStatus.textContent=reviewLabels[reviewStates.get(item.id)]||"Статус не подтверждён";row.append(reviewStatus);}
           row.append(edit); list.append(row);
         }
       }
