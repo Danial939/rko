@@ -72,6 +72,14 @@ def main():
                 expect(page.locator(".offer")).to_have_count(3)
                 expect(page.locator("#count")).to_have_text("Предложений: 3")
                 expect(page.locator("h1")).to_contain_text("Ваши финансы.")
+                for selector in ("#process", "#faq", "#about", ".footer", ".catalog-meta"):
+                    copy = page.locator(selector).text_content().lower()
+                    assert "партнёр" not in copy and "партнер" not in copy
+                    assert "вознагражден" not in copy and "rko group" not in copy
+                expect(page.locator("#faq")).to_contain_text("Где узнать окончательные тарифы?")
+                expect(page.locator("#faq")).to_contain_text("Окончательные тарифы можно узнать у менеджера или в карточке продукта на самой витрине.")
+                expect(page.locator(".footer")).to_contain_text("Некоторые предложения носят рекламный характер.")
+
                 assert page.evaluate("async () => { const faces = await document.fonts.load('700 20px Manrope', 'Ваши финансы'); return faces.some(f => f.status === 'loaded'); }")
                 for selector in ("body", "h1", "#query", "#theme", ".offer h3", ".faq-list summary", ".footer"):
                     assert page.locator(selector).first.evaluate("(el) => getComputedStyle(el).fontFamily.startsWith('Manrope')"), selector
