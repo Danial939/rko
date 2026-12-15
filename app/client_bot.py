@@ -2,6 +2,7 @@
 import asyncio
 import logging
 import re
+from types import SimpleNamespace
 from urllib.parse import quote
 
 from aiogram import Bot, Dispatcher, Router, F
@@ -57,7 +58,7 @@ async def published_offer(key):
     publication = (await rows(settings.owner_telegram_id)).get(ident)
     if not offer or not offer.active or not publication or not publication["published"] or publication["mode"] != "assisted":
         return None
-    return offer
+    return SimpleNamespace(id=offer.id, name=publication.get("public_title") or offer.name)
 
 
 def consent_keyboard(key, source):
