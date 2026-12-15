@@ -90,6 +90,82 @@ async def admin_list(request):
         **card_fields(saved.get(o.id, {}))}
         for o in await db.list_offers(owner)])
 
+def draft_suggestion(offer, provider=""):
+    """Neutral editorial templates. Never publish or copy partner rates/internal instructions."""
+    label = f"{offer.lead_type} {offer.name}".casefold()
+    if any(k in label for k in ("регбиз", "регистрац", "открытие ип", "открытие ооо", "гос ключ", "госключ")):
+        title = "Регистрация бизнеса"
+        description = "Узнайте, как зарегистрировать бизнес и какие условия предлагает поставщик услуги."
+        mode = "assisted"
+    elif any(k in label for k in ("рко", "расчётн", "расчетн")):
+        title = "Расчётный счёт для бизнеса"
+        description = "Изучите условия открытия и обслуживания расчётного счёта для своего бизнеса."
+        mode = "assisted"
+    elif "дебет" in label:
+        title = "Дебетовая карта"
+        description = "Изучите условия выпуска и обслуживания карты для повседневных расходов."
+        mode = "direct"
+    elif "кредит" in label and "карт" in label:
+        title = "Кредитная карта"
+        description = "Ознакомьтесь со стоимостью кредита, тарифами и требованиями банка до оформления."
+        mode = "direct"
+    elif "карт" in label:
+        title = "Банковская карта"
+        description = "Изучите тарифы, условия использования и требования поставщика до оформления карты."
+        mode = "direct"
+    elif any(k in label for k in ("мфо", "микрозайм", "микрокредит", "займ", "заём")):
+        title = "Заём"
+        description = "Перед оформлением изучите полную стоимость займа, сроки и условия погашения."
+        mode = "direct"
+    elif "кредит" in label:
+        title = "Кредит"
+        description = "Ознакомьтесь с полной стоимостью кредита, сроком и условиями погашения."
+        mode = "direct"
+    else:
+        title = "Финансовый продукт"
+        description = "Ознакомьтесь с официальными условиями поставщика и выберите подходящий продукт."
+        mode = "assisted"
+    return {"public_title": title, "provider": provider[:100], "description": description,
+            "recommended_mode": mode, "benefits": [], "conditions": "",
+            "notice": "Черновик без подтверждённых тарифов или преимуществ. Проверьте название, поставщика, условия и право на публикацию."}
+
+
+async def suggest_card(request):
+    from .webapp import LOGOS
+    from .rko_group import offer_detail, CatalogError
+    owner = request["uid"]
+    oid = int(request.match_info["id"])
+    offer = await db.get_offer(owner, oid)
+    if not offer or not offer.active:
+        return web.json_response({"error": "Активный оффер не найден"}, status=404)
+    provider = dict(LOGOS).get(offer.logo_slug or "", "")
+    notice = ""
+    if offer.platform == "RKO Group":
+        async with db.Session() as session:
+            exists = (await session.execute(text("SELECT 1 FROM sqlite_master WHERE type='table' AND name='rko_imports'"))).scalar_one_or_none()
+            uuid = (await session.execute(text("SELECT external_uuid FROM rko_imports WHERE owner_id=:owner AND offer_id=:offer LIMIT 1"), {"owner": owner, "offer": oid})).scalar_one_or_none() if exists else None
+        if uuid:
+            try:
+                data = await offer_detail(uuid)
+                if not isinstance(data, dict) or str(data.get("uuid")) != str(uuid):
+                    raise CatalogError("Карточка не соответствует UUID")
+                if data.get("state") != "open":
+                    notice = "Оффер RKO Group не активен. Не публикуйте его."
+                else:
+                    advertiser = data.get("advertiser")
+                    if not provider and isinstance(advertiser, dict):
+                        name = advertiser.get("title") or advertiser.get("name")
+                        if isinstance(name, str):
+                            provider = name.strip()[:100]
+                    notice = "Статус RKO Group проверен. Внутренние ставки, инструкции и условия не перенесены."
+            except CatalogError:
+                notice = "Не удалось проверить актуальность в RKO Group. Проверьте оффер перед публикацией."
+    result = draft_suggestion(offer, provider)
+    if notice:
+        result["notice"] = notice + " " + result["notice"]
+    return web.json_response(result, headers={"Cache-Control": "no-store"})
+
+
 async def admin_save(request):
     owner = request["uid"]
     oid = int(request.match_info["id"])
@@ -219,6 +295,7 @@ def register(app):
     app.on_startup.append(startup)
     app.router.add_get("/api/client-requests", client_requests)
     app.router.add_get("/api/storefront", admin_list)
+    app.router.add_get(r"/api/storefront/{id:\d+}/suggest", suggest_card)
     app.router.add_put(r"/api/storefront/{id:\d+}", admin_save)
     app.router.add_get("/storefront", public_page)
     app.router.add_get("/storefront-icon.svg", public_icon)
