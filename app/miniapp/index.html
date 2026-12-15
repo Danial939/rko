@@ -454,10 +454,44 @@ function storefrontSheet(item) {
     <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="publicLogo" ${item.show_logo && item.logo_available ? "checked" : ""} ${item.logo_available ? "" : "disabled"}> Показывать логотип из CRM (если разрешено)</label>
     <label>Способ обращения</label>
     ${chipGroup("publicMode", ["По ссылке", "Через менеджера"], [item.mode === "direct" ? "По ссылке" : "Через менеджера"], false)}
+    <label>Предпросмотр для клиента</label>
+    <div class="pnr" id="publicPreview" aria-label="Предпросмотр карточки" style="overflow-wrap:anywhere">
+      <div class="lsub" id="previewProvider"></div>
+      <h3 id="previewTitle" style="font-size:20px;margin:6px 0"></h3>
+      <p id="previewDescription" style="white-space:pre-wrap;margin:8px 0;color:var(--mut)"></p>
+      <ul id="previewBenefits" style="padding-left:20px;line-height:1.6"></ul>
+      <details id="previewTerms"><summary>Условия и ограничения</summary><p id="previewConditions" style="white-space:pre-wrap"></p></details>
+      <div id="previewAction" style="margin-top:12px;font-weight:650"></div>
+      <div class="lsub">Предпросмотр — ссылка не активна</div>
+    </div>
+    <div id="publicReadiness" class="infobox" role="status" aria-live="polite"></div>
     <div class="empty">Внутреннее вознаграждение и данные лидов не отображаются. Публикуй только разрешённые партнёром условия. ${item.assisted_available ? "Клиентский бот подключён." : "Режим менеджера недоступен: клиентский бот не запущен."}</div>
     <div class="btns"><button class="btn ghost" id="publicSave">Сохранить скрытым</button></div>
     <div class="btns"><button class="btn" id="publicPublish">Опубликовать</button></div>`,
     () => {
+      const modeNow=()=>pick("publicMode")[0]==="По ссылке"?"direct":"assisted";
+      function updatePreview() {
+        $("#previewProvider").textContent=[val("publicProvider"),item.category].filter(Boolean).join(" · ");
+        $("#previewTitle").textContent=val("publicTitle")||"Название продукта";
+        $("#previewDescription").textContent=val("publicDescription")||"Добавьте описание для клиента.";
+        const benefits=val("publicBenefits").split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+        $("#previewBenefits").replaceChildren(...benefits.slice(0,5).map(value=>{const li=document.createElement("li");li.textContent=value;return li;}));
+        $("#previewBenefits").hidden=!benefits.length;
+        $("#previewConditions").textContent=val("publicConditions");
+        $("#previewTerms").hidden=!val("publicConditions");
+        const mode=modeNow();
+        $("#previewAction").textContent=mode==="direct"?"Узнать условия ↗":"Обсудить с менеджером ↗";
+        const issues=[];
+        if(!val("publicTitle"))issues.push("название");
+        if(!val("publicDescription"))issues.push("описание");
+        if(benefits.length>5||benefits.some(x=>x.length>140))issues.push("сократите преимущества");
+        if(mode==="direct"&&!item.direct_available)issues.push("HTTPS-ссылка в оффере");
+        if(mode==="assisted"&&!item.assisted_available)issues.push("доступность бота");
+        $("#publicReadiness").textContent=issues.length?"Перед публикацией: "+issues.join(" · "):"Технически готово. Проверьте факты и право на публикацию.";
+      }
+      for(const id of ["publicTitle","publicProvider","publicDescription","publicBenefits","publicConditions"])$("#"+id).addEventListener("input",updatePreview);
+      document.querySelector('.chips2[data-group="publicMode"]').addEventListener("pickchange",updatePreview);
+      updatePreview();
       async function save(published) {
         const description = val("publicDescription");
         const public_title = val("publicTitle");
@@ -475,7 +509,8 @@ function storefrontSheet(item) {
         buttons.forEach(b => b.disabled = true);
         try {
           await api("/api/storefront/"+item.id,"PUT",{description, mode, published, public_title, provider, benefits, conditions, show_logo});
-          closeSheet(); toast(published ? "Опубликовано в каталоге" : "Сохранено скрытым");
+          if(buttons[0].isConnected && $("#ov").classList.contains("open")) closeSheet();
+          toast(published ? "Опубликовано в каталоге" : "Сохранено скрытым");
           $("#storefrontAdmin")?.click();
         } catch(e) { toast(e.message); }
         finally { buttons.forEach(b => b.disabled = false); }
@@ -490,6 +525,7 @@ function storefrontSheet(item) {
           }
           if (!val("publicBenefits")) $("#publicBenefits").value = (suggested.benefits || []).join("\n");
           $("#publicSuggestNotice").textContent = suggested.notice + " Рекомендуемый способ: " + (suggested.recommended_mode === "direct" ? "по ссылке." : "через менеджера.");
+          updatePreview();
           toast("Черновик заполнен. Проверь условия.");
         } catch(e) { toast(e.message); }
         finally { button.disabled = false; }
