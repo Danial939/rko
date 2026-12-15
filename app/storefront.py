@@ -64,11 +64,17 @@ async def admin_save(request):
             dict(owner=owner, oid=oid, description=description.strip(), mode=mode, published=published))
     return web.json_response({"ok": True})
 
+async def public_icon(request):
+    return web.FileResponse(Path(__file__).parent / "miniapp" / "storefront-icon.svg",
+        headers={"Cache-Control": "public, max-age=3600", "Content-Type": "image/svg+xml",
+                 "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'"})
+
+
 async def public_page(request):
     return web.FileResponse(Path(__file__).parent / "miniapp" / "storefront.html",
         headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
                  "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY",
-                 "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"})
+                 "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"})
 
 
 async def public_offers(request):
@@ -126,4 +132,5 @@ def register(app):
     app.router.add_get("/api/storefront", admin_list)
     app.router.add_put(r"/api/storefront/{id:\d+}", admin_save)
     app.router.add_get("/storefront", public_page)
+    app.router.add_get("/storefront-icon.svg", public_icon)
     app.router.add_get("/public/offers", public_offers)
