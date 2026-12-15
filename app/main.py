@@ -327,7 +327,7 @@ async def rko_search(m:Message):
                     body=await response.json(content_type=None)
                 if body.get("error"): raise ValueError("API error")
                 data=body["data"]; pagination=data["pagination"]
-                if pagination.get("page") != page: raise ValueError("pagination")
+                if pagination.get("page") != page: raise ValueError(f"pagination: requested {page}, received {pagination.get('page')}")
                 for item in data["items"]:
                     ident=str(item.get("uuid") or "")
                     if not ident or ident in seen: continue
@@ -337,7 +337,7 @@ async def rko_search(m:Message):
                 if page>=pagination["pages"]:
                     complete=True; break
     except Exception as exc:
-        await m.answer("Поиск неполный: "+html.escape(type(exc).__name__))
+        await m.answer("Поиск неполный: "+html.escape(str(exc) if isinstance(exc, ValueError) and str(exc).startswith(("pagination:", "HTTP ", "API error")) else type(exc).__name__))
     lines=[f"<b>{html.escape(t[:160])}</b> · {html.escape(st[:40])}\n<code>{html.escape(i[:80])}</code>" for t,i,st in matches[:12]]
     await m.answer(f"Найдено: {len(matches)}; проверено: {len(seen)}"+("" if complete else " (неполный каталог)")+"\n\n"+("\n\n".join(lines) or "Совпадений нет.")+("\nУточните запрос для остальных результатов." if len(matches)>12 else ""))
 
