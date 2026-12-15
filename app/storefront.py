@@ -84,6 +84,7 @@ async def admin_list(request):
     saved = await rows(owner)
     return web.json_response([{"id": o.id, "name": o.name, "category": o.lead_type, "assisted_available": client_bot.is_ready(),
         "logo_available": safe_raster(getattr(o, "logo_data", "")) is not None,
+        "has_card": o.id in saved, "direct_available": bool(safe_url(o.referral_url)),
         "description": saved.get(o.id, {}).get("description", ""),
         "mode": saved.get(o.id, {}).get("mode", "assisted"),
         "published": bool(saved.get(o.id, {}).get("published")),
@@ -164,6 +165,37 @@ async def suggest_card(request):
     if notice:
         result["notice"] = notice + " " + result["notice"]
     return web.json_response(result, headers={"Cache-Control": "no-store"})
+
+
+async def prepare_missing_cards(owner):
+    """Create only missing private drafts for active offers; never alter an existing card."""
+    from .webapp import LOGOS
+    providers = dict(LOGOS)
+    saved = await rows(owner)
+    offers = await db.list_offers(owner)
+    values = []
+    for offer in offers:
+        if offer.id in saved or not offer.active:
+            continue
+        provider = providers.get(offer.logo_slug or "", "")
+        draft = draft_suggestion(offer, provider)
+        values.append(dict(owner=owner, oid=offer.id, description=draft["description"],
+                           mode=draft["recommended_mode"], title=draft["public_title"],
+                           provider=draft["provider"]))
+    if not values:
+        return {"created": 0, "existing": len(offers)}
+    async with db.engine.begin() as conn:
+        result = await conn.execute(text("""INSERT INTO storefront_offers
+            (owner_id, offer_id, description, mode, published, public_title, provider, benefits_json, conditions, show_logo)
+            SELECT :owner, :oid, :description, :mode, FALSE, :title, :provider, '[]', '', FALSE
+            WHERE EXISTS (SELECT 1 FROM offer_templates WHERE id=:oid AND owner_id=:owner AND active=TRUE)
+            ON CONFLICT (owner_id, offer_id) DO NOTHING"""), values)
+        count = max(0, result.rowcount)
+    return {"created": count, "existing": len(offers)-count}
+
+
+async def admin_prepare(request):
+    return web.json_response(await prepare_missing_cards(request["uid"]), headers={"Cache-Control": "no-store"})
 
 
 async def admin_save(request):
@@ -296,6 +328,7 @@ def register(app):
     app.on_startup.append(startup)
     app.router.add_get("/api/client-requests", client_requests)
     app.router.add_get("/api/storefront", admin_list)
+    app.router.add_post("/api/storefront/prepare", admin_prepare)
     app.router.add_get(r"/api/storefront/{id:\d+}/suggest", suggest_card)
     app.router.add_put(r"/api/storefront/{id:\d+}", admin_save)
     app.router.add_get("/storefront", public_page)
