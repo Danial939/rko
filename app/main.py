@@ -623,6 +623,8 @@ async def expire_job():
 async def main():
     global bot
     if not settings.bot_token: raise RuntimeError("Заполните BOT_TOKEN в .env")
+    from .bootstrap_restore import restore_initial_database
+    await asyncio.to_thread(restore_initial_database, settings.database_url, settings.owner_telegram_id)
     await db.init_db(); bot=Bot(settings.bot_token,default=DefaultBotProperties(parse_mode="HTML")); dp=Dispatcher(); dp.include_router(router); scheduler.add_job(expire_job,"interval",minutes=5,id="expire_due"); scheduler.add_job(send_backup_job,"cron",hour="3,9,15,21",minute=0,id="automatic_backup",coalesce=True,max_instances=1,misfire_grace_time=3600)
     scheduler.start(); await restore_reminders()
     import os
