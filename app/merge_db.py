@@ -77,6 +77,25 @@ def merge(source_path: str, target_path: str) -> dict:
                 cur = dst.execute("INSERT OR IGNORE INTO rko_imports (owner_id, external_uuid, offer_id) VALUES (?,?,?)", (mapping["owner_id"], mapping["external_uuid"], new_offer))
                 stats["rko_imports_added"] += cur.rowcount
 
+        # Restore storefront settings for remapped offers, never republish automatically.
+        if columns(src, "storefront_offers"):
+            dst.execute("""CREATE TABLE IF NOT EXISTS storefront_offers (
+                owner_id BIGINT NOT NULL, offer_id INTEGER NOT NULL,
+                description TEXT NOT NULL, mode VARCHAR(12) NOT NULL,
+                published BOOLEAN NOT NULL DEFAULT FALSE,
+                PRIMARY KEY (owner_id, offer_id))""")
+            stats["storefront_cards_added"] = 0
+            for card in src.execute("SELECT owner_id, offer_id, description, mode FROM storefront_offers"):
+                new_offer = offer_map.get(card["offer_id"])
+                if new_offer is None or card["mode"] not in ("direct", "assisted"):
+                    continue
+                owner = dst.execute("SELECT owner_id FROM offer_templates WHERE id=?", (new_offer,)).fetchone()
+                if not owner or owner["owner_id"] != card["owner_id"]:
+                    continue
+                cur = dst.execute("INSERT OR IGNORE INTO storefront_offers (owner_id, offer_id, description, mode, published) VALUES (?,?,?,?,0)",
+                                  (card["owner_id"], new_offer, card["description"], card["mode"]))
+                stats["storefront_cards_added"] += cur.rowcount
+
         lead_map = {}
         for l in src.execute("SELECT * FROM leads"):
             found = dst.execute(
