@@ -5,6 +5,7 @@ from aiohttp import web
 from sqlalchemy import text
 from . import database as db
 from .config import settings
+from . import client_bot
 
 async def init_storefront():
     async with db.engine.begin() as conn:
@@ -30,7 +31,7 @@ async def rows(owner):
 async def admin_list(request):
     owner = request["uid"]
     saved = await rows(owner)
-    return web.json_response([{"id": o.id, "name": o.name, "category": o.lead_type,
+    return web.json_response([{"id": o.id, "name": o.name, "category": o.lead_type, "assisted_available": client_bot.is_ready(),
         **saved.get(o.id, {"description": "", "mode": "assisted", "published": False})}
         for o in await db.list_offers(owner)])
 
@@ -51,10 +52,9 @@ async def admin_save(request):
     published = data.get("published", False)
     if not isinstance(description, str) or len(description) > 4000 or mode not in ("direct", "assisted") or type(published) is not bool:
         return web.json_response({"error": "Проверь описание и способ обращения"}, status=400)
-    # Assisted publication stays disabled until the separate client bot is deployed.
-    if published and mode == "assisted":
+    if published and mode == "assisted" and not client_bot.is_ready():
         return web.json_response({"error": "Клиентский бот пока не запущен"}, status=400)
-    if published and (not description.strip() or not safe_url(offer.referral_url)):
+    if published and (not description.strip() or (mode == "direct" and not safe_url(offer.referral_url))):
         return web.json_response({"error": "Для публикации нужны описание и действительная HTTPS-ссылка"}, status=400)
     async with db.engine.begin() as conn:
         await conn.execute(text("""INSERT INTO storefront_offers (owner_id, offer_id, description, mode, published)
@@ -79,17 +79,23 @@ async def public_offers(request):
     result = []
     for o in await db.list_offers(owner):
         p = saved.get(o.id)
-        if not p or not p["published"] or p["mode"] != "direct":
+        if not p or not p["published"] or p["mode"] not in ("direct", "assisted"):
             continue
-        url = safe_url(o.referral_url) if p["mode"] == "direct" else "https://t.me/clientrkobot?start=storefront"
+        if p["mode"] == "assisted" and not client_bot.is_ready():
+            continue
+        url = safe_url(o.referral_url) if p["mode"] == "direct" else f"https://t.me/{client_bot.BOT_USERNAME}?start=offer_{o.id}"
         if not url:
             continue
         result.append({"id": o.id, "name": o.name, "category": o.lead_type,
             "description": p["description"], "mode": p["mode"], "url": url})
     return web.json_response(result, headers={"Cache-Control": "no-store"})
 
+async def client_requests(request):
+    return web.json_response({"ready": client_bot.is_ready(), "items": await client_bot.list_requests(request["uid"])}, headers={"Cache-Control": "no-store"})
+
 async def startup(app):
     await init_storefront()
+    await client_bot.init_intake()
 
 async def rko_search(request):
     from .rko_group import search_catalog, CatalogError
@@ -116,6 +122,7 @@ def register(app):
     app.router.add_get('/api/rko/drafts', rko_drafts)
     app.router.add_post('/api/rko/import', rko_import)
     app.on_startup.append(startup)
+    app.router.add_get("/api/client-requests", client_requests)
     app.router.add_get("/api/storefront", admin_list)
     app.router.add_put(r"/api/storefront/{id:\d+}", admin_save)
     app.router.add_get("/storefront", public_page)
