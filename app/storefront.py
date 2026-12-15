@@ -8,7 +8,7 @@ from aiohttp import web
 from sqlalchemy import text
 from . import database as db
 from .config import settings
-from . import client_bot
+from . import client_bot, storefront_analytics
 
 CARD_COLUMNS = {
     "public_title": "TEXT NOT NULL DEFAULT ''",
@@ -267,6 +267,7 @@ async def client_requests(request):
 async def startup(app):
     await init_storefront()
     await client_bot.init_intake()
+    await storefront_analytics.init_analytics()
 
 async def rko_search(request):
     from .rko_group import search_catalog, CatalogError
@@ -300,4 +301,6 @@ def register(app):
     app.router.add_get("/storefront", public_page)
     app.router.add_get("/storefront-icon.svg", public_icon)
     app.router.add_get("/public/offers", public_offers)
+    app.router.add_post("/public/analytics", storefront_analytics.event)
+    app.router.add_get("/api/storefront/analytics", storefront_analytics.report)
     app.router.add_get(r"/public/offers/{id:\d+}/logo", public_logo)

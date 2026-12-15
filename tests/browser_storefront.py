@@ -47,10 +47,12 @@ def main():
 
                 def route_handler(route):
                     path = route.request.url.removeprefix(ORIGIN)
-                    if path == "/storefront":
+                    if path.startswith("/storefront?") or path == "/storefront":
                         route.fulfill(content_type="text/html; charset=utf-8", body=HTML)
                     elif path == "/storefront-icon.svg":
                         route.fulfill(content_type="image/svg+xml", body=FAVICON)
+                    elif path == "/public/analytics":
+                        route.fulfill(status=204)
                     elif path == "/public/offers":
                         if state["fail"]:
                             route.fulfill(status=503, body="Unavailable")
@@ -109,6 +111,12 @@ def main():
                     state["offers"] = []
                     page.get_by_role("button", name="Повторить").click()
                     expect(page.locator(".empty")).to_contain_text("Новые предложения скоро появятся")
+                if width == 390:
+                    state["offers"] = OFFERS
+                    page.goto(ORIGIN + "/storefront?utm_source=threads")
+                    expect(page.locator(".offer")).to_have_count(3)
+                    expect(page.locator(".offer").nth(1).locator(".cta")).to_have_attribute("href", "https://t.me/clientrkobot?start=offer_2_threads")
+                    expect(page.locator(".offer").first.locator(".cta")).to_have_attribute("href", "https://partner.test/card")
                 assert not errors, errors
                 page.close()
                 print(f"PASS {theme} {width}px")
