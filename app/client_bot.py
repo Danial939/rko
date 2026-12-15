@@ -1,74 +1,197 @@
-"""Public intake bot; deliberately isolated from owner CRM handlers."""
-import re
+"""Public intake bot isolated from the owner's CRM dispatcher."""
+import asyncio
 import logging
+import re
 from urllib.parse import quote
+
 from aiogram import Bot, Dispatcher, Router, F
 from aiogram.filters import CommandStart
 from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton
 from sqlalchemy import text
-from .database import engine
+
+from . import database as db
+from .config import settings
 
 router = Router()
 log = logging.getLogger(__name__)
+BOT_USERNAME = "clientrkobot"
 PRODUCTS = {"card": "Дебетовая карта", "rko": "РКО", "business": "Регистрация бизнеса", "other": "Другой продукт"}
+_ready = False
+
+
+def is_ready():
+    return _ready
+
 
 async def init_intake():
-    async with engine.begin() as conn:
+    async with db.engine.begin() as conn:
         await conn.execute(text("""CREATE TABLE IF NOT EXISTS client_intake (
             telegram_id BIGINT PRIMARY KEY, username VARCHAR(80),
             display_name VARCHAR(200), source VARCHAR(64), interest VARCHAR(40),
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )"""))
+        await conn.execute(text("""CREATE TABLE IF NOT EXISTS client_requests (
+            request_id VARCHAR(128) PRIMARY KEY, owner_id BIGINT NOT NULL,
+            telegram_id BIGINT NOT NULL, username VARCHAR(80), display_name VARCHAR(200),
+            source VARCHAR(64), interest VARCHAR(40), offer_id INTEGER,
+            product_name VARCHAR(250) NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )"""))
+        await conn.execute(text("CREATE INDEX IF NOT EXISTS ix_client_requests_owner_date ON client_requests (owner_id, created_at)"))
+
 
 def manager_keyboard(username):
-    if not re.fullmatch(r"[A-Za-z0-9_]{5,32}", username):
+    if not re.fullmatch(r"[A-Za-z0-9_]{5,32}", username or ""):
         raise ValueError("Invalid manager username")
     message = quote("Здравствуйте! Хотел бы узнать подробнее об условиях сотрудничества.")
     return InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(
-        text="Обсудить сотрудничество", url=f"https://t.me/{username}?text={message}")]])
+        text="Написать менеджеру", url=f"https://t.me/{username}?text={message}")]])
+
+
+async def published_offer(key):
+    match = re.fullmatch(r"offer_([1-9][0-9]{0,11})", key)
+    if not match or not settings.owner_telegram_id:
+        return None
+    from .storefront import rows
+    ident = int(match.group(1))
+    offer = await db.get_offer(settings.owner_telegram_id, ident)
+    publication = (await rows(settings.owner_telegram_id)).get(ident)
+    if not offer or not offer.active or not publication or not publication["published"] or publication["mode"] != "assisted":
+        return None
+    return offer
+
+
+def consent_keyboard(key, source):
+    return InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(
+        text="Отправить обращение", callback_data=f"intake:{key}:{source}")]])
+
 
 @router.message(CommandStart(), F.chat.type == "private")
 async def start(message: Message):
-    source = (message.text or "").partition(" ")[2]
-    source = source if re.fullmatch(r"[A-Za-z0-9_-]{1,64}", source) else "direct"
+    source = (message.text or "").partition(" ")[2].strip()
+    if source.startswith("offer_"):
+        offer = await published_offer(source)
+        if not offer:
+            await message.answer("Это предложение больше недоступно. Нажмите /start, чтобы выбрать другой продукт.")
+            return
+        await message.answer(f"Вы выбрали: {offer.name}.\n\n"
+            "Если отправите обращение, менеджер получит ваш Telegram-контакт и выбранный продукт. "
+            "Оформление не происходит автоматически, а условия уточняются до принятия решения.",
+            reply_markup=consent_keyboard(source, "storefront"))
+        return
+    source = source if re.fullmatch(r"[A-Za-z0-9_-]{1,40}", source) else "direct"
     await message.answer(
-        "Здравствуйте! Здесь можно узнать о банковских продуктах и условиях партнёрского сотрудничества. "
-        "Выберите интересующий продукт. При выборе мы сохраним ваш Telegram-контакт и интерес, "
-        "чтобы менеджер мог ответить на обращение. Выплаты зависят от условий конкретного предложения.",
+        "Здравствуйте! Выберите интересующий банковский продукт. При выборе мы сохраним ваш Telegram-контакт и интерес, "
+        "чтобы менеджер мог ответить на обращение. Мы не являемся банком; условия определяет поставщик продукта.",
         reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-            [InlineKeyboardButton(text=label, callback_data=f"intake:{key}:{source[:40]}")]
+            [InlineKeyboardButton(text=label, callback_data=f"intake:{key}:{source}")]
             for key, label in PRODUCTS.items()
         ]))
+
+
+async def record_request(callback, owner_id, key, source, offer_id, product_name):
+    user = callback.from_user
+    values = dict(request_id=callback.id, owner=owner_id, uid=user.id, username=(user.username or "")[:80],
+                  name=user.full_name[:200], source=source, interest=key, offer_id=offer_id, product=product_name[:250])
+    async with db.engine.begin() as conn:
+        # Keep each genuine request, but suppress repeated clicks on the same product for 60 seconds.
+        result = await conn.execute(text("""INSERT INTO client_requests
+            (request_id, owner_id, telegram_id, username, display_name, source, interest, offer_id, product_name)
+            SELECT :request_id, :owner, :uid, :username, :name, :source, :interest, :offer_id, :product
+            WHERE NOT EXISTS (SELECT 1 FROM client_requests WHERE owner_id=:owner AND telegram_id=:uid
+                AND interest=:interest AND created_at >= datetime('now','-60 seconds'))
+            ON CONFLICT(request_id) DO NOTHING"""), values)
+        if result.rowcount != 1:
+            return False
+        await conn.execute(text("""INSERT INTO client_intake
+            (telegram_id, username, display_name, source, interest)
+            VALUES (:uid, :username, :name, :source, :interest)
+            ON CONFLICT (telegram_id) DO UPDATE SET username=excluded.username,
+            display_name=excluded.display_name, interest=excluded.interest,
+            updated_at=CURRENT_TIMESTAMP"""), values)
+    return True
+
 
 @router.callback_query(F.data.startswith("intake:"))
 async def intake(callback: CallbackQuery, owner_bot: Bot, owner_id: int, manager_username: str):
     if not callback.message or callback.message.chat.type != "private":
         await callback.answer()
         return
-    _, key, source = callback.data.split(":", 2)
-    if key not in PRODUCTS or not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", source):
+    parts = (callback.data or "").split(":", 2)
+    if len(parts) != 3 or not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", parts[2]):
         await callback.answer("Некорректный выбор")
         return
-    user = callback.from_user
-    async with engine.begin() as conn:
-        await conn.execute(text("""INSERT INTO client_intake
-            (telegram_id, username, display_name, source, interest)
-            VALUES (:uid, :username, :name, :source, :interest)
-            ON CONFLICT (telegram_id) DO UPDATE SET username=excluded.username,
-            display_name=excluded.display_name, interest=excluded.interest,
-            updated_at=CURRENT_TIMESTAMP"""), dict(uid=user.id, username=user.username or "",
-            name=user.full_name[:200], source=source, interest=key))
-    await callback.answer("Обращение принято")
-    await callback.message.answer("Спасибо! Обсудите условия с менеджером.",
-        reply_markup=manager_keyboard(manager_username))
+    _, key, source = parts
+    offer = await published_offer(key) if key.startswith("offer_") else None
+    if key in PRODUCTS:
+        product, offer_id = PRODUCTS[key], None
+    elif offer:
+        product, offer_id, source = offer.name, offer.id, "storefront"
+    else:
+        await callback.answer("Предложение недоступно", show_alert=True)
+        return
     try:
-        await owner_bot.send_message(owner_id,
-            f"Новое обращение: {user.full_name}\nTelegram: @{user.username or 'не указан'}\n"
-            f"ID: {user.id}\nПродукт: {PRODUCTS[key]}\nИсточник: {source}", parse_mode=None)
+        created = await record_request(callback, owner_id, key, source, offer_id, product)
     except Exception:
-        log.exception("Intake saved; owner notification failed")
+        log.exception("Client intake database write failed")
+        await callback.answer("Не удалось сохранить обращение. Попробуйте ещё раз.", show_alert=True)
+        return
+    await callback.answer("Обращение принято" if created else "Обращение уже принято")
+    await callback.message.answer("Спасибо! Теперь можно обсудить условия с менеджером.",
+        reply_markup=manager_keyboard(manager_username))
+    if created:
+        try:
+            user = callback.from_user
+            await owner_bot.send_message(owner_id,
+                f"Новое обращение\nИмя: {user.full_name}\nTelegram: @{user.username or 'не указан'}\n"
+                f"ID: {user.id}\nПродукт: {product}\nИсточник: {source}", parse_mode=None)
+        except Exception:
+            log.exception("Intake saved; owner notification failed")
 
-def make_dispatcher(owner_bot, owner_id, manager_username):
-    dp = Dispatcher(owner_bot=owner_bot, owner_id=owner_id, manager_username=manager_username)
-    dp.include_router(router)
-    return dp
+
+async def list_requests(owner):
+    async with db.Session() as session:
+        result = await session.execute(text("""SELECT request_id, telegram_id, username, display_name, source,
+            product_name, offer_id, created_at FROM client_requests WHERE owner_id=:owner
+            ORDER BY created_at DESC, request_id DESC LIMIT 100"""), {"owner": owner})
+        return [dict(row) for row in result.mappings()]
+
+
+async def run_client_bot(owner_bot):
+    """A public-bot failure never interrupts the main CRM polling loop."""
+    global _ready
+    if not settings.client_bot_token or not settings.owner_telegram_id or not settings.manager_username:
+        log.warning("Client bot disabled: missing configuration")
+        return
+    if settings.client_bot_token == settings.bot_token:
+        log.error("Client bot disabled: tokens must differ")
+        return
+    try:
+        manager_keyboard(settings.manager_username)
+    except ValueError:
+        log.error("Client bot disabled: invalid manager username")
+        return
+    client = None
+    try:
+        client = Bot(settings.client_bot_token)
+        identity = await client.get_me()
+        if (identity.username or "").lower() != BOT_USERNAME:
+            log.error("Client bot disabled: unexpected bot identity")
+            return
+        if (await client.get_webhook_info()).url:
+            log.error("Client bot disabled: an existing webhook is configured")
+            return
+        dispatcher = Dispatcher(owner_bot=owner_bot, owner_id=settings.owner_telegram_id,
+                                manager_username=settings.manager_username)
+        dispatcher.include_router(router)
+        _ready = True
+        log.info("Client intake ready: @%s", BOT_USERNAME)
+        await dispatcher.start_polling(client, handle_signals=False, handle_as_tasks=False, close_bot_session=False)
+    except asyncio.CancelledError:
+        raise
+    except Exception as exc:
+        # Never log credentials from Telegram or HTTP exceptions.
+        log.error("Client bot stopped: %s", type(exc).__name__)
+    finally:
+        _ready = False
+        if client:
+            await client.session.close()
