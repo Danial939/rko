@@ -637,5 +637,12 @@ async def main():
     if settings.webapp_base:
         try: await bot.set_chat_menu_button(menu_button=MenuButtonWebApp(text="Приложение",web_app=WebAppInfo(url=settings.webapp_base)))
         except Exception as exc: logging.warning("Не удалось поставить кнопку мини-аппа: %s", exc)
-    await dp.start_polling(bot)
+    from .client_bot import run_client_bot
+    client_task = asyncio.create_task(run_client_bot(bot), name="public-client-bot")
+    try:
+        await dp.start_polling(bot)
+    finally:
+        client_task.cancel()
+        await asyncio.gather(client_task, return_exceptions=True)
+        await runner.cleanup()
 if __name__=="__main__": logging.basicConfig(level=logging.INFO); asyncio.run(main())
