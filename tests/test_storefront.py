@@ -23,6 +23,26 @@ class StorefrontTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("99999", str(result))
         self.assertNotIn("internal", str(result))
 
+    def test_readiness_and_loan_templates(self):
+        offer = SimpleNamespace(lead_type="МФО", name="Private test", referral_url="")
+        self.assertEqual(storefront.draft_suggestion(offer)["recommended_mode"], "direct")
+        issues = storefront.publication_issues(offer, {"mode":"direct"}, True)
+        self.assertEqual(set(issues), {"Нет публичного названия", "Нет описания", "Нет HTTPS-ссылки"})
+        offer.referral_url = "https://example.test/offer"
+        self.assertEqual(storefront.publication_issues(offer, {"mode":"direct", "public_title":"Заём", "description":"Условия"}, True), [])
+
+    async def test_publish_requires_public_title(self):
+        offer = SimpleNamespace(active=True, referral_url="https://example.test/offer")
+        request = SimpleNamespace(match_info={"id":"1"}, json=AsyncMock(return_value={"mode":"direct","description":"Public text","published":True}))
+        class Request(dict):
+            pass
+        req = Request(uid=101)
+        req.match_info, req.json = request.match_info, request.json
+        with patch.object(storefront.db, "get_offer", AsyncMock(return_value=offer)), patch.object(storefront, "rows", AsyncMock(return_value={})):
+            response = await storefront.admin_save(req)
+        self.assertEqual(response.status, 400)
+        self.assertIn("название", json.loads(response.text)["error"])
+
     def test_https_links(self):
         for value in ("javascript:alert(1)", "http://example.test", "https://user:pass@example.test", "//example.test", ""):
             self.assertEqual(storefront.safe_url(value), "")
