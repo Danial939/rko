@@ -322,7 +322,7 @@ async def rko_search(m:Message):
     try:
         async with ClientSession(timeout=ClientTimeout(total=15)) as session:
             for page in range(1,31):
-                async with session.post("https://rko-group.ru/api/app/v1/offer/list",headers={"X-API-Key":key,"Accept":"application/json"},json={"page":page,"per_page":10},allow_redirects=False) as response:
+                async with session.post("https://rko-group.ru/api/app/v1/offer/list",headers={"X-API-Key":key,"Accept":"application/json"},params={"page":page,"per_page":10},json={},allow_redirects=False) as response:
                     if response.status != 200: raise ValueError("HTTP "+str(response.status))
                     body=await response.json(content_type=None)
                 if body.get("error"): raise ValueError("API error")
