@@ -1,3 +1,4 @@
+import asyncio
 import base64
 import hashlib
 import hmac
@@ -422,8 +423,26 @@ async def assistant_apply(request):
 
 
 async def backup_file(request):
-    path = Path(settings.database_url.split(":///", 1)[1])
-    return web.FileResponse(path, headers={"Content-Disposition": "attachment; filename=rko_manager.db"})
+    """Download a verified snapshot, never the changing live database or WAL."""
+    from tempfile import TemporaryDirectory
+    from .backup import snapshot_sqlite
+    source = settings.database_url.split(":///", 1)[1]
+    with TemporaryDirectory(prefix="rko-web-backup-") as directory:
+        path = Path(directory) / "rko_manager.db"
+        await asyncio.to_thread(snapshot_sqlite, source, str(path))
+        response = web.StreamResponse(headers={
+            "Content-Disposition": "attachment; filename=rko_manager.db",
+            "Content-Type": "application/octet-stream",
+            "Content-Length": str(path.stat().st_size),
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+        })
+        await response.prepare(request)
+        with path.open("rb") as stream:
+            while chunk := await asyncio.to_thread(stream.read, 256 * 1024):
+                await response.write(chunk)
+        await response.write_eof()
+        return response
 
 
 def make_app(schedule_reminder, send_backup_fn) -> web.Application:
@@ -447,7 +466,7 @@ def make_app(schedule_reminder, send_backup_fn) -> web.Application:
     app.router.add_patch(r"/api/notes/{id:\d+}", patch_note)
     app.router.add_delete(r"/api/notes/{id:\d+}", delete_note)
     app.router.add_post("/api/backup/send", send_backup)
-    app.router.add_get("/api/backup", backup_file)
+    app.router.add_get("/api/backup", backup_file, allow_head=False)
     app.router.add_post("/api/assistant", assistant)
     app.router.add_post("/api/assistant/apply", assistant_apply)
     from .storefront import register
