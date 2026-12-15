@@ -40,6 +40,9 @@ def main():
                     request_item.update(status="converted",lead_id=100)
                     route.fulfill(content_type="application/json",body='{"created":true,"lead":{"id":100}}')
                     return
+                if path == "/api/storefront/review-rko":
+                    route.fulfill(content_type="application/json",body='{"items":[{"id":1,"status":"inactive"}],"complete":true,"scanned":2}')
+                    return
                 values = {"/api/client-requests":{"ready":True,"items":[request_item]}, "/api/leads":[], "/api/notes":[], "/api/offers":OFFERS,
                           "/api/storefront":CARDS, "/api/storefront/analytics":ANALYTICS,
                           "/api/rko/drafts":[], "/api/storefront/1/suggest":{"public_title":"Расчётный счёт","description":"Описание","notice":"Проверьте условия","recommended_mode":"assisted"}}
@@ -65,6 +68,12 @@ def main():
             expect(page.locator("#storefrontList")).to_contain_text("Черновики: 24")
             expect(page.locator("#trafficPane")).to_be_hidden()
             assert calls.count("/api/storefront")==1
+            page.get_by_role("button",name="Проверить актуальность RKO").click()
+            expect(page.locator("#storefrontList")).to_contain_text("Активны в RKO: 0 из 1")
+            page.get_by_label("Статус карточки").select_option("rko_review")
+            expect(page.locator("#storefrontList")).to_contain_text("Неактивен в RKO")
+            expect(page.get_by_role("button",name="Настроить карточку")).to_have_count(1)
+            page.get_by_label("Статус карточки").select_option("all")
             edit=page.get_by_role("button",name="Настроить карточку").first
             for _ in range(3):
                 edit.click()
