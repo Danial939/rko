@@ -16,7 +16,7 @@ jobs:
           python - <<'PY'
           import subprocess
           from pathlib import PurePosixPath
-          paths = subprocess.check_output(["git", "ls-files", "-z"]).decode().split("\\0")
+          paths = subprocess.check_output(["git", "ls-files", "-z"]).decode().split(chr(0))
           forbidden = 0
           for name in paths:
               if not name:
