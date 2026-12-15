@@ -1,0 +1,119 @@
+"""Exercise storefront in Chromium against synthetic fixtures, never live CRM data."""
+import base64
+import json
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright, expect
+
+ROOT = Path(__file__).resolve().parents[1]
+HTML = (ROOT / "app/miniapp/storefront.html").read_text(encoding="utf-8")
+FAVICON = (ROOT / "app/miniapp/storefront-icon.svg").read_text(encoding="utf-8")
+ORIGIN = "https://storefront.test"
+PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aFGsAAAAASUVORK5CYII=")
+OFFERS = [
+    dict(id=1, name="Дебетовая карта", provider="Тестовый банк", category="Карты",
+         description="Демонстрационная карточка для тестов.", benefits=["Условия на сайте банка"],
+         conditions="Проверьте тариф перед оформлением.", logo_url="/public/offers/1/logo",
+         mode="direct", url="https://partner.test/card"),
+    dict(id=2, name="Расчётный счёт для малого бизнеса с длинным названием",
+         provider="Тестовый поставщик", category="РКО", description="Тестовое предложение.",
+         benefits=[], conditions="", logo_url="", mode="assisted",
+         url="https://t.me/clientrkobot?start=offer_2"),
+    dict(id=3, name="Регистрация бизнеса", provider="Тест", category="Регистрация бизнеса",
+         description="<script>window.injected=true</script>", benefits=[], conditions="",
+         logo_url="", mode="assisted", url="https://t.me/clientrkobot?start=offer_3"),
+    dict(id=4, name="Недопустимая ссылка", category="Карты", description="Не показывать.",
+         mode="direct", url="javascript:alert(1)"),
+]
+
+
+def check_no_overflow(page):
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), (
+        "Horizontal overflow", page.viewport_size
+    )
+
+
+def main():
+    out = ROOT / "browser-checks"
+    out.mkdir(exist_ok=True)
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        for theme in ("light", "dark"):
+            for width in (320, 390, 768, 1024, 1440):
+                page = browser.new_page(viewport={"width": width, "height": 900},
+                                        color_scheme=theme, reduced_motion="reduce")
+                errors = []
+                state = {"fail": False, "offers": OFFERS}
+
+                def route_handler(route):
+                    path = route.request.url.removeprefix(ORIGIN)
+                    if path == "/storefront":
+                        route.fulfill(content_type="text/html; charset=utf-8", body=HTML)
+                    elif path == "/storefront-icon.svg":
+                        route.fulfill(content_type="image/svg+xml", body=FAVICON)
+                    elif path == "/public/offers":
+                        if state["fail"]:
+                            route.fulfill(status=503, body="Unavailable")
+                        else:
+                            route.fulfill(content_type="application/json", body=json.dumps(state["offers"], ensure_ascii=False))
+                    elif path == "/public/offers/1/logo":
+                        route.fulfill(content_type="image/png", body=PNG)
+                    else:
+                        route.abort()
+
+                page.route(ORIGIN + "/**", route_handler)
+                page.on("pageerror", lambda error: errors.append(str(error)))
+                page.goto(ORIGIN + "/storefront")
+                expect(page.locator(".offer")).to_have_count(3)
+                expect(page.locator("#count")).to_have_text("Предложений: 3")
+                expect(page.locator("h1")).to_contain_text("Ваши финансы.")
+                assert page.evaluate("!window.injected")
+                check_no_overflow(page)
+                assert page.locator("#theme").bounding_box()["width"] >= 44
+                assert page.locator("#searchButton").bounding_box()["height"] >= 44
+                page.locator("#searchButton").click()
+                expect(page.locator("#query")).to_be_focused()
+                page.locator("#query").fill("Тестовый банк")
+                expect(page.locator(".offer")).to_have_count(1)
+                page.locator(".terms summary").click()
+                expect(page.locator(".terms p")).to_be_visible()
+                expect(page.locator(".offer .cta")).to_have_attribute("href", "https://partner.test/card")
+                page.locator("#query").fill("неизвестный продукт")
+                expect(page.locator(".empty")).to_contain_text("Ничего не найдено")
+                page.get_by_role("button", name="Показать все").click()
+                expect(page.locator(".offer")).to_have_count(3)
+                page.locator('[data-kind="rko"]').click()
+                expect(page.locator(".offer")).to_have_count(1)
+                expect(page.locator(".offer .cta")).to_have_attribute("href", "https://t.me/clientrkobot?start=offer_2")
+                page.locator("#filters").get_by_role("button", name="Все", exact=True).click()
+                expect(page.locator(".offer")).to_have_count(3)
+                expect(page.locator("#filters").get_by_role("button", name="Все", exact=True)).to_be_focused()
+                page.locator(".offer").first.scroll_into_view_if_needed()
+                expect(page.locator(".offer-icon img").first).to_have_class("is-loaded")
+                check_no_overflow(page)
+                page.evaluate("scrollTo(0,0)")
+                if width in (390, 1440):
+                    page.screenshot(path=str(out / f"{theme}-{width}.png"), full_page=True)
+                page.locator("#theme").click()
+                other = "dark" if theme == "light" else "light"
+                expect(page.locator("html")).to_have_attribute("data-theme", other)
+                page.reload()
+                expect(page.locator("html")).to_have_attribute("data-theme", other)
+                expect(page.locator(".offer")).to_have_count(3)
+                check_no_overflow(page)
+                if width == 390:
+                    state["fail"] = True
+                    page.reload()
+                    expect(page.locator(".empty")).to_contain_text("Каталог временно недоступен")
+                    state["fail"] = False
+                    state["offers"] = []
+                    page.get_by_role("button", name="Повторить").click()
+                    expect(page.locator(".empty")).to_contain_text("Новые предложения скоро появятся")
+                assert not errors, errors
+                page.close()
+                print(f"PASS {theme} {width}px")
+        browser.close()
+
+
+if __name__ == "__main__":
+    main()
