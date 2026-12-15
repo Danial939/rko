@@ -11,6 +11,18 @@ from app import storefront
 
 
 class StorefrontTests(unittest.IsolatedAsyncioTestCase):
+    def test_autofill_never_copies_internal_partner_terms(self):
+        offer = SimpleNamespace(lead_type="РКО", name="Альфа AG — Регбиз internal", target_action="PRIVATE CONDITION", partner_reward=99999)
+        result = storefront.draft_suggestion(offer, "Альфа-Банк")
+        self.assertEqual(result["public_title"], "Регистрация бизнеса")
+        self.assertEqual(result["provider"], "Альфа-Банк")
+        self.assertEqual(result["recommended_mode"], "assisted")
+        self.assertEqual(result["benefits"], [])
+        self.assertEqual(result["conditions"], "")
+        self.assertNotIn("PRIVATE CONDITION", str(result))
+        self.assertNotIn("99999", str(result))
+        self.assertNotIn("internal", str(result))
+
     def test_https_links(self):
         for value in ("javascript:alert(1)", "http://example.test", "https://user:pass@example.test", "//example.test", ""):
             self.assertEqual(storefront.safe_url(value), "")
