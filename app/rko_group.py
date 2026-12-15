@@ -38,18 +38,34 @@ async def offer_list(filters=None):
 async def categories():
     return await request("GET", "/offer/category-tree")
 
-async def search_first_page(query):
-    """Search the returned catalog page; never claim an exhaustive search."""
-    data = await offer_list()
-    if not isinstance(data, dict) or not isinstance(data.get("items"), list):
-        raise CatalogError("Неожиданная структура каталога")
+async def search_catalog(query, max_pages=30):
+    """Bounded catalog search; report incomplete scans explicitly."""
     q = str(query).strip().casefold()
     if not q:
         raise CatalogError("Введите название или UUID")
-    matches = [item for item in data["items"] if isinstance(item, dict)
-               and (q == str(item.get("uuid", "")).casefold()
-                    or q in str(item.get("title", "")).casefold())]
-    return matches, data.get("pagination", {})
+    matches, seen = [], set()
+    for page in range(1, max_pages + 1):
+        data = await offer_list({"page": page, "per_page": 10})
+        if not isinstance(data, dict) or not isinstance(data.get("items"), list):
+            raise CatalogError("Неожиданная структура каталога")
+        pagination = data.get("pagination") or {}
+        if pagination.get("page") != page:
+            raise CatalogError("API не подтвердил номер страницы")
+        for item in data["items"]:
+            if not isinstance(item, dict):
+                continue
+            ident = str(item.get("uuid") or "")
+            if not ident or ident in seen:
+                continue
+            seen.add(ident)
+            if q == ident.casefold() or q in str(item.get("title", "")).casefold():
+                matches.append(item)
+        pages = pagination.get("pages")
+        if isinstance(pages, int) and page >= pages:
+            return matches, {"scanned": len(seen), "complete": True}
+        if not data["items"]:
+            break
+    return matches, {"scanned": len(seen), "complete": False}
 
 def catalog_preview(item):
     """Private CRM preview; not a public product description."""
