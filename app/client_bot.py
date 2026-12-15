@@ -12,6 +12,7 @@ from sqlalchemy import text
 
 from . import database as db
 from .config import settings
+from .storefront_analytics import normalize_source
 
 router = Router()
 log = logging.getLogger(__name__)
@@ -70,14 +71,17 @@ def consent_keyboard(key, source):
 async def start(message: Message):
     source = (message.text or "").partition(" ")[2].strip()
     if source.startswith("offer_"):
-        offer = await published_offer(source)
+        match = re.fullmatch(r"(offer_[1-9][0-9]{0,11})(?:_([a-z]{1,15}))?", source)
+        key = match.group(1) if match else ""
+        channel = normalize_source(match.group(2), "storefront") if match else "storefront"
+        offer = await published_offer(key)
         if not offer:
             await message.answer("Это предложение больше недоступно. Нажмите /start, чтобы выбрать другой продукт.")
             return
         await message.answer(f"Вы выбрали: {offer.name}.\n\n"
             "Если отправите обращение, менеджер получит ваш Telegram-контакт и выбранный продукт. "
             "Оформление не происходит автоматически, а условия уточняются до принятия решения.",
-            reply_markup=consent_keyboard(source, "storefront"))
+            reply_markup=consent_keyboard(key, channel))
         return
     source = source if re.fullmatch(r"[A-Za-z0-9_-]{1,40}", source) else "direct"
     await message.answer(
@@ -126,7 +130,7 @@ async def intake(callback: CallbackQuery, owner_bot: Bot, owner_id: int, manager
     if key in PRODUCTS:
         product, offer_id = PRODUCTS[key], None
     elif offer:
-        product, offer_id, source = offer.name, offer.id, "storefront"
+        product, offer_id, source = offer.name, offer.id, normalize_source(source, "storefront")
     else:
         await callback.answer("Предложение недоступно", show_alert=True)
         return
