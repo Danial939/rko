@@ -430,7 +430,7 @@ function storefrontSheet(item) {
     <label>Описание для клиента</label><textarea id="publicDescription" maxlength="4000" style="min-height:140px">${esc(item.description)}</textarea>
     <label>Способ обращения</label>
     ${chipGroup("publicMode", ["По ссылке", "Через менеджера"], [item.mode === "direct" ? "По ссылке" : "Через менеджера"], false)}
-    <div class="empty">Внутреннее вознаграждение и данные лидов не отображаются. Публикуй только разрешённые партнёром условия. Режим менеджера будет доступен после запуска клиентского бота.</div>
+    <div class="empty">Внутреннее вознаграждение и данные лидов не отображаются. Публикуй только разрешённые партнёром условия. ${item.assisted_available ? "Клиентский бот подключён." : "Режим менеджера недоступен: клиентский бот не запущен."}</div>
     <div class="btns"><button class="btn ghost" id="publicSave">Сохранить скрытым</button></div>
     <div class="btns"><button class="btn" id="publicPublish">Опубликовать</button></div>`,
     () => {
@@ -438,7 +438,7 @@ function storefrontSheet(item) {
         const description = val("publicDescription");
         const mode = pick("publicMode")[0] === "По ссылке" ? "direct" : "assisted";
         if (published && !description) { toast("Добавь описание"); return; }
-        if (published && mode === "assisted") { toast("Клиентский бот пока не запущен"); return; }
+        if (published && mode === "assisted" && !item.assisted_available) { toast("Клиентский бот пока не запущен"); return; }
         const buttons = [$("#publicSave"), $("#publicPublish")];
         buttons.forEach(b => b.disabled = true);
         try {
@@ -449,7 +449,7 @@ function storefrontSheet(item) {
         finally { buttons.forEach(b => b.disabled = false); }
       }
       $("#publicSave").onclick = () => save(false);
-      $("#publicPublish").onclick = () => confirmDo("Проверены условия, разрешение на публикацию и реферальная ссылка?", () => save(true));
+      $("#publicPublish").onclick = () => confirmDo("Условия и способ обращения проверены, публикация разрешена партнёром?", () => save(true));
     });
 }
 function renderOffers() {
@@ -707,6 +707,7 @@ function renderCabinet() {
   const cats = ["Все", ...NOTE_CATS];
   const items = S.notes.filter(n => S.ncat === "Все" || n.category === S.ncat);
   $("#view").innerHTML = `
+    <div class="note" id="clientRequestsBtn" style="justify-content:space-between"><div><div class="lname">Входящие обращения</div><div class="lsub">Заявки из клиентского бота</div></div><span class="tag">открыть</span></div>
     <div class="note" id="backupBtn" style="justify-content:space-between"><div><div class="lname">💾 Резервная копия</div><div class="lsub">Отправить файл базы в Telegram</div></div><span class="tag">отправить</span></div>
     <div class="chips" style="margin-top:6px">${cats.map(c => `<button class="fchip ${S.ncat === c ? "on" : ""}" data-ncat="${c}">${c}</button>`).join("")}</div>` +
     (items.length ? items.map(n => `<div class="note" data-note="${n.id}">
@@ -715,6 +716,25 @@ function renderCabinet() {
         <div class="lsub" style="white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical">${esc(n.body || "Без текста")}</div></div>
         <span class="tag">${esc(n.category)}</span></div>`).join("")
       : `<div class="empty">Здесь будут памятки: ЦД, выплаты, сроки. Нажмите ＋</div>`);
+  $("#clientRequestsBtn").onclick = async () => {
+    try {
+      const result = await api("/api/client-requests");
+      sheet("Входящие обращения", `
+        <div class="empty">${result.ready ? "Клиентский бот работает" : "Клиентский бот не подключён"}. Последние 100 обращений. Это заявки на консультацию, а не оформленные лиды.</div>
+        ${result.items.length ? result.items.map(x => `<div class="pnr">
+          <div class="lname">${esc(x.display_name || "Без имени")}</div>
+          <div>${esc(x.product_name)}</div>
+          <div class="lsub" style="white-space:normal">Telegram: ${esc(x.username ? "@" + x.username : "не указан")} · ID: ${esc(String(x.telegram_id))}</div>
+          <div class="lsub" style="white-space:normal">Источник: ${esc(x.source)} · ${esc(x.created_at || "")} UTC</div>
+          ${/^[A-Za-z0-9_]{5,32}$/.test(x.username || "") ? `<button class="btn ghost" data-contact="${esc(x.username)}">Написать</button>` : ""}
+        </div>`).join("") : '<div class="empty">Новых обращений пока нет</div>'}`, () => {
+          document.querySelectorAll("[data-contact]").forEach(b => b.onclick = () => {
+            const url = "https://t.me/" + b.dataset.contact;
+            if (tg && tg.openTelegramLink) tg.openTelegramLink(url); else window.open(url,"_blank","noopener,noreferrer");
+          });
+        });
+    } catch(e) { toast(e.message); }
+  };
   $("#backupBtn").onclick = async () => {
     try { await api("/api/backup/send", "POST"); toast("Файл базы отправлен в чат с ботом"); }
     catch (e) { toast(e.message); }
