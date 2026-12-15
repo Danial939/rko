@@ -24,6 +24,8 @@ REQUIRED_TABLES = {"leads", "offer_templates", "reminders", "conversation_messag
 def restore_initial_database(database_url: str, owner_id: int | None) -> bool:
     payload = os.environ.get("RKO_RESTORE_PAYLOAD", "")
     if not payload:
+        if os.environ.get("RAILWAY_VOLUME_MOUNT_PATH") and database_url.startswith("sqlite+aiosqlite:///") and not Path(database_url.split(":///", 1)[1]).exists():
+            raise RuntimeError("Empty persistent volume: recovery payload required")
         return False
     if not database_url.startswith("sqlite+aiosqlite:///"):
         raise RuntimeError("Initial restore requires SQLite")
