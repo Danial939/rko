@@ -306,6 +306,41 @@ async def ai_context(uid:int) -> str:
 async def jarvis_intro(m:Message):
     await m.answer("Я на связи. Напишите обычным сообщением: вопрос по работе, просьбу напомнить о задаче, добавить лид или оценить оффер. Я буду помнить контекст диалога и предложу изменения в базе для подтверждения.",reply_markup=menu())
 
+@router.message(Command("rko"))
+async def rko_search(m:Message):
+    if not settings.owner_telegram_id or m.from_user.id != settings.owner_telegram_id or m.chat.type != "private": return
+    import os
+    from aiohttp import ClientSession, ClientTimeout
+    q=(m.text or "").partition(" ")[2].strip().casefold()
+    if not q:
+        await m.answer("Введите /rko название банка или UUID"); return
+    key=os.environ.get("RKO_GROUP_API_KEY","").strip()
+    if not key:
+        await m.answer("Ключ RKO не настроен"); return
+    await m.answer("Ищу в каталоге RKO Group…")
+    seen=set(); matches=[]; complete=False
+    try:
+        async with ClientSession(timeout=ClientTimeout(total=15)) as session:
+            for page in range(1,31):
+                async with session.post("https://rko-group.ru/api/app/v1/offer/list",headers={"X-API-Key":key,"Accept":"application/json"},json={"page":page,"per_page":10},allow_redirects=False) as response:
+                    if response.status != 200: raise ValueError("HTTP "+str(response.status))
+                    body=await response.json(content_type=None)
+                if body.get("error"): raise ValueError("API error")
+                data=body["data"]; pagination=data["pagination"]
+                if pagination.get("page") != page: raise ValueError("pagination")
+                for item in data["items"]:
+                    ident=str(item.get("uuid") or "")
+                    if not ident or ident in seen: continue
+                    seen.add(ident)
+                    title=str(item.get("title") or "")
+                    if q in title.casefold() or q==ident.casefold(): matches.append((title,ident,str(item.get("state") or "")))
+                if page>=pagination["pages"]:
+                    complete=True; break
+    except Exception as exc:
+        await m.answer("Поиск неполный: "+html.escape(type(exc).__name__))
+    lines=[f"<b>{html.escape(t[:160])}</b> · {html.escape(st[:40])}\n<code>{html.escape(i[:80])}</code>" for t,i,st in matches[:12]]
+    await m.answer(f"Найдено: {len(matches)}; проверено: {len(seen)}"+("" if complete else " (неполный каталог)")+"\n\n"+("\n\n".join(lines) or "Совпадений нет.")+("\nУточните запрос для остальных результатов." if len(matches)>12 else ""))
+
 @router.message(Command("rko_check"))
 async def rko_check(m:Message):
     if not settings.owner_telegram_id or m.from_user.id != settings.owner_telegram_id or m.chat.type != "private": return
