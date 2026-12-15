@@ -21,6 +21,7 @@ def main():
             page = browser.new_page(viewport={"width":width,"height":800}, has_touch=width<500)
             errors = []
             calls = []
+            request_item = dict(request_id="synthetic", telegram_id=1234, username="test_user", display_name="Test Client", source="threads", product_name="РКО", offer_id=1, status="new", lead_id=None, created_at="2026-01-01 10:00:00")
             page.on("pageerror", lambda e: errors.append(str(e)))
             page.route("https://telegram.org/**", lambda route: route.fulfill(content_type="application/javascript",body="window.Telegram={WebApp:{ready(){},expand(){},initData:'synthetic',showConfirm(m,cb){cb(true)}}};"))
 
@@ -30,7 +31,16 @@ def main():
                 if path == "/":
                     route.fulfill(content_type="text/html; charset=utf-8",body=HTML)
                     return
-                values = {"/api/leads":[], "/api/notes":[], "/api/offers":OFFERS,
+                if path == "/api/client-requests/status":
+                    request_item["status"] = route.request.post_data_json["status"]
+                    route.fulfill(content_type="application/json",body='{"ok":true}')
+                    return
+                if path == "/api/client-requests/convert":
+                    assert route.request.post_data_json["offer_id"] == 1
+                    request_item.update(status="converted",lead_id=100)
+                    route.fulfill(content_type="application/json",body='{"created":true,"lead":{"id":100}}')
+                    return
+                values = {"/api/client-requests":{"ready":True,"items":[request_item]}, "/api/leads":[], "/api/notes":[], "/api/offers":OFFERS,
                           "/api/storefront":CARDS, "/api/storefront/analytics":ANALYTICS,
                           "/api/rko/drafts":[], "/api/storefront/1/suggest":{"public_title":"Расчётный счёт","description":"Описание","notice":"Проверьте условия","recommended_mode":"assisted"}}
                 route.fulfill(status=200 if path in values else 404,content_type="application/json",
@@ -78,6 +88,16 @@ def main():
             expect(page.locator("#title")).to_have_text("Лиды")
             page.locator('[data-tab="offers"]').click()
             expect(page.locator("#crmOffers")).to_be_visible()
+            page.locator('[data-tab="cabinet"]').click()
+            page.locator("#clientRequestsBtn").click()
+            expect(page.locator("#sheet")).to_contain_text("Test Client")
+            page.locator('[data-req-status="contacted"]').click()
+            expect(page.locator('[data-req-row] .tag')).to_have_text("На связи")
+            page.locator('[data-req-filter="new"]').click()
+            expect(page.locator("#sheet")).to_contain_text("В этом разделе пока нет обращений")
+            page.locator('[data-req-filter="all"]').click()
+            page.locator("[data-req-convert]").click()
+            expect(page.locator("[data-req-lead]")).to_contain_text("Открыть лид #100")
             assert not errors, errors
             print(f"PASS Mini App {width}px")
             page.close()
