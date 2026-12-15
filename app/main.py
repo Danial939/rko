@@ -369,17 +369,24 @@ async def rko_offer(m:Message):
             return escape(re.sub(r"<[^>]*>", " ", str(value or ""))[:limit])
         rate=data.get("user_rate") or {}
         price=rate.get("display_price") or {}
-        lines=["<b>"+clean(data.get("title"),200)+"</b>", "Статус: "+clean(data.get("state"),50), "UUID: <code>"+ident+"</code>"]
+        def rub(value):
+            from decimal import Decimal
+            try:
+                return format(Decimal(str(value)), ",.2f").replace(",", " ").replace(".00", "").replace(".", ",")
+            except Exception:
+                return str(value or "")
+        states={"open":"Активен","closed":"Закрыт","paused":"Приостановлен","draft":"Черновик","archived":"Архив"}
+        lines=["<b>"+clean(data.get("title"),200)+"</b>", "Статус: "+clean(states.get(data.get("state"),data.get("state")),50), "UUID: <code>"+ident+"</code>", "", "<b>Вознаграждение партнёра</b>"]
         if price.get("value") is not None:
-            lines.append("Ставка партнёра: "+clean(" ".join(str(price.get(k) or "") for k in ("sign","value","unit")),100))
+            lines.append("Ставка партнёра: "+clean(" ".join(x for x in ({"to":"до","from":"от"}.get(price.get("sign"),""),rub(price.get("value")),{"rub":"₽","percent":"%"}.get(price.get("unit"),str(price.get("unit") or ""))) if x),100))
         for action in (rate.get("actions") or [])[:5]:
             if isinstance(action,dict):
                 target=action.get("target_action") or {}
-                lines.append("Цель: "+clean(target.get("title"),150)+" — "+clean(action.get("reward"),40)+" "+clean(action.get("reward_type"),30))
+                lines.append("Цель: "+clean(target.get("title"),150)+" — "+clean(rub(action.get("reward")),40)+" "+clean({"fixed":"₽","percent":"%"}.get(action.get("reward_type"),action.get("reward_type")),30))
         await m.answer("\n".join(lines))
-        description=data.get("short_description") or data.get("description")
+        description=data.get("description") or data.get("short_description")
         if description:
-            await m.answer("<b>Описание партнёрки (для проверки)</b>\n"+clean(description,600))
+            await m.answer("<b>Полные условия партнёрки (внутренние)</b>\n"+clean(description,2500))
         else:
             await m.answer("Описание отсутствует")
     except Exception as exc:
