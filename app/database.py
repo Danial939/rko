@@ -102,6 +102,13 @@ async def delete_offer(owner_id: int, offer_id: int) -> bool:
         await session.delete(item); await session.commit()
         return True
 
+async def list_rko_drafts(owner_id: int):
+    async with Session() as session:
+        await session.execute(text("CREATE TABLE IF NOT EXISTS rko_imports (owner_id INTEGER NOT NULL, external_uuid VARCHAR(36) NOT NULL, offer_id INTEGER NOT NULL, PRIMARY KEY (owner_id, external_uuid))"))
+        result = await session.execute(text("SELECT o.id, o.name, o.lead_type, r.external_uuid FROM offer_templates o JOIN rko_imports r ON r.offer_id=o.id AND r.owner_id=o.owner_id WHERE o.owner_id=:owner AND o.active=false ORDER BY o.id DESC"), {"owner": owner_id})
+        return [dict(row) for row in result.mappings()]
+
+
 async def list_offers(owner_id: int) -> list[OfferTemplate]:
     async with Session() as session:
         return list((await session.scalars(select(OfferTemplate).where(OfferTemplate.owner_id == owner_id, OfferTemplate.active.is_(True)).order_by(OfferTemplate.platform, OfferTemplate.name))).all())
