@@ -82,3 +82,10 @@ Preserve the rounded BF mark, compact pill actions, and the current soft hero an
 - Before a visual edit, inspect existing code and preserve accepted identity. Check mobile, desktop, both themes, keyboard focus, loading/empty/error states, and real long product names. Record what was actually tested; do not claim a visual audit from syntax checks alone.
 - Keep existing aiohttp and native HTML stack unless a concrete requirement justifies a migration. Avoid gratuitous libraries, fake bank logos, stock filler, decorative gradients and generic dashboard-like marketing.
 - Use GitHub review and CI before publication; Railway for deployment status and bounded logs. Protect the persistent volume and never commit real CRM databases.
+
+## Mini App workspace redesign
+- Use the existing BF neutral palette, one blue action accent, compact typography and shared controls throughout all five sections. The desktop workspace uses a left navigation rail; mobile retains thumb-friendly bottom navigation. Both themes are supported.
+- Offer studio: private CRM names are primary for recognition; public titles remain visibly separate. Show summary counts, text search, category/status filters and 12 cards per page. Never put internal titles or partner economics into public previews automatically.
+- Editor: live customer-look card, actual selected logo when available, independent light/dark preview, separate source evidence, explicit draft/publish actions. The preview must not navigate away or create a lead.
+- Source enrichment: match exact product identity and RKO UUID/full catalog title, retain official-source URL and reference check date privately, and leave unverifiable claims blank. Automatic enrichment touches only unchanged generated drafts. Publishing requires an official source and an explicit owner confirmation; never treat an active campaign as permission to advertise.
+- Public catalogue motion is brief viewport-entry motion, with no delayed visibility, no infinite animation and a reduced-motion fallback.
