@@ -38,15 +38,23 @@ async def admin_save(request):
     oid = int(request.match_info["id"])
     offer = await db.get_offer(owner, oid)
     if not offer or not offer.active:
-        raise web.HTTPNotFound()
-    data = await request.json()
+        return web.json_response({"error": "Активный оффер не найден"}, status=404)
+    try:
+        data = await request.json()
+    except ValueError:
+        return web.json_response({"error": "Некорректные данные"}, status=400)
+    if not isinstance(data, dict):
+        return web.json_response({"error": "Некорректные данные"}, status=400)
     description = data.get("description", "")
     mode = data.get("mode", "assisted")
     published = data.get("published", False)
     if not isinstance(description, str) or len(description) > 4000 or mode not in ("direct", "assisted") or type(published) is not bool:
-        raise web.HTTPBadRequest(text="Invalid publication fields")
-    if published and (not description.strip() or (mode == "direct" and not safe_url(offer.referral_url))):
-        raise web.HTTPBadRequest(text="Publication requires description and a valid direct URL")
+        return web.json_response({"error": "Проверь описание и способ обращения"}, status=400)
+    # Assisted publication stays disabled until the separate client bot is deployed.
+    if published and mode == "assisted":
+        return web.json_response({"error": "Клиентский бот пока не запущен"}, status=400)
+    if published and (not description.strip() or not safe_url(offer.referral_url)):
+        return web.json_response({"error": "Для публикации нужны описание и действительная HTTPS-ссылка"}, status=400)
     async with db.engine.begin() as conn:
         await conn.execute(text("""INSERT INTO storefront_offers (owner_id, offer_id, description, mode, published)
             VALUES (:owner, :oid, :description, :mode, :published)
