@@ -116,6 +116,41 @@ def lead_actions(x):
         [Btn(text="✏️ ЦД",callback_data=f"le:{x.id}:target_action")],
         [Btn(text="Изменить статус",callback_data=f"ls:{x.id}")]])
 
+@router.message(Command("rko_import"))
+async def rko_import_preview(m: Message):
+    if not m.from_user or m.from_user.id != settings.owner_telegram_id or m.chat.type != "private":
+        return
+    from .rko_group import offer_detail, CatalogError
+    from uuid import UUID
+    try:
+        ident = str(UUID((m.text or "").partition(" ")[2].strip()))
+        data = await offer_detail(ident)
+        if not isinstance(data, dict) or data.get("uuid") != ident or data.get("state") != "open":
+            await m.answer("Оффер недоступен для импорта."); return
+        await m.answer("<b>"+html.escape(str(data.get("title") or "")[:160])+"</b>\nСохранить неактивный черновик? Выплаты и ссылки необходимо проверить отдельно.",
+            reply_markup=KB(inline_keyboard=[[Btn(text="Импортировать черновик", callback_data="rkoimp:"+ident), Btn(text="Отмена", callback_data="rkocancel")]]))
+    except (ValueError, CatalogError):
+        await m.answer("Не удалось получить оффер. Используйте /rko_import UUID.")
+
+@router.callback_query(F.data.startswith("rkoimp:"))
+async def rko_import_confirm(c: CallbackQuery):
+    if c.from_user.id != settings.owner_telegram_id or not isinstance(c.message, Message) or c.message.chat.type != "private":
+        await c.answer("Нет доступа"); return
+    await c.answer()
+    from .rko_group import import_draft
+    try:
+        ident, created = await import_draft(c.from_user.id, c.data.split(":",1)[1])
+        await c.message.edit_text(("Черновик сохранён" if created else "Оффер уже импортирован")+" — CRM №"+str(ident))
+    except Exception:
+        await c.message.answer("Не удалось завершить импорт. Проверьте карточку и повторите.")
+
+@router.callback_query(F.data == "rkocancel")
+async def rko_import_cancel(c: CallbackQuery):
+    if c.from_user.id != settings.owner_telegram_id or not isinstance(c.message, Message) or c.message.chat.type != "private":
+        await c.answer("Нет доступа"); return
+    await c.answer()
+    await c.message.edit_text("Импорт отменён.")
+
 @router.message(CommandStart())
 async def start(m:Message):
     if await guard(m): await m.answer("<b>RKO Lead Manager</b>\nСначала добавьте оффер, затем лиды будут создаваться из него в два клика.",reply_markup=menu())
