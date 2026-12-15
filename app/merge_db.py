@@ -1,16 +1,15 @@
 """
-Слияние офферов, лидов и напоминаний из одной SQLite-базы в другую.
+Слияние офферов, лидов, напоминаний, обращений и агрегированной аналитики из одной SQLite-базы в другую.
 
 Использование:
     python -m app.merge_db ИСТОЧНИК.db ЦЕЛЬ.db
 
-- Ничего не удаляет и не меняет существующие записи в ЦЕЛИ.
+- Не удаляет и не перезаписывает существующие записи CRM; счётчики аналитики объединяются по максимуму.
 - Оффер считается дублем, если совпали владелец, название и площадка.
 - Лид считается дублем, если совпали владелец, клиент, оффер и дата создания.
 - Новые записи получают новые id, связи (оффер лида, лид напоминания) переписываются.
 - Перед записью создаётся резервная копия ЦЕЛИ рядом с ней (*.backup.db).
 """
-import shutil
 import sqlite3
 import sys
 from pathlib import Path
@@ -38,9 +37,15 @@ def copy_row(src, dst, table, row, overrides):
 
 def merge(source_path: str, target_path: str) -> dict:
     target = Path(target_path)
+    source = Path(source_path)
+    if not source.is_file() or not target.is_file() or source.samefile(target):
+        raise ValueError("Нужны две разные существующие базы SQLite")
     backup = target.with_suffix(".backup.db")
-    shutil.copy2(target, backup)
-
+    if backup.exists() and (backup.samefile(source) or backup.samefile(target)):
+        raise ValueError("Путь резервной копии совпадает с исходной или целевой базой")
+    # SQLite backup includes committed WAL data, unlike a raw file copy.
+    with sqlite3.connect(target_path) as original, sqlite3.connect(backup) as snapshot:
+        original.backup(snapshot)
     src = sqlite3.connect(source_path)
     src.row_factory = sqlite3.Row
     dst = sqlite3.connect(target_path)
@@ -139,6 +144,70 @@ def merge(source_path: str, target_path: str) -> dict:
             if not exists:
                 copy_row(src, dst, "reminders", r, {"lead_id": new_lead})
                 stats["reminders_added"] += 1
+
+        # Restore requests only after both offer and lead IDs have been remapped.
+        if columns(src, "client_requests"):
+            dst.execute("""CREATE TABLE IF NOT EXISTS client_requests (
+                request_id VARCHAR(128) PRIMARY KEY, owner_id BIGINT NOT NULL,
+                telegram_id BIGINT NOT NULL, username VARCHAR(80), display_name VARCHAR(200),
+                source VARCHAR(64), interest VARCHAR(40), offer_id INTEGER,
+                product_name VARCHAR(250) NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                status VARCHAR(20) NOT NULL DEFAULT 'new', lead_id INTEGER, handled_at TIMESTAMP)""")
+            have = set(columns(dst, "client_requests"))
+            for name, definition in {"status": "VARCHAR(20) NOT NULL DEFAULT 'new'",
+                                     "lead_id": "INTEGER", "handled_at": "TIMESTAMP"}.items():
+                if name not in have:
+                    dst.execute(f"ALTER TABLE client_requests ADD COLUMN {name} {definition}")
+            dst.execute("CREATE INDEX IF NOT EXISTS ix_client_requests_owner_date ON client_requests (owner_id, created_at)")
+            stats["client_requests_added"] = 0
+            for request in src.execute("SELECT * FROM client_requests"):
+                owner = request["owner_id"]
+                oid = offer_map.get(request["offer_id"])
+                if oid is not None and not dst.execute("SELECT 1 FROM offer_templates WHERE id=? AND owner_id=?", (oid, owner)).fetchone():
+                    oid = None
+                lid = lead_map.get(request["lead_id"]) if "lead_id" in request.keys() else None
+                if lid is not None and not dst.execute("SELECT 1 FROM leads WHERE id=? AND owner_id=?", (lid, owner)).fetchone():
+                    lid = None
+                status = request["status"] if "status" in request.keys() else "new"
+                if status not in ("new", "contacted", "closed", "converted"):
+                    status = "new"
+                status = "converted" if lid is not None else ("contacted" if status == "converted" else status)
+                cur = dst.execute("""INSERT OR IGNORE INTO client_requests
+                    (request_id, owner_id, telegram_id, username, display_name, source, interest,
+                     offer_id, product_name, created_at, status, lead_id, handled_at)
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                    (request["request_id"], owner, request["telegram_id"], request["username"],
+                     request["display_name"], request["source"], request["interest"], oid,
+                     request["product_name"], request["created_at"], status, lid,
+                     request["handled_at"] if "handled_at" in request.keys() else None))
+                stats["client_requests_added"] += cur.rowcount
+
+        # Backup snapshots can overlap: use the maximum daily bucket, not a sum.
+        # This preserves historical counts without inflating them on repeated merges.
+        if columns(src, "storefront_daily"):
+            dst.execute("""CREATE TABLE IF NOT EXISTS storefront_daily (
+                owner_id BIGINT NOT NULL, day TEXT NOT NULL, source TEXT NOT NULL,
+                offer_id INTEGER NOT NULL, event TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (owner_id, day, source, offer_id, event))""")
+            stats["analytics_buckets_restored"] = 0
+            for row in src.execute("SELECT * FROM storefront_daily"):
+                owner, event = row["owner_id"], row["event"]
+                if event == "view":
+                    oid = 0
+                elif event == "click":
+                    oid = offer_map.get(row["offer_id"])
+                    if oid is None or not dst.execute("SELECT 1 FROM offer_templates WHERE id=? AND owner_id=?", (oid, owner)).fetchone():
+                        continue
+                else:
+                    continue
+                if row["count"] < 0:
+                    continue
+                cur = dst.execute("""INSERT INTO storefront_daily
+                    (owner_id,day,source,offer_id,event,count) VALUES (?,?,?,?,?,?)
+                    ON CONFLICT(owner_id,day,source,offer_id,event) DO UPDATE SET count=excluded.count
+                    WHERE excluded.count > storefront_daily.count""",
+                    (owner,row["day"],row["source"],oid,event,row["count"]))
+                stats["analytics_buckets_restored"] += cur.rowcount
 
         dst.commit()
     except Exception:
