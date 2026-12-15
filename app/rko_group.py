@@ -45,7 +45,7 @@ async def search_catalog(query, max_pages=30):
         raise CatalogError("Введите название или UUID")
     matches, seen = [], set()
     for page in range(1, max_pages + 1):
-        data = await offer_list({"page": page, "per_page": 10})
+        data = await offer_list({"pagination": {"page": page, "per_page": 100}})
         if not isinstance(data, dict) or not isinstance(data.get("items"), list):
             raise CatalogError("Неожиданная структура каталога")
         pagination = data.get("pagination") or {}
@@ -77,3 +77,26 @@ def catalog_preview(item):
             "logo_uuid": item.get("logo_uuid"),
             "target_actions": item.get("target_actions"),
             "user_rate": item.get("user_rate")}
+
+async def import_draft(owner_id, offer_uuid):
+    from .database import import_rko_offer
+    data = await offer_detail(offer_uuid)
+    if not isinstance(data, dict) or str(data.get("uuid")) != str(UUID(str(offer_uuid))):
+        raise CatalogError("Карточка не соответствует UUID")
+    if data.get("state") != "open":
+        raise CatalogError("Оффер не активен")
+    title = str(data.get("title") or "").strip()
+    if not title:
+        raise CatalogError("Нет названия оффера")
+    category = data.get("category") or {}
+    rate = data.get("user_rate") or {}
+    actions = []
+    for action in rate.get("actions") or []:
+        target = action.get("target_action") or {}
+        if target.get("title"):
+            actions.append(str(target["title"]))
+    return await import_rko_offer(owner_id, offer_uuid, {
+        "name": title[:160],
+        "lead_type": str(category.get("title") or "Прочее")[:80],
+        "target_action": "; ".join(actions)[:4000],
+    })
