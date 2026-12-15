@@ -543,7 +543,7 @@ function renderOffers() {
   storefront.className = "workspace-panel";
   storefront.innerHTML = '<div id="cardsPane"><div class="workspace-heading"><h2>Карточки витрины</h2><button class="btn ghost" id="storefrontPreview">Открыть сайт</button></div><button class="btn ghost workspace-refresh" id="storefrontAdmin">Обновить карточки</button><div id="storefrontList" aria-live="polite"></div></div><div id="trafficPane"><div class="workspace-heading"><h2>Источники трафика</h2><button class="btn ghost" id="storefrontAnalytics">Обновить</button></div><div id="storefrontStats" aria-live="polite"></div></div>';
   view.append(storefront);
-  let analyticsLoaded = false, cardsLoaded = false;
+  let analyticsLoaded = false, cardsLoaded = false, analyticsDays = 30;
   const setBusy = (button, value) => { button.disabled = value; button.setAttribute("aria-busy", String(value)); };
   storefront.querySelector("#storefrontPreview").onclick = () => {
     const url = new URL("/storefront", location.origin).href;
@@ -556,13 +556,35 @@ function renderOffers() {
     const out = storefront.querySelector("#storefrontStats");
     out.textContent = "Загрузка…";
     try {
-      const data = await api("/api/storefront/analytics");
+      const data = await api("/api/storefront/analytics"+(analyticsDays===30?"":"?days="+analyticsDays));
       analyticsLoaded = true;
       const labels = {threads:"Threads",tiktok:"TikTok",instagram:"Instagram",telegram:"Telegram",vk:"VK",other:"Другие",direct:"Без метки / прямые обращения",storefront:"Витрина без UTM"};
       out.replaceChildren();
       const heading = document.createElement("strong");
-      heading.textContent = "Последние 30 дней";
-      out.append(heading);
+      heading.textContent = "Последние "+(data.days||analyticsDays)+" дней";
+      const period=document.createElement("select");
+      period.setAttribute("aria-label","Период аналитики");
+      period.style.cssText="width:100%;margin:12px 0";
+      for(const days of [7,30,90]){
+        const option=document.createElement("option");option.value=String(days);option.textContent=days+" дней";period.append(option);
+      }
+      period.value=String(analyticsDays);
+      period.onchange=()=>{analyticsDays=Number(period.value);storefront.querySelector("#storefrontAnalytics").click();};
+      out.append(heading,period);
+      const totals=data.totals||data.sources.reduce((a,x)=>({views:a.views+x.views,clicks:a.clicks+x.clicks,requests:a.requests+x.requests,converted:a.converted+(x.converted||0)}),{views:0,clicks:0,requests:0,converted:0});
+      const overview=document.createElement("div");
+      overview.style.cssText="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:6px 0 16px";
+      for(const [label,value] of [["Просмотры",totals.views],["Переходы к офферам",totals.clicks],["Обращения",totals.requests],["Перенесено в CRM",totals.converted]]){
+        const cell=document.createElement("div");cell.className="pnr";cell.style.cssText="margin:0;min-width:0";
+        const amount=document.createElement("strong");amount.textContent=String(value||0);amount.style.cssText="font-size:23px;font-variant-numeric:tabular-nums";
+        const labelEl=document.createElement("div");labelEl.className="lsub";labelEl.style.whiteSpace="normal";labelEl.textContent=label;
+        cell.append(amount,labelEl);overview.append(cell);
+      }
+      out.append(overview);
+      const ratio=document.createElement("div");ratio.className="infobox";
+      ratio.textContent=totals.requests?"Доля обращений, перенесённых в CRM: "+(100*totals.converted/totals.requests).toFixed(1).replace(".",",")+"%":"Доля перенесённых обращений появится после первых заявок.";
+      out.append(ratio);
+      const sourceTitle=document.createElement("h3");sourceTitle.textContent="По источникам";sourceTitle.style.margin="20px 0 4px";out.append(sourceTitle);
       for (const item of data.sources) {
         const row = document.createElement("div");
         row.style.cssText = "padding:10px 0;border-bottom:1px solid var(--line)";
@@ -570,7 +592,8 @@ function renderOffers() {
         title.textContent = labels[item.source] || "Другие";
         const detail = document.createElement("div");
         detail.className = "lsub";
-        detail.textContent = "Просмотры: "+item.views+" · Переходы: "+item.clicks+" · Обращения: "+item.requests;
+        detail.textContent = "Просмотры: "+item.views+" · Переходы: "+item.clicks+" · Обращения: "+item.requests+" · В CRM: "+(item.converted||0);
+        detail.style.whiteSpace="normal";
         row.append(title,detail);
         if (["threads","tiktok","instagram","telegram","vk"].includes(item.source)) {
           const btn = document.createElement("button");
@@ -586,9 +609,20 @@ function renderOffers() {
         }
         out.append(row);
       }
+      const productTitle=document.createElement("h3");productTitle.textContent="По продуктам";productTitle.style.margin="22px 0 4px";out.append(productTitle);
+      const products=data.products||[];
+      if(!products.length){const empty=document.createElement("div");empty.className="lsub";empty.textContent="Пока нет переходов по офферам и обращений.";out.append(empty);}
+      for(const product of products){
+        const row=document.createElement("div");row.style.cssText="padding:10px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere";
+        const title=document.createElement("div");title.textContent=product.name;
+        const detail=document.createElement("div");detail.className="lsub";detail.style.whiteSpace="normal";
+        detail.textContent="Переходы: "+product.clicks+" · Обращения: "+product.requests+" · В CRM: "+product.converted;
+        row.append(title,detail);out.append(row);
+      }
       const note = document.createElement("div");
       note.className = "lsub";
-      note.textContent = "Суммарные события, не уникальные люди и не подтверждённые банковские оформления. Источник определяется меткой ссылки.";
+      note.style.whiteSpace="normal";
+      note.textContent = "Период по UTC. Суммарные события, не уникальные люди и не банковские оформления. Общие обращения не привязываются к конкретному офферу задним числом; повторные обращения могут вести к одному лиду. Данные не являются индивидуальной воронкой.";
       out.append(note);
     } catch(e) { out.textContent = e.message; }
     finally { setBusy(button,false); }
