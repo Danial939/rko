@@ -306,6 +306,35 @@ async def ai_context(uid:int) -> str:
 async def jarvis_intro(m:Message):
     await m.answer("Я на связи. Напишите обычным сообщением: вопрос по работе, просьбу напомнить о задаче, добавить лид или оценить оффер. Я буду помнить контекст диалога и предложу изменения в базе для подтверждения.",reply_markup=menu())
 
+@router.message(Command("rko_check"))
+async def rko_check(m:Message):
+    if not settings.owner_telegram_id or m.from_user.id != settings.owner_telegram_id or m.chat.type != "private": return
+    import os
+    from aiohttp import ClientSession, ClientTimeout
+    key=os.environ.get("RKO_GROUP_API_KEY","").strip()
+    if not key:
+        await m.answer("RKO API: ключ не настроен"); return
+    try:
+        async with ClientSession(timeout=ClientTimeout(total=20)) as session:
+            async with session.post("https://rko-group.ru/api/app/v1/offer/list",headers={"X-API-Key":key,"Accept":"application/json"},json={},allow_redirects=False) as response:
+                status=response.status
+                try:
+                    body=await response.json(content_type=None)
+                    shape=type(body).__name__
+                    if isinstance(body,dict):
+                        shape += "; поля: " + ", ".join(str(k)[:40] for k in list(body)[:20])
+                        data=body.get("data")
+                        if isinstance(data,list): shape += f"; записей: {len(data)}"
+                        elif isinstance(data,dict): shape += "; data: " + ", ".join(str(k)[:40] for k in list(data)[:20])
+                    elif isinstance(body,list): shape += f"; записей: {len(body)}"
+                except Exception:
+                    shape="не JSON"
+                result=f"RKO API: HTTP {status}; {shape}"
+                logging.info("RKO diagnostic HTTP %s",status)
+                await m.answer(html.escape(result))
+    except Exception as exc:
+        await m.answer("RKO API: ошибка соединения ("+type(exc).__name__+")")
+
 @router.message(StateFilter(None), F.text, ~F.text.in_({"➕ Новый лид","🎯 Офферы","🗂 Офферы","📋 Лиды","📋 Таблица","📋 создать таблицу","📊 Аналитика","⏰ Срочно","ℹ️ Помощь","🧩 В работе","В работе","🪄 ИИ","✨ ИИ","🤖 Джарвис","ИИ"}))
 async def jarvis_chat(m:Message,state:FSMContext):
     # This final handler catches every ordinary message that is not part of a form or menu.
