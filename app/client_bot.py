@@ -8,7 +8,8 @@ from urllib.parse import quote
 from aiogram import Bot, Dispatcher, Router, F
 from aiogram.filters import CommandStart
 from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton
-from sqlalchemy import text
+from sqlalchemy import text, select
+from .models import Lead, OfferTemplate
 
 from . import database as db
 from .config import settings
@@ -39,6 +40,12 @@ async def init_intake():
             product_name VARCHAR(250) NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )"""))
         await conn.execute(text("CREATE INDEX IF NOT EXISTS ix_client_requests_owner_date ON client_requests (owner_id, created_at)"))
+        columns = {row[1] for row in (await conn.execute(text("PRAGMA table_info(client_requests)"))).all()}
+        for name, definition in {"status": "VARCHAR(20) NOT NULL DEFAULT 'new'",
+                                 "lead_id": "INTEGER", "handled_at": "TIMESTAMP"}.items():
+            if name not in columns:
+                await conn.execute(text(f"ALTER TABLE client_requests ADD COLUMN {name} {definition}"))
+
 
 
 def manager_keyboard(username):
@@ -156,9 +163,68 @@ async def intake(callback: CallbackQuery, owner_bot: Bot, owner_id: int, manager
 async def list_requests(owner):
     async with db.Session() as session:
         result = await session.execute(text("""SELECT request_id, telegram_id, username, display_name, source,
-            product_name, offer_id, created_at FROM client_requests WHERE owner_id=:owner
+            product_name, offer_id, created_at, status, lead_id, handled_at FROM client_requests WHERE owner_id=:owner
             ORDER BY created_at DESC, request_id DESC LIMIT 100"""), {"owner": owner})
         return [dict(row) for row in result.mappings()]
+
+
+async def update_request(owner, request_id, status):
+    if status not in {"new", "contacted", "closed"}:
+        raise ValueError("Недопустимый статус")
+    async with db.engine.begin() as conn:
+        result = await conn.execute(text("""UPDATE client_requests
+            SET status=:status, handled_at=CURRENT_TIMESTAMP
+            WHERE owner_id=:owner AND request_id=:rid AND lead_id IS NULL"""),
+            {"owner": owner, "rid": request_id, "status": status})
+        return result.rowcount == 1
+
+
+async def convert_request(owner, request_id, offer_id):
+    """Serialize writes in SQLite, reuse existing linked leads and never overwrite CRM records."""
+    async with db.Session() as session:
+        params = {"owner": owner, "rid": request_id}
+        # Acquire the SQLite write lock before reading, so concurrent conversions cannot race.
+        locked = await session.execute(text("""UPDATE client_requests SET status=status
+            WHERE owner_id=:owner AND request_id=:rid"""), params)
+        if locked.rowcount != 1:
+            raise ValueError("Обращение не найдено")
+        row = (await session.execute(text("""SELECT * FROM client_requests
+            WHERE owner_id=:owner AND request_id=:rid"""), params)).mappings().one()
+        if row["lead_id"]:
+            existing = await session.scalar(select(Lead).where(Lead.id == row["lead_id"], Lead.owner_id == owner))
+            if existing is None:
+                raise ValueError("Связанный лид удалён. Создайте новый лид вручную.")
+            return existing, False
+        if row["status"] == "closed":
+            raise ValueError("Сначала откройте обращение снова")
+        chosen = int(offer_id or row["offer_id"] or 0)
+        if row["offer_id"] and chosen != row["offer_id"]:
+            raise ValueError("Обращение относится к другому предложению")
+        offer = await session.scalar(select(OfferTemplate).where(OfferTemplate.id == chosen,
+            OfferTemplate.owner_id == owner, OfferTemplate.active.is_(True)))
+        if not offer:
+            raise ValueError("Выберите действующий оффер")
+        linked_ids = (await session.execute(text("""SELECT lead_id FROM client_requests
+            WHERE owner_id=:owner AND telegram_id=:tg AND lead_id IS NOT NULL"""),
+            {"owner": owner, "tg": row["telegram_id"]})).scalars().all()
+        existing = await session.scalar(select(Lead).where(Lead.owner_id == owner,
+            Lead.offer_id == chosen, Lead.id.in_(linked_ids)).order_by(Lead.id).limit(1))
+        created = existing is None
+        if created:
+            existing = Lead(owner_id=owner, offer_id=offer.id, platform=offer.platform,
+                lead_type=offer.lead_type, offer=offer.name, url=offer.referral_url or "",
+                partner_url=offer.partner_url or "", full_name=(row["display_name"] or "")[:160],
+                tg_username=(row["username"] or "")[:80], source=(row["source"] or "")[:80],
+                payout=offer.client_payout, partner_reward=offer.partner_reward,
+                target_action=offer.target_action or "", status="В работе",
+                notes="Обращение из клиентского бота. Telegram ID: " + str(row["telegram_id"]))
+            session.add(existing)
+            await session.flush()
+        await session.execute(text("""UPDATE client_requests SET status='converted',
+            lead_id=:lead, handled_at=CURRENT_TIMESTAMP WHERE owner_id=:owner AND request_id=:rid"""),
+            {**params, "lead": existing.id})
+        await session.commit()
+        return existing, created
 
 
 async def resolve_manager_username(owner_bot, owner_id, configured=""):
