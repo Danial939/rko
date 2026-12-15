@@ -157,19 +157,44 @@ async def list_requests(owner):
         return [dict(row) for row in result.mappings()]
 
 
+async def resolve_manager_username(owner_bot, owner_id, configured=""):
+    """Use the explicitly configured contact, or verify the owner's existing private chat.
+
+    Never guess a handle from a repository, another bot or a display name.
+    """
+    if configured:
+        username = configured.strip().lstrip("@")
+        manager_keyboard(username)
+        return username
+    try:
+        chat = await owner_bot.get_chat(owner_id)
+    except Exception as exc:
+        log.warning("Manager contact lookup failed: %s", type(exc).__name__)
+        return ""
+    if chat.id != owner_id or chat.type != "private":
+        return ""
+    username = chat.username or ""
+    if not re.fullmatch(r"[A-Za-z0-9_]{5,32}", username):
+        return ""
+    return username
+
+
 async def run_client_bot(owner_bot):
     """A public-bot failure never interrupts the main CRM polling loop."""
     global _ready
-    if not settings.client_bot_token or not settings.owner_telegram_id or not settings.manager_username:
+    if not settings.client_bot_token or not settings.owner_telegram_id:
         log.warning("Client bot disabled: missing configuration")
         return
     if settings.client_bot_token == settings.bot_token:
         log.error("Client bot disabled: tokens must differ")
         return
     try:
-        manager_keyboard(settings.manager_username)
+        manager_username = await resolve_manager_username(owner_bot, settings.owner_telegram_id, settings.manager_username)
     except ValueError:
         log.error("Client bot disabled: invalid manager username")
+        return
+    if not manager_username:
+        log.warning("Client bot disabled: owner's private chat has no verified public username")
         return
     client = None
     try:
@@ -182,7 +207,7 @@ async def run_client_bot(owner_bot):
             log.error("Client bot disabled: an existing webhook is configured")
             return
         dispatcher = Dispatcher(owner_bot=owner_bot, owner_id=settings.owner_telegram_id,
-                                manager_username=settings.manager_username)
+                                manager_username=manager_username)
         dispatcher.include_router(router)
         _ready = True
         log.info("Client intake ready: @%s", BOT_USERNAME)
