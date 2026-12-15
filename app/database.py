@@ -56,6 +56,27 @@ async def list_leads(owner_id: int, status: str | None = None, limit: int = 20) 
         if status: q = q.where(Lead.status == status)
         return list((await session.scalars(q)).all())
 
+async def import_rko_offer(owner_id: int, external_uuid: str, values: dict):
+    """Atomically register a new offer; preserve existing owner edits."""
+    from uuid import UUID
+    external_uuid = str(UUID(external_uuid))
+    async with Session() as session:
+        await session.execute(text("CREATE TABLE IF NOT EXISTS rko_imports (owner_id INTEGER NOT NULL, external_uuid VARCHAR(36) NOT NULL, offer_id INTEGER NOT NULL, PRIMARY KEY (owner_id, external_uuid))"))
+        existing = await session.execute(text("SELECT offer_id FROM rko_imports WHERE owner_id=:owner AND external_uuid=:uuid"), {"owner": owner_id, "uuid": external_uuid})
+        ident = existing.scalar_one_or_none()
+        if ident is not None:
+            return ident, False
+        allowed = {"name", "lead_type", "target_action"}
+        item = OfferTemplate(owner_id=owner_id, platform="RKO Group", active=False,
+                             **{k:v for k,v in values.items() if k in allowed})
+        session.add(item)
+        await session.flush()
+        await session.execute(text("INSERT INTO rko_imports (owner_id, external_uuid, offer_id) VALUES (:owner,:uuid,:offer)"), {"owner":owner_id,"uuid":external_uuid,"offer":item.id})
+        ident = item.id
+        await session.commit()
+        return ident, True
+
+
 async def add_offer(owner_id: int, **values) -> OfferTemplate:
     async with Session() as session:
         item = OfferTemplate(owner_id=owner_id, **values)
