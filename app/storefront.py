@@ -2,6 +2,7 @@
 import base64
 import binascii
 import json
+import logging
 from urllib.parse import urlsplit
 from pathlib import Path
 from aiohttp import web
@@ -209,6 +210,18 @@ async def prepare_missing_cards(owner):
     return {"created": count, "existing": len(offers)-count}
 
 
+async def prepare_owner_drafts(owner):
+    """Best-effort creation of neutral, hidden cards; never block CRM or publish."""
+    if not owner:
+        return
+    try:
+        result = await prepare_missing_cards(owner)
+        if result["created"]:
+            logging.getLogger(__name__).info("Prepared %s hidden storefront drafts", result["created"])
+    except Exception as exc:
+        logging.getLogger(__name__).warning("Hidden draft preparation failed: %s", type(exc).__name__)
+
+
 async def admin_prepare(request):
     return web.json_response(await prepare_missing_cards(request["uid"]), headers={"Cache-Control": "no-store"})
 
@@ -342,6 +355,7 @@ async def startup(app):
     await init_storefront()
     await client_bot.init_intake()
     await storefront_analytics.init_analytics()
+    await prepare_owner_drafts(settings.owner_telegram_id)
 
 async def rko_search(request):
     from .rko_group import search_catalog, CatalogError
