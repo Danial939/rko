@@ -57,6 +57,8 @@ Personal financial-product catalogue, not a bank or a generic SaaS landing page.
 Neutral white, pearl-grey and near-black surfaces. One action blue for links and primary calls to action. Bank marks retain their authorized original colors; no additional decorative accent palette. Every new component supports system theme and explicit user selection. Check text contrast in both modes.
 
 ## Typography
+
+- Public storefront font: Manrope variable (200–800), self-hosted with SIL OFL 1.1; system sans-serif fallback only. Use Manrope for all public-facing text and controls.
 Use the existing system-native type stack. Use a single strong page headline, compact headings for product cards and readable condition text. Keep hierarchy through scale and weight rather than decorations. Improve tight tracking where necessary; avoid clipping Russian text or long bank names.
 
 ## Layout
