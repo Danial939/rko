@@ -14,3 +14,6 @@ __pycache__/
 data/
 seed/
 backups/
+
+# Private per-repo agent notes must stay local.
+.claude/napkin.md
