@@ -1,4 +1,5 @@
 """Public offer projection, separate from private CRM economics."""
+import asyncio
 import base64
 import binascii
 import json
@@ -238,12 +239,11 @@ async def suggest_card(request):
     return web.json_response(result, headers={"Cache-Control": "no-store"})
 
 
-async def enrich_drafts(request):
+async def enrich_owner_drafts(owner):
     """Update only untouched neutral drafts; never publish or overwrite an edited card."""
     from .rko_group import scan_catalog, CatalogError
     from .storefront_sources import match_catalog
     from .webapp import LOGOS
-    owner = request["uid"]
     offers = await db.list_offers(owner)
     saved = await rows(owner)
     mappings = await mapped_rko_uuids(owner)
@@ -263,6 +263,9 @@ async def enrich_drafts(request):
             skipped += 1
             continue
         item = match_catalog(offer, mappings.get(offer.id, []), catalog, complete) if offer.platform == "RKO Group" else None
+        if offer.platform == "RKO Group" and not item:
+            unmatched += 1
+            continue
         new = sourced_suggestion(offer, item)
         if not new.get("source_url"):
             unmatched += 1
@@ -281,7 +284,21 @@ async def enrich_drafts(request):
                 AND benefits_json='[]' AND conditions='' AND EXISTS
                 (SELECT 1 FROM offer_templates WHERE id=:oid AND owner_id=:owner AND active=TRUE)"""),values)
             updated = max(0,result.rowcount)
-    return web.json_response({"updated":updated,"unmatched":unmatched,"skipped":skipped},headers={"Cache-Control":"no-store"})
+    return {"updated":updated,"unmatched":unmatched,"skipped":skipped}
+
+
+async def enrich_drafts(request):
+    return web.json_response(await enrich_owner_drafts(request["uid"]),headers={"Cache-Control":"no-store"})
+
+async def auto_enrich(owner):
+    if not owner:
+        return
+    try:
+        result = await asyncio.wait_for(enrich_owner_drafts(owner), timeout=30)
+        logging.getLogger(__name__).info("Draft enrichment: updated=%s unmatched=%s skipped=%s", result["updated"], result["unmatched"], result["skipped"])
+    except Exception as exc:
+        logging.getLogger(__name__).warning("Draft enrichment unavailable: %s", type(exc).__name__)
+
 
 
 async def prepare_missing_cards(owner):
@@ -359,8 +376,16 @@ async def admin_save(request):
     if not isinstance(fields["benefits"], list) or len(fields["benefits"]) > 5 or any(not isinstance(x, str) or len(x) > 140 for x in fields["benefits"]) or type(fields["show_logo"]) is not bool:
         return web.json_response({"error": "До пяти преимуществ по 140 символов"}, status=400)
     fields["benefits"] = [x.strip() for x in fields["benefits"] if x.strip()]
+    if any(fields[k] != old[k] for k in ("public_title","provider","benefits","conditions")) or description.strip() != previous.get("description", ""):
+        source_checked = ""
+    if not source_checked and source_url:
+        from .storefront_sources import PROFILES, CHECKED
+        if any(source_url == p["source_url"] and description.strip() == p["description"] and all(fields[k] == p[k] for k in ("public_title","provider","benefits","conditions")) for p in PROFILES):
+            source_checked = CHECKED
     if published and not fields["public_title"]:
         return web.json_response({"error": "Для публикации нужно отдельное название для клиента"}, status=400)
+    if published and not source_url:
+        return web.json_response({"error": "Для публикации укажите официальный источник условий"}, status=400)
     if published and mode == "assisted" and not client_bot.is_ready():
         return web.json_response({"error": "Клиентский бот пока не запущен"}, status=400)
     if published and (not description.strip() or (mode == "direct" and not safe_url(offer.referral_url))):
@@ -492,6 +517,14 @@ async def startup(app):
     await client_bot.init_intake()
     await storefront_analytics.init_analytics()
     await prepare_owner_drafts(settings.owner_telegram_id)
+    app["enrichment_task"] = asyncio.create_task(auto_enrich(settings.owner_telegram_id))
+
+
+async def cleanup_enrichment(app):
+    task = app.get("enrichment_task")
+    if task:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
 
 async def rko_search(request):
     from .rko_group import search_catalog, CatalogError
@@ -518,6 +551,7 @@ def register(app):
     app.router.add_get('/api/rko/drafts', rko_drafts)
     app.router.add_post('/api/rko/import', rko_import)
     app.on_startup.append(startup)
+    app.on_cleanup.append(cleanup_enrichment)
     app.router.add_get("/api/client-requests", client_requests)
     app.router.add_post("/api/client-requests/status", client_request_status)
     app.router.add_post("/api/client-requests/convert", client_request_convert)
