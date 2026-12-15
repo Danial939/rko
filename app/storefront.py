@@ -289,6 +289,11 @@ async def public_page(request):
                  "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"})
 
 
+async def public_contact(request):
+    ready = bool(settings.owner_telegram_id and client_bot.is_ready())
+    return web.json_response({"consultation_available": ready}, headers={"Cache-Control": "no-store"})
+
+
 async def public_offers(request):
     owner = settings.owner_telegram_id
     if not owner:
@@ -393,6 +398,7 @@ def register(app):
     app.router.add_get("/storefront-icon.svg", public_icon)
     app.router.add_get("/storefront-font/manrope.ttf", public_font)
     app.router.add_get("/public/offers", public_offers)
+    app.router.add_get("/public/contact", public_contact)
     app.router.add_post("/public/analytics", storefront_analytics.event)
     app.router.add_get("/api/storefront/analytics", storefront_analytics.report)
     app.router.add_get(r"/public/offers/{id:\d+}/logo", public_logo)
