@@ -33,7 +33,7 @@ class StorefrontTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_publish_requires_public_title(self):
         offer = SimpleNamespace(active=True, referral_url="https://example.test/offer")
-        request = SimpleNamespace(match_info={"id":"1"}, json=AsyncMock(return_value={"mode":"direct","description":"Public text","published":True}))
+        request = SimpleNamespace(match_info={"id":"1"}, json=AsyncMock(return_value={"mode":"direct","description":"Public text","source_url":"https://example.test/tariff","published":True}))
         class Request(dict):
             pass
         req = Request(uid=101)
