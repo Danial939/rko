@@ -147,6 +147,51 @@ def draft_suggestion(offer, provider=""):
             "notice": "Черновик без подтверждённых тарифов или преимуществ. Проверьте название, поставщика, условия и право на публикацию."}
 
 
+async def mapped_rko_uuids(owner):
+    async with db.Session() as session:
+        exists = (await session.execute(text("SELECT 1 FROM sqlite_master WHERE type='table' AND name='rko_imports'"))).scalar_one_or_none()
+        if not exists:
+            return {}
+        result = await session.execute(text("""SELECT offer_id, external_uuid FROM rko_imports
+            WHERE owner_id=:owner"""), {"owner": owner})
+        mappings = {}
+        for row in result.mappings():
+            mappings.setdefault(row["offer_id"], []).append(row["external_uuid"])
+        return mappings
+
+
+async def review_rko(request):
+    from .rko_group import scan_catalog, CatalogError
+    owner = request["uid"]
+    offers = await db.list_offers(owner)
+    mappings = await mapped_rko_uuids(owner)
+    relevant = {o.id: mappings.get(o.id, []) for o in offers if o.platform == "RKO Group"}
+    if not any(relevant.values()):
+        return web.json_response({"items":[{"id":oid,"status":"unmapped"} for oid in relevant],
+                                  "complete": True, "scanned": 0}, headers={"Cache-Control":"no-store"})
+    try:
+        catalog, meta = await scan_catalog()
+    except CatalogError as exc:
+        return web.json_response({"error": str(exc)}, status=503)
+    states = {str(item.get("uuid")):item.get("state") for item in catalog}
+    items = []
+    for oid, uuids in relevant.items():
+        if not uuids:
+            status = "unmapped"
+        elif len(uuids) != 1:
+            status = "ambiguous"
+        elif uuids[0] not in states:
+            status = "not_found" if meta["complete"] else "unknown"
+        elif states[uuids[0]] == "open":
+            status = "open"
+        elif states[uuids[0]]:
+            status = "inactive"
+        else:
+            status = "unknown"
+        items.append({"id":oid,"status":status})
+    return web.json_response({"items":items, **meta}, headers={"Cache-Control":"no-store"})
+
+
 async def suggest_card(request):
     from .webapp import LOGOS
     from .rko_group import offer_detail, CatalogError
@@ -158,10 +203,11 @@ async def suggest_card(request):
     provider = dict(LOGOS).get(offer.logo_slug or "", "")
     notice = ""
     if offer.platform == "RKO Group":
-        async with db.Session() as session:
-            exists = (await session.execute(text("SELECT 1 FROM sqlite_master WHERE type='table' AND name='rko_imports'"))).scalar_one_or_none()
-            uuid = (await session.execute(text("SELECT external_uuid FROM rko_imports WHERE owner_id=:owner AND offer_id=:offer LIMIT 1"), {"owner": owner, "offer": oid})).scalar_one_or_none() if exists else None
-        if uuid:
+        mappings = (await mapped_rko_uuids(owner)).get(oid, [])
+        if len(mappings) > 1:
+            notice = "Несколько привязок RKO Group. Проверьте соответствие оффера перед публикацией."
+        if len(mappings) == 1:
+            uuid = mappings[0]
             try:
                 data = await offer_detail(uuid)
                 if not isinstance(data, dict) or str(data.get("uuid")) != str(uuid):
@@ -259,6 +305,21 @@ async def admin_save(request):
         return web.json_response({"error": "Клиентский бот пока не запущен"}, status=400)
     if published and (not description.strip() or (mode == "direct" and not safe_url(offer.referral_url))):
         return web.json_response({"error": "Для публикации нужны описание и действительная HTTPS-ссылка"}, status=400)
+    if published and offer.platform == "RKO Group":
+        from .rko_group import offer_detail, CatalogError
+        mappings = (await mapped_rko_uuids(owner)).get(oid, [])
+        if len(mappings) > 1:
+            return web.json_response({"error": "Несколько привязок RKO Group: проверьте соответствие оффера"}, status=409)
+        if mappings:
+            try:
+                current = await offer_detail(mappings[0])
+                if not isinstance(current, dict) or str(current.get("uuid")) != mappings[0]:
+                    raise CatalogError("Карточка не соответствует UUID")
+            except CatalogError:
+                return web.json_response({"error": "Не удалось проверить актуальность оффера RKO Group. Сохраните черновик и повторите проверку."}, status=503)
+            if current.get("state") != "open":
+                return web.json_response({"error": "Оффер RKO Group не активен"}, status=409)
+
     async with db.engine.begin() as conn:
         await conn.execute(text("""INSERT INTO storefront_offers (owner_id, offer_id, description, mode, published, public_title, provider, benefits_json, conditions, show_logo)
             VALUES (:owner, :oid, :description, :mode, :published, :public_title, :provider, :benefits_json, :conditions, :show_logo)
@@ -391,6 +452,7 @@ def register(app):
     app.router.add_post("/api/client-requests/status", client_request_status)
     app.router.add_post("/api/client-requests/convert", client_request_convert)
     app.router.add_get("/api/storefront", admin_list)
+    app.router.add_get("/api/storefront/review-rko", review_rko)
     app.router.add_post("/api/storefront/prepare", admin_prepare)
     app.router.add_get(r"/api/storefront/{id:\d+}/suggest", suggest_card)
     app.router.add_put(r"/api/storefront/{id:\d+}", admin_save)

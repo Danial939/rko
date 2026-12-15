@@ -38,12 +38,9 @@ async def offer_list(filters=None):
 async def categories():
     return await request("GET", "/offer/category-tree")
 
-async def search_catalog(query, max_pages=30):
-    """Bounded catalog search; report incomplete scans explicitly."""
-    q = str(query).strip().casefold()
-    if not q:
-        raise CatalogError("Введите название или UUID")
-    matches, seen = [], set()
+async def scan_catalog(max_pages=30):
+    """Bounded, deduplicated catalog snapshot; distinguish incomplete scans."""
+    items, seen = [], set()
     for page in range(1, max_pages + 1):
         data = await offer_list({"pagination": {"page": page, "per_page": 100}})
         if not isinstance(data, dict) or not isinstance(data.get("items"), list):
@@ -58,14 +55,23 @@ async def search_catalog(query, max_pages=30):
             if not ident or ident in seen:
                 continue
             seen.add(ident)
-            if q == ident.casefold() or q in str(item.get("title", "")).casefold():
-                matches.append(item)
+            items.append(item)
         pages = pagination.get("pages")
         if isinstance(pages, int) and page >= pages:
-            return matches, {"scanned": len(seen), "complete": True}
+            return items, {"scanned": len(seen), "complete": True}
         if not data["items"]:
             break
-    return matches, {"scanned": len(seen), "complete": False}
+    return items, {"scanned": len(seen), "complete": False}
+
+
+async def search_catalog(query, max_pages=30):
+    q = str(query).strip().casefold()
+    if not q:
+        raise CatalogError("Введите название или UUID")
+    items, meta = await scan_catalog(max_pages)
+    return [item for item in items if q == str(item.get("uuid", "")).casefold()
+            or q in str(item.get("title", "")).casefold()], meta
+
 
 def catalog_preview(item):
     """Private CRM preview; not a public product description."""
