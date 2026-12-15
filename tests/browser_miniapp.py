@@ -11,7 +11,9 @@ OFFERS = [dict(id=i, name=f"Тестовый оффер {i}", lead_type="РКО"
 CARDS = [dict(id=o["id"], name=o["name"], category="РКО", mode="assisted", description="Тест",
               published=False, has_card=True, direct_available=False, assisted_available=True,
               logo_available=False, benefits=[], conditions="") for o in OFFERS]
-ANALYTICS = {"sources":[dict(source=s, views=1, clicks=0, requests=0) for s in ("threads","tiktok","instagram","telegram","vk","direct")]}
+ANALYTICS = {"days":30,"sources":[dict(source=s, views=1, clicks=0, requests=0, converted=0) for s in ("threads","tiktok","instagram","telegram","vk","direct")],
+             "totals":{"views":6,"clicks":2,"requests":1,"converted":1},
+             "products":[dict(offer_id=1,name="Тестовый продукт",clicks=2,requests=1,converted=1)]}
 
 
 def main():
@@ -40,6 +42,9 @@ def main():
                     request_item.update(status="converted",lead_id=100)
                     route.fulfill(content_type="application/json",body='{"created":true,"lead":{"id":100}}')
                     return
+                if path == "/api/storefront/analytics?days=7":
+                    route.fulfill(content_type="application/json",body=json.dumps({**ANALYTICS,"days":7},ensure_ascii=False))
+                    return
                 values = {"/api/client-requests":{"ready":True,"items":[request_item]}, "/api/leads":[], "/api/notes":[], "/api/offers":OFFERS,
                           "/api/storefront":CARDS, "/api/storefront/analytics":ANALYTICS,
                           "/api/rko/drafts":[], "/api/storefront/1/suggest":{"public_title":"Расчётный счёт","description":"Описание","notice":"Проверьте условия","recommended_mode":"assisted"}}
@@ -58,6 +63,10 @@ def main():
             expect(page.locator("#oq")).to_be_focused()
             page.locator('[data-pane="traffic"]').click()
             expect(page.locator("#storefrontStats")).to_contain_text("Threads")
+            expect(page.locator("#storefrontStats")).to_contain_text("100,0%")
+            expect(page.locator("#storefrontStats")).to_contain_text("Тестовый продукт")
+            page.get_by_label("Период аналитики").select_option("7")
+            expect(page.locator("#storefrontStats")).to_contain_text("Последние 7 дней")
             expect(page.locator("#crmOffers")).to_be_hidden()
             expect(page.locator("#cardsPane")).to_be_hidden()
             assert calls.count("/api/storefront/analytics")==1
