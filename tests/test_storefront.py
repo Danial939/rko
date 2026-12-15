@@ -1,5 +1,8 @@
 """Smoke tests for the public boundary using synthetic records only."""
 import json
+import base64
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker
 import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
@@ -12,6 +15,28 @@ class StorefrontTests(unittest.IsolatedAsyncioTestCase):
         for value in ("javascript:alert(1)", "http://example.test", "https://user:pass@example.test", "//example.test", ""):
             self.assertEqual(storefront.safe_url(value), "")
         self.assertEqual(storefront.safe_url("https://example.test/offer"), "https://example.test/offer")
+
+    def test_logo_rejects_svg_and_disguised_markup(self):
+        svg = base64.b64encode(b"<svg></svg>").decode()
+        self.assertIsNone(storefront.safe_raster("data:image/svg+xml;base64," + svg))
+        self.assertIsNone(storefront.safe_raster("data:image/png;base64," + svg))
+        self.assertEqual(storefront.card_fields({"benefits_json": '["One","Two"]'})["benefits"], ["One", "Two"])
+
+    async def test_existing_storefront_migration_preserves_publication(self):
+        engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+        try:
+            async with engine.begin() as conn:
+                await conn.execute(text("CREATE TABLE storefront_offers (owner_id INTEGER, offer_id INTEGER, description TEXT, mode TEXT, published BOOLEAN, PRIMARY KEY(owner_id, offer_id))"))
+                await conn.execute(text("INSERT INTO storefront_offers VALUES (1, 2, 'Existing', 'direct', 1)"))
+            with patch.object(storefront.db, "engine", engine), patch.object(storefront.db, "Session", async_sessionmaker(engine)):
+                await storefront.init_storefront()
+                await storefront.init_storefront()
+                row = (await storefront.rows(1))[2]
+                self.assertEqual(row["description"], "Existing")
+                self.assertTrue(row["published"])
+                self.assertEqual(storefront.card_fields(row)["benefits"], [])
+        finally:
+            await engine.dispose()
 
     async def test_only_published_direct_offers_and_public_fields(self):
         def offer(i, url="https://example.test/offer"):
@@ -30,7 +55,7 @@ class StorefrontTests(unittest.IsolatedAsyncioTestCase):
             response = await storefront.public_offers(None)
         data = json.loads(response.text)
         self.assertEqual([x["id"] for x in data], [1])
-        self.assertEqual(set(data[0]), {"id", "name", "category", "description", "mode", "url"})
+        self.assertEqual(set(data[0]), {"id", "name", "category", "description", "mode", "url", "provider", "benefits", "conditions", "logo_url"})
         self.assertEqual(response.headers["Cache-Control"], "no-store")
 
 

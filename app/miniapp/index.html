@@ -427,7 +427,12 @@ function clientInfo(pickedId) {
 function storefrontSheet(item) {
   sheet("Витрина · "+item.name, `
     <label>Категория</label><div>${esc(item.category)}</div>
+    <label>Название на витрине</label><input id="publicTitle" maxlength="160" placeholder="Например: Дебетовая карта" value="${esc(item.public_title || "")}">
+    <label>Банк / поставщик</label><input id="publicProvider" maxlength="100" placeholder="Название банка" value="${esc(item.provider || "")}">
     <label>Описание для клиента</label><textarea id="publicDescription" maxlength="4000" style="min-height:140px">${esc(item.description)}</textarea>
+    <label>Преимущества (до 5, по одному на строку)</label><textarea id="publicBenefits" maxlength="704" placeholder="Только подтверждённые преимущества">${esc((item.benefits || []).join("\n"))}</textarea>
+    <label>Важные условия и ограничения</label><textarea id="publicConditions" maxlength="2500" placeholder="Тарифы, требования, ограничения">${esc(item.conditions || "")}</textarea>
+    <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="publicLogo" ${item.show_logo && item.logo_available ? "checked" : ""} ${item.logo_available ? "" : "disabled"}> Показывать логотип из CRM (если разрешено)</label>
     <label>Способ обращения</label>
     ${chipGroup("publicMode", ["По ссылке", "Через менеджера"], [item.mode === "direct" ? "По ссылке" : "Через менеджера"], false)}
     <div class="empty">Внутреннее вознаграждение и данные лидов не отображаются. Публикуй только разрешённые партнёром условия. ${item.assisted_available ? "Клиентский бот подключён." : "Режим менеджера недоступен: клиентский бот не запущен."}</div>
@@ -436,13 +441,19 @@ function storefrontSheet(item) {
     () => {
       async function save(published) {
         const description = val("publicDescription");
+        const public_title = val("publicTitle");
+        const provider = val("publicProvider");
+        const benefits = val("publicBenefits").split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+        const conditions = val("publicConditions");
+        const show_logo = $("#publicLogo").checked;
+        if (benefits.length > 5 || benefits.some(x=>x.length>140)) { toast("До 5 преимуществ по 140 символов"); return; }
         const mode = pick("publicMode")[0] === "По ссылке" ? "direct" : "assisted";
         if (published && !description) { toast("Добавь описание"); return; }
         if (published && mode === "assisted" && !item.assisted_available) { toast("Клиентский бот пока не запущен"); return; }
         const buttons = [$("#publicSave"), $("#publicPublish")];
         buttons.forEach(b => b.disabled = true);
         try {
-          await api("/api/storefront/"+item.id,"PUT",{description, mode, published});
+          await api("/api/storefront/"+item.id,"PUT",{description, mode, published, public_title, provider, benefits, conditions, show_logo});
           closeSheet(); toast(published ? "Опубликовано в каталоге" : "Сохранено скрытым");
           $("#storefrontAdmin")?.click();
         } catch(e) { toast(e.message); }
