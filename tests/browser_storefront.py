@@ -54,6 +54,8 @@ def main():
                         route.fulfill(content_type="font/ttf", body=FONT)
                     elif path == "/storefront-icon.svg":
                         route.fulfill(content_type="image/svg+xml", body=FAVICON)
+                    elif path == "/public/contact":
+                        route.fulfill(content_type="application/json", body='{"consultation_available":true}')
                     elif path == "/public/analytics":
                         state["events"].append(route.request.post_data_json)
                         route.fulfill(status=204)
@@ -158,6 +160,8 @@ def main():
                     state["offers"] = []
                     page.get_by_role("button", name="Повторить").click()
                     expect(page.locator(".empty")).to_contain_text("Новые предложения скоро появятся")
+                    expect(page.locator(".empty a")).to_have_attribute("href", "https://t.me/clientrkobot?start=storefront")
+                    expect(page.locator("#consultationLink")).to_be_visible()
                 if width == 390:
                     assert any(e.get("event") == "view" and e.get("source") == "storefront" for e in state["events"]), state["events"]
                     state["offers"] = OFFERS + [dict(id=5,name="Тестовый заём",category="МФО",description="Тест",mode="direct",url="https://partner.test/loan")]
