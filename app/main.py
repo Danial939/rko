@@ -341,6 +341,50 @@ async def rko_search(m:Message):
     lines=[f"<b>{html.escape(t[:160])}</b> · {html.escape(st[:40])}\n<code>{html.escape(i[:80])}</code>" for t,i,st in matches[:12]]
     await m.answer(f"Найдено: {len(matches)}; проверено: {len(seen)}"+("" if complete else " (неполный каталог)")+"\n\n"+("\n\n".join(lines) or "Совпадений нет.")+("\nУточните запрос для остальных результатов." if len(matches)>12 else ""))
 
+@router.message(Command("rko_offer"))
+async def rko_offer(m:Message):
+    if not settings.owner_telegram_id or not m.from_user or m.from_user.id != settings.owner_telegram_id or m.chat.type != "private": return
+    import os
+    from uuid import UUID
+    from aiohttp import ClientSession, ClientTimeout
+    from html import escape
+    try:
+        ident=str(UUID((m.text or "").partition(" ")[2].strip()))
+    except ValueError:
+        await m.answer("Используйте /rko_offer UUID"); return
+    key=os.environ.get("RKO_GROUP_API_KEY","").strip()
+    if not key:
+        await m.answer("Ключ RKO не настроен"); return
+    try:
+        async with ClientSession(timeout=ClientTimeout(total=20)) as session:
+            async with session.get("https://rko-group.ru/api/app/v1/offer/"+ident,headers={"X-API-Key":key,"Accept":"application/json"},allow_redirects=False) as response:
+                if response.status != 200:
+                    await m.answer(f"RKO API: HTTP {response.status}"); return
+                body=await response.json(content_type=None)
+        data=body.get("data")
+        if body.get("error") or not isinstance(data,dict):
+            await m.answer("API не вернул карточку"); return
+        import re
+        def clean(value,limit):
+            return escape(re.sub(r"<[^>]*>", " ", str(value or ""))[:limit])
+        rate=data.get("user_rate") or {}
+        price=rate.get("display_price") or {}
+        lines=["<b>"+clean(data.get("title"),200)+"</b>", "Статус: "+clean(data.get("state"),50), "UUID: <code>"+ident+"</code>"]
+        if price.get("value") is not None:
+            lines.append("Ставка партнёра: "+clean(" ".join(str(price.get(k) or "") for k in ("sign","value","unit")),100))
+        for action in (rate.get("actions") or [])[:5]:
+            if isinstance(action,dict):
+                target=action.get("target_action") or {}
+                lines.append("Цель: "+clean(target.get("title"),150)+" — "+clean(action.get("reward"),40)+" "+clean(action.get("reward_type"),30))
+        await m.answer("\n".join(lines))
+        description=data.get("short_description") or data.get("description")
+        if description:
+            await m.answer("<b>Описание партнёрки (для проверки)</b>\n"+clean(description,600))
+        else:
+            await m.answer("Описание отсутствует")
+    except Exception as exc:
+        await m.answer("Ошибка карточки: "+escape(type(exc).__name__))
+
 @router.message(Command("rko_check"))
 async def rko_check(m:Message):
     if not settings.owner_telegram_id or m.from_user.id != settings.owner_telegram_id or m.chat.type != "private": return
