@@ -282,13 +282,17 @@ function leadsList() {
 }
 function renderLeads() {
   const chips = FILTERS.map(([k, n]) => `<button class="fchip ${S.filter === k ? "on" : ""}" data-filter="${esc(k)}">${esc(n)}</button>`).join("");
-  $("#view").innerHTML = hero() + `<input class="search" id="q" placeholder="Поиск: клиент, оффер, телефон…" value="${esc(S.q)}"><div class="chips">${chips}</div><div class="olist" id="list"></div>`;
-  $("#q").oninput = e => { S.q = e.target.value; drawList(); };
+  $("#view").innerHTML = hero() + `<input class="search" id="q" placeholder="Поиск: клиент, оффер, телефон…" value="${esc(S.q)}"><div class="chips">${chips}</div><div class="lsub" id="leadCount" style="margin:8px 0"></div><div class="olist" id="list"></div><div class="studio-pagination" id="leadPagination"></div>`;
+  $("#q").oninput = e => { S.q = e.target.value; S.leadPage=1; drawList(); };
   drawList();
 }
 function drawList() {
   const items = leadsList();
-  $("#list").innerHTML = items.length ? items.map(leadRow).join("") : `<div class="empty" style="grid-column:1/-1">Ничего не найдено</div>`;
+  const pages=Math.max(1,Math.ceil(items.length/20));S.leadPage=Math.min(S.leadPage||1,pages);
+  $("#leadCount").textContent="Найдено: "+items.length;
+  $("#list").innerHTML=items.length?items.slice((S.leadPage-1)*20,S.leadPage*20).map(leadRow).join(""):'<div class="empty" style="grid-column:1/-1">Ничего не найдено</div>';
+  const pagination=$("#leadPagination");pagination.replaceChildren();
+  if(pages>1){for(const [label,step,disabled] of [["Назад",-1,S.leadPage===1],["Далее",1,S.leadPage===pages]]){const button=document.createElement("button");button.className="btn ghost";button.textContent=label;button.disabled=disabled;button.onclick=()=>{S.leadPage+=step;drawList();};pagination.append(button);}const count=document.createElement("span");count.className="lsub";count.textContent=S.leadPage+" / "+pages;pagination.insertBefore(count,pagination.lastChild);}
   attachSwipes();
 }
 function leadRow(x) {
@@ -799,7 +803,10 @@ function renderOffers() {
 }
 function renderOriginalOffers(target = $("#view")) {
   const q = S.oq.toLowerCase();
-  const list = S.offers.filter(o => !q || (o.name + " " + o.platform + " " + o.lead_type).toLowerCase().includes(q));
+  const filtered = S.offers.filter(o => (!S.offerPlatform||S.offerPlatform===o.platform)&&(!S.offerType||S.offerType===o.lead_type)&&(!q || (o.name+" "+o.platform+" "+o.lead_type).toLowerCase().includes(q)));
+  const pages=Math.max(1,Math.ceil(filtered.length/12));S.crmPage=Math.min(S.crmPage||1,pages);
+  const list=filtered.slice((S.crmPage-1)*12,S.crmPage*12);
+  const options=(values,current,label)=>'<option value="">'+label+'</option>'+values.map(v=>'<option value="'+esc(v)+'"'+(current===v?' selected':'')+'>'+esc(v)+'</option>').join("");
   const groups = {};
   list.forEach(o => { (groups[o.platform || "Без партнёрки"] = groups[o.platform || "Без партнёрки"] || []).push(o); });
   const rows = Object.keys(groups).sort().map(g => `<div class="grp">${esc(g)}</div>` + groups[g].map(o => {
@@ -811,10 +818,14 @@ function renderOriginalOffers(target = $("#view")) {
         <div class="lmoney ${m >= 0 ? "pos" : "neg"}">${money(m)}<small>маржа</small></div>
       </div></div>`;
   }).join("")).join("");
-  target.innerHTML = `<input class="search" id="oq" aria-label="Поиск оффера" placeholder="Поиск оффера" value="${esc(S.oq)}">
+  target.innerHTML = `<div class="workspace-heading"><div><h2>Мои офферы</h2><div class="lsub">Управление продуктами и партнёрскими условиями</div></div></div><div class="studio-filters"><input class="search" id="oq" aria-label="Поиск оффера" placeholder="Название или партнёрка" value="${esc(S.oq)}"><select id="crmPlatform" aria-label="Партнёрка">${options([...new Set(S.offers.map(x=>x.platform).filter(Boolean))].sort(),S.offerPlatform,"Все партнёрки")}</select><select id="crmType" aria-label="Тип оффера">${options([...new Set(S.offers.map(x=>x.lead_type).filter(Boolean))].sort(),S.offerType,"Все типы")}</select></div><div class="lsub" style="margin:8px 0">Найдено: ${filtered.length} из ${S.offers.length}</div>
     <div class="olist" id="olist">${rows || `<div class="empty" style="grid-column:1/-1">Офферов пока нет. Нажмите ＋</div>`}</div>
-    ${S.offers.length ? `<div class="empty" style="padding-top:8px">← свайп влево, чтобы удалить</div>` : ""}`;
-  $("#oq").oninput = e => { S.oq = e.target.value; const pos = e.target.selectionStart; renderOriginalOffers(target); const n = $("#oq"); n.focus({preventScroll:true}); n.setSelectionRange(pos, pos); };
+    ${pages>1?`<div class="studio-pagination"><button class="btn ghost" id="crmPrev" ${S.crmPage===1?"disabled":""}>Назад</button><span class="lsub">${S.crmPage} / ${pages}</span><button class="btn ghost" id="crmNext" ${S.crmPage===pages?"disabled":""}>Далее</button></div>`:""}`;
+  $("#oq").oninput = e => { S.oq = e.target.value; S.crmPage=1; const pos = e.target.selectionStart; renderOriginalOffers(target); const n = $("#oq"); n.focus({preventScroll:true}); n.setSelectionRange(pos, pos); };
+  $("#crmPlatform").onchange=e=>{S.offerPlatform=e.target.value;S.crmPage=1;renderOriginalOffers(target);};
+  $("#crmType").onchange=e=>{S.offerType=e.target.value;S.crmPage=1;renderOriginalOffers(target);};
+  if($("#crmPrev"))$("#crmPrev").onclick=()=>{S.crmPage--;renderOriginalOffers(target);};
+  if($("#crmNext"))$("#crmNext").onclick=()=>{S.crmPage++;renderOriginalOffers(target);};
   attachSwipes();
 }
 function attachSwipes() {
@@ -954,11 +965,11 @@ function renderStats() {
   $("#view").innerHTML = `
     <div class="hero"><div class="hl">Всего заработано</div><div class="big">${money(totalEarned)}</div>
       <div class="hrow"><div>В ожидании <b>${money(totalPending)}</b></div><div>Лидов <b>${S.leads.length}</b></div></div></div>
-    <div class="section">По партнёркам</div>
+    <div class="workspace-heading" style="margin-top:24px"><h2>Результаты по партнёркам</h2></div>
     ${list.length ? list.map(([name, g]) => `<div class="pnr">
         <div class="row"><span class="name">${esc(name)}</span><span class="money ${g.earned >= 0 ? "pos" : "neg"}">${money(g.earned)}</span></div>
         <div style="color:var(--mut);font-size:12.5px;margin-top:3px">${g.pending ? `ожидает ${money(g.pending)} · ` : ""}записей ${g.count}</div>
-        <div class="bar"><i style="width:${Math.round(100 * (g.earned + g.pending) / max)}%"></i></div>
+        <div class="bar"><i style="width:${Math.max(0,Math.min(100,Math.round(100 * (g.earned + g.pending) / max)))}%"></i></div>
         ${Object.entries(g.offers).map(([o, v]) => `<div class="row" style="margin-top:9px;font-size:13px"><span style="color:var(--mut)">${esc(o)} · ${v.count}</span><span>${money(v.earned)}${v.pending ? ` <span style="color:var(--warn)">+${money(v.pending)}</span>` : ""}</span></div>`).join("")}
       </div>`).join("") : `<div class="empty">Пока нет лидов для статистики</div>`}`;
 }
@@ -968,8 +979,8 @@ function renderCabinet() {
   const cats = ["Все", ...NOTE_CATS];
   const items = S.notes.filter(n => S.ncat === "Все" || n.category === S.ncat);
   $("#view").innerHTML = `
-    <div class="note" id="clientRequestsBtn" style="justify-content:space-between"><div><div class="lname">Входящие обращения</div><div class="lsub">Заявки из клиентского бота</div></div><span class="tag">открыть</span></div>
-    <div class="note" id="backupBtn" style="justify-content:space-between"><div><div class="lname">💾 Резервная копия</div><div class="lsub">Отправить файл базы в Telegram</div></div><span class="tag">отправить</span></div>
+    <div class="workspace-heading"><div><h2>Рабочий кабинет</h2><div class="lsub">Обращения, резервные копии и памятки</div></div></div><div class="note" id="clientRequestsBtn" style="justify-content:space-between"><div><div class="lname">Входящие обращения</div><div class="lsub">Заявки из клиентского бота</div></div><span class="tag">открыть</span></div>
+    <div class="note" id="backupBtn" style="justify-content:space-between"><div><div class="lname">Резервная копия</div><div class="lsub">Отправить файл базы в Telegram</div></div><span class="tag">отправить</span></div>
     <div class="chips" style="margin-top:6px">${cats.map(c => `<button class="fchip ${S.ncat === c ? "on" : ""}" data-ncat="${c}">${c}</button>`).join("")}</div>` +
     (items.length ? items.map(n => `<div class="note" data-note="${n.id}">
         <div class="av" style="font-size:16px">${n.category === "ЦД" ? "🎯" : n.category === "Выплаты" ? "💸" : "🗒️"}</div>
@@ -1079,11 +1090,11 @@ function renderAssistant() {
     }
     return html;
   }).join("");
-  $("#view").innerHTML = `<div class="chat" id="chat">${msgs || `<div class="empty">Спросите, например: «Отметь Богдана по Альфа-Банку как завершенный» или «Сколько я заработал на RKO Group»</div>`}</div>
+  $("#view").innerHTML = `<div class="workspace-heading"><div><h2>AI-помощник</h2><div class="lsub">Анализ CRM и подготовка изменений</div></div></div><div class="chat" id="chat">${msgs || `<div class="empty">Спросите, например: «Отметь Богдана по Альфа-Банку как завершенный» или «Сколько я заработал на RKO Group»</div>`}</div>
     <div class="cin"><input id="amsg" placeholder="Напишите помощнику…"><button id="asend" aria-label="Отправить">➤</button></div>`;
   const send = async () => {
     const text = val("amsg");
-    if (!text) return;
+    if (!text || S.chat.some(m=>m.pending)) return;
     S.chat.push({ role: "me", text });
     const history = S.chat.slice(-6).map(m => (m.role === "me" ? "Я: " : "Помощник: ") + m.text).join("\n");
     S.chat.push({ role: "ai", text: "Думаю…", pending: true });
@@ -1096,9 +1107,11 @@ function renderAssistant() {
       S.chat = S.chat.filter(m => !m.pending);
       S.chat.push({ role: "ai", text: e.message });
     }
+    if(S.tab!=="assistant")return;
     renderAssistant();
     const c = $("#chat"); if (c) c.lastElementChild && c.lastElementChild.scrollIntoView({ block: "end" });
   };
+  $("#asend").disabled=S.chat.some(m=>m.pending);
   $("#asend").onclick = send;
   $("#amsg").onkeydown = e => { if (e.key === "Enter") send(); };
   $("#view").onclick = async e => {
