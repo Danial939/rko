@@ -325,7 +325,17 @@ async def rko_check(m:Message):
                         shape += "; поля: " + ", ".join(str(k)[:40] for k in list(body)[:20])
                         data=body.get("data")
                         if isinstance(data,list): shape += f"; записей: {len(data)}"
-                        elif isinstance(data,dict): shape += "; data: " + ", ".join(str(k)[:40] for k in list(data)[:20])
+                        elif isinstance(data,dict):
+                            shape += "; data: " + ", ".join(str(k)[:40] for k in list(data)[:20])
+                            items=data.get("items")
+                            if isinstance(items,list):
+                                shape += f"; items: {len(items)}"
+                                if items and isinstance(items[0],dict):
+                                    shape += "; item fields: " + ", ".join(str(k)[:60]+":"+type(v).__name__ for k,v in list(items[0].items())[:60])
+                            pagination=data.get("pagination")
+                            if isinstance(pagination,dict):
+                                shape += "; pagination: " + ", ".join(str(k)+":"+str(v) for k,v in pagination.items() if isinstance(v,(int,bool)))
+                        shape += "; API error: " + ("yes" if body.get("error") else "no")
                     elif isinstance(body,list): shape += f"; записей: {len(body)}"
                 except Exception:
                     shape="не JSON"
