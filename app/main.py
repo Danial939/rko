@@ -116,6 +116,18 @@ def lead_actions(x):
         [Btn(text="✏️ ЦД",callback_data=f"le:{x.id}:target_action")],
         [Btn(text="Изменить статус",callback_data=f"ls:{x.id}")]])
 
+@router.message(Command("backup"))
+async def cmd_backup(m:Message):
+    if not settings.owner_telegram_id or m.from_user.id != settings.owner_telegram_id or m.chat.type != "private":
+        return
+    try:
+        await m.answer("Создаю резервную копию базы…")
+        await send_backup()
+    except Exception:
+        logging.exception("Backup command failed")
+        await m.answer("Не удалось отправить резервную копию. Проверьте настройки сервера.")
+
+
 @router.message(Command("rko_import"))
 async def rko_import_preview(m: Message):
     if not m.from_user or m.from_user.id != settings.owner_telegram_id or m.chat.type != "private":
@@ -594,10 +606,6 @@ async def expire_job():
     n=await db.expire_due_leads(datetime.now(MOSCOW).replace(tzinfo=None))
     if n: logging.info("Срок прошёл, переведено в «Ожидание выплаты»: %s", n)
 
-@router.message(Command("backup"))
-async def cmd_backup(m:Message):
-    if not allowed(m.from_user.id): return
-    await send_backup()
 
 async def main():
     global bot
