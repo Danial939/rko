@@ -72,6 +72,14 @@ def main():
                 expect(page.locator(".offer")).to_have_count(3)
                 expect(page.locator("#count")).to_have_text("Предложений: 3")
                 expect(page.locator("h1")).to_contain_text("Ваши финансы.")
+                expect(page.locator(".bank-model")).to_have_count(3)
+                for selector, name in ((".bank-sber","СБЕР"),(".bank-alfa","Альфа-Банк"),(".bank-t","PLATINUM")):
+                    expect(page.locator(selector)).to_be_visible()
+                    expect(page.locator(selector)).to_contain_text(name)
+                    assert page.locator(selector).evaluate("(el) => getComputedStyle(el).transformStyle === 'preserve-3d'")
+                expect(page.locator(".hero-note")).to_contain_text("Иллюстрации банковских карт")
+                assert page.locator(".bank-scene").evaluate("(el) => getComputedStyle(el).transform === 'none'")
+
                 for selector in ("#process", "#faq", "#about", ".footer", ".catalog-meta"):
                     copy = page.locator(selector).text_content().lower()
                     assert "партнёр" not in copy and "партнер" not in copy
