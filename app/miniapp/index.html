@@ -139,7 +139,7 @@ nav{background:var(--chrome);gap:4px;padding-top:8px}nav button{font-size:11px;b
 .btn{background:var(--acc);border-radius:11px;min-height:44px;box-shadow:none;line-height:1.3}.btn.ghost{background:var(--card2);border:1px solid var(--line)}.btn:hover:not(:disabled),.theme-control:hover{filter:brightness(1.08)}
 input,textarea,select,.search,.workspace-panel input,.workspace-panel select{background:var(--input);border:1px solid var(--line);border-radius:11px;min-height:44px;padding:10px 12px;color:var(--txt);font-size:14px;min-width:0}
 select{appearance:none;padding-right:34px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%238b8b92' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");background-position:right 10px center;background-repeat:no-repeat}
-.workspace-panel select{background-color:var(--input)}
+.workspace-panel select,.sheet select{background-color:var(--input);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%238b8b92' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");background-position:right 10px center;background-repeat:no-repeat;padding-right:34px}
 input[type=checkbox]{min-height:0;padding:0;accent-color:var(--acc)}
 input:focus,textarea:focus,select:focus{box-shadow:none;border-color:var(--blue)}
 label{font-size:13px;font-weight:550;line-height:1.4}.lcard,.ocard,.pnr,.note{border-radius:14px}.lcard,.ocard{padding:14px}.av{background:var(--card2);color:var(--txt);border:1px solid var(--line)}.pill,.tag{border:1px solid transparent}.pk{border:1px solid var(--line);min-height:40px}.pk.on{background:var(--acc);border-color:var(--acc)}
@@ -478,35 +478,38 @@ function clientInfo(pickedId) {
 
 /* ---------- офферы ---------- */
 function storefrontSheet(item) {
-  sheet("Витрина · "+item.name, `
+  sheet("Карточка · "+item.name, `
+    <div class="studio-editor"><section class="studio-fields" aria-label="Редактирование карточки"><h3>01 · Содержание</h3>
     <label>Категория</label><div>${esc(item.category)}</div>
-    <div class="btns"><button class="btn ghost" id="publicSuggest">Заполнить черновик автоматически</button></div><div class="lsub" id="publicSuggestNotice" style="white-space:normal"></div>
+    <div class="studio-tools"><button class="btn" id="publicSuggest">Заполнить из источников</button><button class="btn ghost" id="publicResearch">Найти условия</button></div><div class="infobox" id="publicSuggestNotice" role="status" hidden></div>
     <label>Название на витрине</label><input id="publicTitle" maxlength="160" placeholder="Например: Дебетовая карта" value="${esc(item.public_title || "")}">
     <label>Банк / поставщик</label><input id="publicProvider" maxlength="100" placeholder="Название банка" value="${esc(item.provider || "")}">
     <label>Описание для клиента</label><textarea id="publicDescription" maxlength="4000" style="min-height:140px">${esc(item.description)}</textarea>
     <label>Преимущества (до 5, по одному на строку)</label><textarea id="publicBenefits" maxlength="704" placeholder="Только подтверждённые преимущества">${esc((item.benefits || []).join("\n"))}</textarea>
     <label>Важные условия и ограничения</label><textarea id="publicConditions" maxlength="2500" placeholder="Тарифы, требования, ограничения">${esc(item.conditions || "")}</textarea>
+    <label for="publicSource">Официальный источник условий · только для владельца</label><input id="publicSource" type="url" maxlength="1024" placeholder="https://официальный-сайт/тарифы" value="${esc(item.source_url || "")}"><div class="lsub" id="publicSourceNote" style="white-space:normal">${item.source_checked?"Справка проверена: "+esc(item.source_checked):"Укажите страницу конкретного продукта, а не партнёрскую ставку."}</div><button class="btn ghost" id="openPublicSource" type="button" style="margin-top:8px">Открыть источник</button>
     <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="publicLogo" ${item.show_logo && item.logo_available ? "checked" : ""} ${item.logo_available ? "" : "disabled"}> Показывать логотип из CRM (если разрешено)</label>
     <label>Способ обращения</label>
     ${chipGroup("publicMode", ["По ссылке", "Через менеджера"], [item.mode === "direct" ? "По ссылке" : "Через менеджера"], false)}
-    <label>Предпросмотр для клиента</label>
-    <div class="pnr" id="publicPreview" aria-label="Предпросмотр карточки" style="overflow-wrap:anywhere">
-      <div class="lsub" id="previewProvider"></div>
-      <h3 id="previewTitle" style="font-size:20px;margin:6px 0"></h3>
-      <p id="previewDescription" style="white-space:pre-wrap;margin:8px 0;color:var(--mut)"></p>
-      <ul id="previewBenefits" style="padding-left:20px;line-height:1.6"></ul>
-      <details id="previewTerms"><summary>Условия и ограничения</summary><p id="previewConditions" style="white-space:pre-wrap"></p></details>
-      <div id="previewAction" style="margin-top:12px;font-weight:650"></div>
-      <div class="lsub">Предпросмотр — ссылка не активна</div>
-    </div>
-    <div id="publicReadiness" class="infobox" role="status" aria-live="polite"></div>
-    <div class="empty">Внутреннее вознаграждение и данные лидов не отображаются. Публикуй только разрешённые партнёром условия. ${item.assisted_available ? "Клиентский бот подключён." : "Режим менеджера недоступен: клиентский бот не запущен."}</div>
-    <div class="btns"><button class="btn ghost" id="publicSave">Сохранить скрытым</button></div>
-    <div class="btns"><button class="btn" id="publicPublish">Опубликовать</button></div>`,
+    </section><section class="studio-preview-pane" aria-label="Клиентский вид">
+      <div class="preview-controls"><h3>Предпросмотр на сайте</h3><button class="btn ghost" type="button" id="previewTheme">Светлая / тёмная</button></div>
+      <div class="client-preview" id="publicPreview" aria-label="Предпросмотр карточки" data-preview-theme="${document.documentElement.dataset.uiTheme==="dark"?"dark":"light"}">
+        <div class="client-head"><div class="client-icon" id="previewIcon" aria-hidden="true"></div><div class="client-meta"><div class="client-provider" id="previewProvider"></div><div class="client-category">${esc(item.category)}</div></div></div>
+        <h3 id="previewTitle"></h3><p id="previewDescription"></p><ul id="previewBenefits"></ul>
+        <details id="previewTerms"><summary>Условия и ограничения</summary><p id="previewConditions"></p></details>
+        <div id="previewAction" class="client-action"></div><small id="previewRoute"></small>
+      </div><div class="lsub" style="white-space:normal;margin-top:8px">Так карточка будет выглядеть в каталоге. В предпросмотре переход отключён.</div>
+      <div id="publicReadiness" class="infobox" role="status" aria-live="polite"></div>
+    </section></div>
+    <div class="studio-footer"><button class="btn ghost" id="publicSave">${item.published?"Снять с публикации":"Сохранить черновик"}</button><button class="btn" id="publicPublish">${item.published?"Обновить на сайте":"Опубликовать"}</button></div>`,
     () => {
       const modeNow=()=>pick("publicMode")[0]==="По ссылке"?"direct":"assisted";
+      let logoData="";
+      const preview=$("#publicPreview");
       function updatePreview() {
-        $("#previewProvider").textContent=[val("publicProvider"),item.category].filter(Boolean).join(" · ");
+        $("#previewProvider").textContent=val("publicProvider");
+        const icon=$("#previewIcon");
+        if($("#publicLogo").checked&&logoData){const img=document.createElement("img");img.src=logoData;img.alt="";icon.replaceChildren(img);}else{icon.textContent=Array.from(val("publicTitle")||"Ф")[0].toUpperCase();}
         $("#previewTitle").textContent=val("publicTitle")||"Название продукта";
         $("#previewDescription").textContent=val("publicDescription")||"Добавьте описание для клиента.";
         const benefits=val("publicBenefits").split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
@@ -516,7 +519,9 @@ function storefrontSheet(item) {
         $("#previewTerms").hidden=!val("publicConditions");
         const mode=modeNow();
         $("#previewAction").textContent=mode==="direct"?"Узнать условия ↗":"Обсудить с менеджером ↗";
+        $("#previewRoute").textContent=mode==="direct"?"Самостоятельное оформление":"Переход в Telegram";
         const issues=[];
+        if(!val("publicSource"))issues.push("официальный источник");
         if(!val("publicTitle"))issues.push("название");
         if(!val("publicDescription"))issues.push("описание");
         if(benefits.length>5||benefits.some(x=>x.length>140))issues.push("сократите преимущества");
@@ -524,48 +529,66 @@ function storefrontSheet(item) {
         if(mode==="assisted"&&!item.assisted_available)issues.push("доступность бота");
         $("#publicReadiness").textContent=issues.length?"Перед публикацией: "+issues.join(" · "):"Технически готово. Проверьте факты и право на публикацию.";
       }
-      for(const id of ["publicTitle","publicProvider","publicDescription","publicBenefits","publicConditions"])$("#"+id).addEventListener("input",updatePreview);
+      for(const id of ["publicTitle","publicProvider","publicDescription","publicBenefits","publicConditions","publicSource","publicLogo"])$("#"+id).addEventListener("input",updatePreview);
       document.querySelector('.chips2[data-group="publicMode"]').addEventListener("pickchange",updatePreview);
+      $("#previewTheme").onclick=()=>preview.dataset.previewTheme=preview.dataset.previewTheme==="dark"?"light":"dark";
+      $("#publicSource").addEventListener("input",()=>{$("#publicSourceNote").textContent="Ссылка указана вручную; проверьте соответствие условиям продукта.";});
+      const openLink=url=>{if(tg&&tg.openLink)tg.openLink(url);else window.open(url,"_blank","noopener,noreferrer");};
+      $("#openPublicSource").onclick=()=>{try{const u=new URL(val("publicSource"));if(u.protocol!=="https:"||u.username||u.password)throw Error();openLink(u.href);}catch{toast("Укажите действительную HTTPS-ссылку на источник");}};
+      $("#publicResearch").onclick=()=>{const q=[val("publicProvider"),val("publicTitle")||item.category,"официальный сайт тарифы условия"].filter(Boolean).join(" ");openLink("https://www.google.com/search?q="+encodeURIComponent(q));};
       updatePreview();
+      if(item.logo_available)api("/api/storefront/"+item.id+"/preview-logo").then(data=>{if(preview.isConnected&&$("#ov").classList.contains("open")){logoData=data.data||"";updatePreview();}}).catch(()=>{});
       async function save(published) {
         const description = val("publicDescription");
         const public_title = val("publicTitle");
         const provider = val("publicProvider");
         const benefits = val("publicBenefits").split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
         const conditions = val("publicConditions");
+        const source_url=val("publicSource");
         const show_logo = $("#publicLogo").checked;
         if (benefits.length > 5 || benefits.some(x=>x.length>140)) { toast("До 5 преимуществ по 140 символов"); return; }
         const mode = pick("publicMode")[0] === "По ссылке" ? "direct" : "assisted";
         if (published && !public_title) { toast("Добавь отдельное название для витрины"); $("#publicTitle").focus(); return; }
         if (published && !description) { toast("Добавь описание"); return; }
+        if (published && !source_url) { toast("Укажите официальный источник условий"); $("#publicSource").focus(); return; }
         if (published && mode === "direct" && !item.direct_available) { toast("Добавь действительную HTTPS-ссылку в оффер"); return; }
         if (published && mode === "assisted" && !item.assisted_available) { toast("Клиентский бот пока не запущен"); return; }
         const buttons = [$("#publicSave"), $("#publicPublish")];
         buttons.forEach(b => b.disabled = true);
         try {
-          await api("/api/storefront/"+item.id,"PUT",{description, mode, published, public_title, provider, benefits, conditions, show_logo});
+          await api("/api/storefront/"+item.id,"PUT",{description, mode, published, public_title, provider, benefits, conditions, show_logo, source_url});
           if(buttons[0].isConnected && $("#ov").classList.contains("open")) closeSheet();
           toast(published ? "Опубликовано в каталоге" : "Сохранено скрытым");
           $("#storefrontAdmin")?.click();
         } catch(e) { toast(e.message); }
         finally { buttons.forEach(b => b.disabled = false); }
       }
-      $("#publicSuggest").onclick = async () => {
-        const button = $("#publicSuggest"); button.disabled = true;
-        try {
-          const suggested = await api("/api/storefront/"+item.id+"/suggest");
-          if (!button.isConnected || !$("#ov").classList.contains("open")) return;
-          for (const [id, key] of [["publicTitle","public_title"],["publicProvider","provider"],["publicDescription","description"],["publicConditions","conditions"]]) {
-            if (!val(id)) $("#"+id).value = suggested[key] || "";
+      $("#publicSuggest").onclick=async()=>{
+        const button=$("#publicSuggest");button.disabled=true;
+        const fieldMap=[["publicTitle","public_title"],["publicProvider","provider"],["publicDescription","description"],["publicConditions","conditions"],["publicSource","source_url"]];
+        const before=JSON.stringify([...fieldMap.map(x=>val(x[0])),val("publicBenefits")]);
+        const note=$("#publicSuggestNotice");note.hidden=false;note.textContent="Проверяем каталог и доступные источники…";
+        try{
+          const suggested=await api("/api/storefront/"+item.id+"/suggest");
+          if(!button.isConnected||!$("#ov").classList.contains("open"))return;
+          note.textContent=suggested.notice||"Проверьте предложенные условия.";
+          if(before!==JSON.stringify([...fieldMap.map(x=>val(x[0])),val("publicBenefits")])){note.textContent+=" Поля изменились во время проверки; запустите её повторно.";return;}
+          if(suggested.source_url){
+            confirmDo("Заменить содержание карточки найденным предложением с официального сайта? Изменения пока не сохраняются.",()=>{
+              if(!button.isConnected)return;
+              for(const [id,key] of fieldMap)$("#"+id).value=suggested[key]||"";
+              $("#publicBenefits").value=(suggested.benefits||[]).join("\n");
+              $("#publicSourceNote").textContent="Справка проверена: "+(suggested.source_checked||"дата не указана")+". Подтвердите текущий тариф.";
+              updatePreview();
+            });
+          }else{
+            for(const [id,key] of fieldMap)if(!val(id))$("#"+id).value=suggested[key]||"";
+            if(!val("publicBenefits"))$("#publicBenefits").value=(suggested.benefits||[]).join("\n");
+            updatePreview();
           }
-          if (!val("publicBenefits")) $("#publicBenefits").value = (suggested.benefits || []).join("\n");
-          $("#publicSuggestNotice").textContent = suggested.notice + " Рекомендуемый способ: " + (suggested.recommended_mode === "direct" ? "по ссылке." : "через менеджера.");
-          updatePreview();
-          toast("Черновик заполнен. Проверь условия.");
-        } catch(e) { toast(e.message); }
-        finally { button.disabled = false; }
+        }catch(e){if(button.isConnected)note.textContent=e.message;}finally{button.disabled=false;}
       };
-      $("#publicSave").onclick = () => save(false);
+      $("#publicSave").onclick = () => item.published?confirmDo("Скрыть карточку с сайта?",()=>save(false)):save(false);
       $("#publicPublish").onclick = () => confirmDo("Условия и способ обращения проверены, публикация разрешена партнёром?", () => save(true));
     });
 }
