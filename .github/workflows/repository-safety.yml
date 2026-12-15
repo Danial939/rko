@@ -30,6 +30,7 @@ jobs:
                   or filename in {"credentials.json", "service-account.json", "id_rsa", "id_ed25519"}
               ):
                   forbidden += 1
+                  print(f"Blocked tracked path: {name!r}")
           if forbidden:
               raise SystemExit(f"Blocked {forbidden} potentially sensitive tracked files. Inspect locally; do not print their contents.")
           print("Tracked database and local-secret filename checks passed.")
