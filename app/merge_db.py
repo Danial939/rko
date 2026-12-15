@@ -84,16 +84,32 @@ def merge(source_path: str, target_path: str) -> dict:
                 description TEXT NOT NULL, mode VARCHAR(12) NOT NULL,
                 published BOOLEAN NOT NULL DEFAULT FALSE,
                 PRIMARY KEY (owner_id, offer_id))""")
+            public_columns = {
+                "public_title": "TEXT NOT NULL DEFAULT ''",
+                "provider": "TEXT NOT NULL DEFAULT ''",
+                "benefits_json": "TEXT NOT NULL DEFAULT '[]'",
+                "conditions": "TEXT NOT NULL DEFAULT ''",
+                "show_logo": "BOOLEAN NOT NULL DEFAULT FALSE",
+            }
+            existing = set(columns(dst, "storefront_offers"))
+            for name, definition in public_columns.items():
+                if name not in existing:
+                    dst.execute(f"ALTER TABLE storefront_offers ADD COLUMN {name} {definition}")
             stats["storefront_cards_added"] = 0
-            for card in src.execute("SELECT owner_id, offer_id, description, mode FROM storefront_offers"):
+            for card in src.execute("SELECT * FROM storefront_offers"):
                 new_offer = offer_map.get(card["offer_id"])
                 if new_offer is None or card["mode"] not in ("direct", "assisted"):
                     continue
                 owner = dst.execute("SELECT owner_id FROM offer_templates WHERE id=?", (new_offer,)).fetchone()
                 if not owner or owner["owner_id"] != card["owner_id"]:
                     continue
-                cur = dst.execute("INSERT OR IGNORE INTO storefront_offers (owner_id, offer_id, description, mode, published) VALUES (?,?,?,?,0)",
-                                  (card["owner_id"], new_offer, card["description"], card["mode"]))
+                values = [card["owner_id"], new_offer, card["description"], card["mode"]]
+                defaults = {"public_title": "", "provider": "", "benefits_json": "[]", "conditions": "", "show_logo": 0}
+                values += [card[name] if name in card.keys() and card[name] is not None else default
+                           for name, default in defaults.items()]
+                cur = dst.execute("""INSERT OR IGNORE INTO storefront_offers
+                    (owner_id, offer_id, description, mode, published, public_title, provider, benefits_json, conditions, show_logo)
+                    VALUES (?,?,?,?,0,?,?,?,?,?)""", values)
                 stats["storefront_cards_added"] += cur.rowcount
 
         lead_map = {}
