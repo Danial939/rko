@@ -425,6 +425,54 @@ function clientInfo(pickedId) {
 
 /* ---------- офферы ---------- */
 function renderOffers() {
+  renderOriginalOffers();
+  const panel = document.createElement("section");
+  panel.style.cssText = "background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin:12px 0";
+  panel.innerHTML = '<strong>RKO Group</strong><div style="display:flex;gap:8px;margin:12px 0"><input id="rkoQuery" placeholder="Название банка или оффера" style="min-width:0;flex:1;background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:10px"><button id="rkoSearch">Поиск</button></div><button id="rkoDrafts">Черновики</button><div id="rkoResults" style="margin-top:12px"></div>';
+  $("#view").prepend(panel);
+  const out = panel.querySelector("#rkoResults");
+  async function search() {
+    const q = panel.querySelector("#rkoQuery").value.trim();
+    if (!q) return;
+    out.textContent = "Поиск…";
+    try {
+      const data = await api("/api/rko/search?q="+encodeURIComponent(q));
+      out.replaceChildren();
+      if (!data.items.length) out.textContent = "Ничего не найдено";
+      for (const item of data.items) {
+        const row = document.createElement("div");
+        row.style.cssText = "padding:12px 0;border-bottom:1px solid var(--line)";
+        const title = document.createElement("div"); title.textContent = item.title;
+        row.append(title);
+        if (item.state === "open") {
+          const btn = document.createElement("button"); btn.textContent = "В черновики";
+          btn.onclick = () => confirmDo("Импортировать оффер как неактивный черновик?", async () => {
+            btn.disabled = true;
+            try { const result = await api("/api/rko/import","POST",{uuid:item.uuid}); btn.textContent = "CRM №"+result.id; }
+            catch(e) { toast(e.message); btn.disabled = false; }
+          });
+          row.append(btn);
+        }
+        out.append(row);
+      }
+    } catch(e) { out.textContent = e.message; }
+  }
+  panel.querySelector("#rkoSearch").onclick = search;
+  panel.querySelector("#rkoQuery").onkeydown = e => { if(e.key==="Enter") search(); };
+  panel.querySelector("#rkoDrafts").onclick = async () => {
+    out.textContent = "Загрузка…";
+    try {
+      const drafts = await api("/api/rko/drafts");
+      out.replaceChildren();
+      if (!drafts.length) out.textContent = "Черновиков пока нет";
+      for (const d of drafts) {
+        const row = document.createElement("div"); row.style.padding = "10px 0";
+        row.textContent = "№"+d.id+" · "+d.name; out.append(row);
+      }
+    } catch(e) { out.textContent = e.message; }
+  };
+}
+function renderOriginalOffers() {
   const q = S.oq.toLowerCase();
   const list = S.offers.filter(o => !q || (o.name + " " + o.platform + " " + o.lead_type).toLowerCase().includes(q));
   const groups = {};
