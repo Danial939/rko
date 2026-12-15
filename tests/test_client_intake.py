@@ -10,7 +10,7 @@ from app import client_bot, storefront
 class ClientIntakeTests(unittest.IsolatedAsyncioTestCase):
     async def test_storefront_links_exact_published_offer(self):
         offer = SimpleNamespace(id=12, name="Test offer", lead_type="РКО", referral_url="", active=True)
-        publication = {12: {"published": True, "mode": "assisted", "description": "Public text"}}
+        publication = {12: {"published": True, "mode": "assisted", "description": "Public text", "public_title": "Client-facing title"}}
         with patch.object(storefront.settings, "owner_telegram_id", 101), \
              patch.object(client_bot, "is_ready", return_value=True), \
              patch.object(storefront, "rows", AsyncMock(return_value=publication)), \
@@ -18,7 +18,7 @@ class ClientIntakeTests(unittest.IsolatedAsyncioTestCase):
              patch.object(storefront.db, "get_offer", AsyncMock(return_value=offer)):
             result = json.loads((await storefront.public_offers(None)).text)
             self.assertEqual(result[0]["url"], "https://t.me/clientrkobot?start=offer_12")
-            self.assertIs(await client_bot.published_offer("offer_12"), offer)
+            self.assertEqual((await client_bot.published_offer("offer_12")).name, "Client-facing title")
             publication[12]["published"] = False
             self.assertIsNone(await client_bot.published_offer("offer_12"))
 
