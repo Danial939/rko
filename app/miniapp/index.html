@@ -900,7 +900,7 @@ async function openRequests() {
   const dialogBefore=$("#sheet").firstElementChild;
   try {
     const result=await api("/api/client-requests");
-    if(opening!==requestOpening || ($("#sheet").firstElementChild!==dialogBefore) || S.tab!=="notes") return;
+    if(opening!==requestOpening || ($("#sheet").firstElementChild!==dialogBefore) || S.tab!=="cabinet") return;
     renderRequestInbox(result);
   } catch(e){toast(e.message);}
 }
