@@ -532,19 +532,69 @@ function renderOffers() {
     try {
       const items = await api("/api/storefront");
       out.replaceChildren();
-      if (!items.length) out.textContent = "Сначала активируй оффер.";
-      for (const item of items) {
-        const row = document.createElement("div");
-        row.style.cssText = "padding:12px 0;border-bottom:1px solid var(--line)";
-        const title = document.createElement("div");
-        title.textContent = item.name;
-        const status = document.createElement("div");
-        status.className = "lsub"; status.textContent = item.published ? "Опубликовано" : "Скрыто";
-        const edit = document.createElement("button");
-        edit.className = "btn ghost"; edit.textContent = "Настроить карточку";
-        edit.onclick = () => storefrontSheet(item);
-        row.append(title,status,edit); out.append(row);
+      if (!items.length) { out.textContent = "Сначала активируй оффер."; return; }
+      const totals = document.createElement("div");
+      totals.className = "lsub";
+      const published = items.filter(x=>x.published).length;
+      const missing = items.filter(x=>!x.has_card).length;
+      totals.textContent = "Опубликовано: "+published+" · Черновики: "+(items.length-published-missing)+" · Без карточки: "+missing;
+      out.append(totals);
+      const prepare = document.createElement("button");
+      prepare.className = "btn ghost";
+      prepare.textContent = "Подготовить все недостающие черновики ("+missing+")";
+      prepare.disabled = !missing;
+      prepare.style.margin = "12px 0";
+      prepare.onclick = async () => {
+        prepare.disabled = true;
+        try {
+          const result = await api("/api/storefront/prepare","POST",{});
+          toast("Создано черновиков: "+result.created+". Ничего не опубликовано.");
+          storefront.querySelector("#storefrontAdmin").click();
+        } catch(e) { toast(e.message); prepare.disabled = false; }
+      };
+      out.append(prepare);
+      const note = document.createElement("div");
+      note.className = "lsub";
+      note.textContent = "Черновики создаются без ставок и непроверенных условий. Существующие карточки не изменяются.";
+      out.append(note);
+      const search = document.createElement("input");
+      search.type = "search";
+      search.placeholder = "Поиск по карточкам";
+      search.setAttribute("aria-label","Поиск по карточкам");
+      search.style.cssText = "width:100%;margin-top:12px";
+      const filter = document.createElement("select");
+      filter.setAttribute("aria-label","Статус карточки");
+      filter.style.cssText = "width:100%;margin-top:8px";
+      for (const [value,label] of [["all","Все карточки"],["published","Опубликованные"],["draft","Черновики"],["missing","Без карточки"]]) {
+        const option = document.createElement("option"); option.value=value; option.textContent=label; filter.append(option);
       }
+      const list = document.createElement("div");
+      out.append(search,filter,list);
+      function renderList() {
+        list.replaceChildren();
+        const q = search.value.trim().toLocaleLowerCase("ru");
+        const visible = items.filter(item => {
+          const status = item.published ? "published" : item.has_card ? "draft" : "missing";
+          return (filter.value === "all" || status === filter.value) && [item.name,item.public_title,item.provider,item.category].join(" ").toLocaleLowerCase("ru").includes(q);
+        });
+        if (!visible.length) { list.textContent = "Нет подходящих карточек."; return; }
+        for (const item of visible) {
+          const row = document.createElement("div");
+          row.style.cssText = "padding:12px 0;border-bottom:1px solid var(--line)";
+          const title = document.createElement("div");
+          title.textContent = item.public_title ? [item.provider,item.public_title].filter(Boolean).join(" · ") : item.name;
+          const status = document.createElement("div");
+          status.className = "lsub";
+          status.textContent = (item.published ? "Опубликовано" : item.has_card ? "Черновик" : "Без карточки") + " · " + item.category + (item.mode==="direct"&&!item.direct_available?" · Нет HTTPS-ссылки":item.mode==="assisted"&&!item.assisted_available?" · Бот недоступен":"");
+          const edit = document.createElement("button");
+          edit.className = "btn ghost"; edit.textContent = "Настроить карточку";
+          edit.onclick = () => storefrontSheet(item);
+          row.append(title,status,edit); list.append(row);
+        }
+      }
+      search.oninput=renderList;
+      filter.onchange=renderList;
+      renderList();
     } catch(e) { out.textContent = e.message; }
   };
   const panel = document.createElement("section");
