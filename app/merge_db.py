@@ -62,6 +62,21 @@ def merge(source_path: str, target_path: str) -> dict:
                 offer_map[o["id"]] = copy_row(src, dst, "offer_templates", o, {"platform": plat})
                 stats["offers_added"] += 1
 
+        # Restore imported RKO UUIDs using the remapped local offer IDs.
+        # Older backups have no mapping table and remain compatible.
+        if columns(src, "rko_imports"):
+            dst.execute("CREATE TABLE IF NOT EXISTS rko_imports (owner_id INTEGER NOT NULL, external_uuid VARCHAR(36) NOT NULL, offer_id INTEGER NOT NULL, PRIMARY KEY (owner_id, external_uuid))")
+            stats["rko_imports_added"] = 0
+            for mapping in src.execute("SELECT owner_id, external_uuid, offer_id FROM rko_imports"):
+                new_offer = offer_map.get(mapping["offer_id"])
+                if new_offer is None:
+                    continue
+                owner = dst.execute("SELECT owner_id FROM offer_templates WHERE id=?", (new_offer,)).fetchone()
+                if not owner or owner["owner_id"] != mapping["owner_id"]:
+                    continue
+                cur = dst.execute("INSERT OR IGNORE INTO rko_imports (owner_id, external_uuid, offer_id) VALUES (?,?,?)", (mapping["owner_id"], mapping["external_uuid"], new_offer))
+                stats["rko_imports_added"] += cur.rowcount
+
         lead_map = {}
         for l in src.execute("SELECT * FROM leads"):
             found = dst.execute(

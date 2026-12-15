@@ -467,7 +467,17 @@ function renderOffers() {
       if (!drafts.length) out.textContent = "Черновиков пока нет";
       for (const d of drafts) {
         const row = document.createElement("div"); row.style.padding = "10px 0";
-        row.textContent = "№"+d.id+" · "+d.name; out.append(row);
+        const title = document.createElement("div");
+        title.textContent = "№"+d.id+" · "+d.name;
+        const edit = document.createElement("button");
+        edit.className = "btn ghost"; edit.textContent = "Открыть черновик";
+        edit.onclick = async () => {
+          edit.disabled = true;
+          try { offerSheet(await api("/api/offers/"+d.id)); }
+          catch(e) { toast(e.message); }
+          finally { edit.disabled = false; }
+        };
+        row.append(title, edit); out.append(row);
       }
     } catch(e) { out.textContent = e.message; }
   };
@@ -510,9 +520,11 @@ function attachSwipes() {
 function closeSwipes() { document.querySelectorAll(".swipe.open").forEach(el => { el.classList.remove("open"); el.querySelector(".ocard, .lcard").style.transform = ""; }); }
 function offerSheet(o) {
   const v = o || { platform: "", lead_type: "РКО", name: "", referral_url: "", partner_reward: "", client_payout: "0", target_action: "", requires: [] };
-  const platforms = [...new Set([...PARTNERS, ...S.offers.map(x => x.platform).filter(Boolean)])];
+  const draft = !!o && o.active === false;
+  const platforms = [...new Set([...PARTNERS, ...S.offers.map(x => x.platform).filter(Boolean), ...[v.platform].filter(Boolean)])];
   const typeCustom = !!v.lead_type && !TYPES.includes(v.lead_type);
-  sheet(o ? `Оффер #${o.id}` : "Новый оффер", `
+  sheet(draft ? `Черновик #${o.id}` : o ? `Оффер #${o.id}` : "Новый оффер", `
+    ${draft ? `<div class="empty">Сохрани условия или активируй оффер, чтобы использовать его при создании лидов. На витрине он автоматически не появится.</div>` : ""}
     <label>Название</label><input id="name" value="${esc(v.name)}" placeholder="Например, ЛайкЗайм">
     <label>Логотип оффера <span class="opt">(загружается только здесь)</span></label>
     <div class="logos" id="logoGrid">Загрузка логотипов…</div>
@@ -522,7 +534,7 @@ function offerSheet(o) {
     ${chipGroup("lead_type", TYPES, typeCustom ? [CUSTOM] : [v.lead_type], false, "type_custom")}
     <input id="type_custom" style="margin-top:8px;display:${typeCustom ? "block" : "none"}" value="${typeCustom ? esc(v.lead_type) : ""}" placeholder="Свой тип">
     <label>Банки, нужные для оффера <span class="opt">(ничего не выбрано = без ограничений)</span></label>
-    ${chipGroup("requires", BANKS, v.requires, true)}
+    ${chipGroup("requires", [...new Set([...BANKS, ...v.requires])], v.requires, true)}
     <label>Ссылка на оффер в партнёрке <span class="opt">(откроется из бота)</span></label><input id="partner_url" value="${esc(v.partner_url)}" placeholder="https://…">
     <label>Реферальная ссылка <span class="opt">(для себя, в приложении не открывается)</span></label><input id="referral_url" value="${esc(v.referral_url)}" placeholder="https://…">
     <div class="grid2">
@@ -530,16 +542,17 @@ function offerSheet(o) {
       <div><label>Выплата клиенту</label><input type="number" id="client_payout" value="${v.client_payout}"></div>
     </div>
     <label>Цель / ЦД</label><textarea id="target_action">${esc(v.target_action)}</textarea>
-    <div class="btns">${o ? `<button class="btn danger" id="del">Удалить</button>` : ""}<button class="btn" id="save">${o ? "Сохранить" : "Создать"}</button></div>`,
+    <div class="btns">${o && !draft ? `<button class="btn danger" id="del">Удалить</button>` : ""}<button class="btn" id="save">${draft ? "Сохранить черновик" : o ? "Сохранить" : "Создать"}</button></div>
+    ${draft ? `<div class="btns"><button class="btn" id="activateDraft">Активировать оффер</button></div>` : ""}`,
   () => {
-    let selLogo = v.logo_slug || "", selData = "";
+    let selLogo = v.logo_slug || "", selData = "", logoChanged = false;
     const drawLogos = list => {
       $("#logoGrid").innerHTML = `<button type="button" class="logo ${!selLogo ? "on" : ""}" data-slug=""><span>Без логотипа</span></button>` +
         list.map(l => `<button type="button" class="logo ${l.slug === selLogo ? "on" : ""}" data-slug="${esc(l.slug)}"><img loading="lazy" src="${esc(l.url)}" alt=""><span>${esc(l.name)}</span></button>`).join("");
     };
     $("#logoGrid").onclick = e => {
       const b = e.target.closest(".logo"); if (!b) return;
-      selLogo = b.dataset.slug; selData = "";
+      selLogo = b.dataset.slug; selData = ""; logoChanged = true;
       $("#pickLogo").textContent = "📁 Свой логотип (например, МФО)";
       document.querySelectorAll("#logoGrid .logo").forEach(x => x.classList.toggle("on", x === b));
     };
@@ -549,24 +562,37 @@ function offerSheet(o) {
       if (f.size > 250000) { toast("Файл больше 250 КБ, возьмите картинку поменьше"); return; }
       const r = new FileReader();
       r.onload = () => {
-        selData = r.result; selLogo = "";
+        selData = r.result; selLogo = ""; logoChanged = true;
         document.querySelectorAll("#logoGrid .logo").forEach(x => x.classList.remove("on"));
         $("#pickLogo").textContent = "✓ Свой логотип выбран";
       };
       r.readAsDataURL(f);
     };
     api("/api/logos").then(drawLogos).catch(() => { $("#logoGrid").textContent = "Не удалось загрузить логотипы"; });
-    $("#save").onclick = async () => {
-      const body = { name: val("name"), logo_slug: selLogo, logo_data: selData, platform: readSingle("platform"), lead_type: readSingle("lead_type", "type_custom") || "РКО",
+    const saveOffer = async (activate = false) => {
+      const body = { name: val("name"), platform: readSingle("platform"), lead_type: readSingle("lead_type", "type_custom") || "РКО",
         requires: pick("requires"), referral_url: val("referral_url"), partner_url: val("partner_url"), partner_reward: numOf("partner_reward"),
         client_payout: numOf("client_payout"), target_action: val("target_action") };
       if (!body.name) { toast("Введите название"); return; }
+      if (!Number.isFinite(body.partner_reward) || !Number.isFinite(body.client_payout) || body.partner_reward < 0 || body.client_payout < 0) { toast("Проверь суммы"); return; }
+      if (!o || logoChanged) { body.logo_slug = selLogo; body.logo_data = selData; }
+      if (activate) body.activate = true;
+      const save = $("#save"), activateButton = $("#activateDraft");
+      save.disabled = true;
+      if (activateButton) activateButton.disabled = true;
       try {
-        if (o) upsert(S.offers, await api(`/api/offers/${o.id}`, "PATCH", body));
-        else S.offers.push(await api("/api/offers", "POST", body));
-        toast("Сохранено"); closeSheet(); render();
+        if (o) {
+          const updated = await api(`/api/offers/${o.id}`, "PATCH", body);
+          if (updated.active) upsert(S.offers, updated);
+        } else S.offers.push(await api("/api/offers", "POST", body));
+        toast(activate ? "Оффер активирован" : draft ? "Черновик сохранён" : "Сохранено");
+        closeSheet(); render();
+        if (draft) $("#rkoDrafts")?.click();
       } catch (e) { toast(e.message); }
+      finally { save.disabled = false; if (activateButton) activateButton.disabled = false; }
     };
+    $("#save").onclick = () => saveOffer(false);
+    if ($("#activateDraft")) $("#activateDraft").onclick = () => confirmDo("Активировать оффер с указанными условиями?", () => saveOffer(true));
     if ($("#del")) $("#del").onclick = () => removeOffer(o.id);
   });
 }

@@ -177,7 +177,7 @@ def lead_json(x) -> dict:
 
 def offer_json(o) -> dict:
     return {
-        "id": o.id, "platform": o.platform, "lead_type": o.lead_type, "name": o.name,
+        "id": o.id, "active": bool(o.active), "platform": o.platform, "lead_type": o.lead_type, "name": o.name,
         "referral_url": o.referral_url, "partner_url": o.partner_url or "", "partner_reward": o.partner_reward,
         "client_payout": o.client_payout, "target_action": o.target_action,
         "requires": split_list(o.requires), "icon": o.icon or "",
@@ -292,10 +292,29 @@ async def create_offer(request):
     return web.json_response(offer_json(o))
 
 
+async def get_offer(request):
+    o = await db.get_offer(request["uid"], int(request.match_info["id"]))
+    if not o:
+        return web.json_response({"error": "Оффер не найден"}, status=404)
+    return web.json_response(offer_json(o))
+
+
 async def patch_offer(request):
     body = await request.json()
     v = offer_values(body)
     v.pop("icon", None)
+    if body.get("activate") is True:
+        ident = int(request.match_info["id"])
+        current = await db.get_offer(request["uid"], ident)
+        if not current:
+            return web.json_response({"error": "Оффер не найден"}, status=404)
+        if not current.active:
+            drafts = await db.list_rko_drafts(request["uid"])
+            if not any(d["id"] == ident for d in drafts):
+                return web.json_response({"error": "Это не черновик RKO Group"}, status=400)
+        if not (v.get("name", current.name) or "").strip():
+            return web.json_response({"error": "Введите название"}, status=400)
+        v["active"] = True
     if valid_upload(body.get("logo_data")):
         v["logo_slug"], v["logo_data"] = "", body["logo_data"]
     elif "logo_slug" in v:
@@ -411,6 +430,7 @@ def make_app(schedule_reminder, send_backup_fn) -> web.Application:
     app.router.add_get("/api/offers", list_offers)
     app.router.add_get("/api/logos", list_logos)
     app.router.add_post("/api/offers", create_offer)
+    app.router.add_get(r"/api/offers/{id:\d+}", get_offer)
     app.router.add_patch(r"/api/offers/{id:\d+}", patch_offer)
     app.router.add_delete(r"/api/offers/{id:\d+}", delete_offer)
     app.router.add_get("/api/notes", list_notes)
