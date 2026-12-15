@@ -1,5 +1,6 @@
 """Public offer projection, separate from private CRM economics."""
 from urllib.parse import urlsplit
+from pathlib import Path
 from aiohttp import web
 from sqlalchemy import text
 from . import database as db
@@ -63,6 +64,13 @@ async def admin_save(request):
             dict(owner=owner, oid=oid, description=description.strip(), mode=mode, published=published))
     return web.json_response({"ok": True})
 
+async def public_page(request):
+    return web.FileResponse(Path(__file__).parent / "miniapp" / "storefront.html",
+        headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
+                 "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY",
+                 "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"})
+
+
 async def public_offers(request):
     owner = settings.owner_telegram_id
     if not owner:
@@ -71,7 +79,7 @@ async def public_offers(request):
     result = []
     for o in await db.list_offers(owner):
         p = saved.get(o.id)
-        if not p or not p["published"]:
+        if not p or not p["published"] or p["mode"] != "direct":
             continue
         url = safe_url(o.referral_url) if p["mode"] == "direct" else "https://t.me/clientrkobot?start=storefront"
         if not url:
@@ -110,4 +118,5 @@ def register(app):
     app.on_startup.append(startup)
     app.router.add_get("/api/storefront", admin_list)
     app.router.add_put(r"/api/storefront/{id:\d+}", admin_save)
+    app.router.add_get("/storefront", public_page)
     app.router.add_get("/public/offers", public_offers)
