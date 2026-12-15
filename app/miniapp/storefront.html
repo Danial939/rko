@@ -24,6 +24,37 @@ html[data-theme=dark]{color-scheme:dark;--bg:#101012;--surface:#1b1b1e;--card:#2
 @media(max-width:850px){.nav-links{gap:14px}.nav-links a{font-size:12px}}
 @media(max-width:760px){.nav-links{display:none}.mobile-menu-toggle{display:grid}.mobile-menu:not([hidden]){display:grid;padding:6px 0 14px}.mobile-menu a{min-height:44px;display:flex;align-items:center;padding:8px 4px;border-top:1px solid var(--line);font-size:15px}.journey,.faq{grid-template-columns:1fr;gap:12px}.journey .section-sub,.faq .section-sub{margin-bottom:8px}.journey-steps h3{font-size:20px}}
 @media(max-width:350px){.nav .brand{gap:5px;font-size:13px}.nav .brand-mark{width:26px;height:26px}.nav .brand-mark svg{width:21px;height:21px}.nav{gap:3px}.nav-actions{gap:0}}
+
+/* Native CSS 3D models: perspective, separate front/back surfaces, edge and controlled pointer tilt. */
+.bank-showcase{width:min(100%,800px);height:clamp(245px,35vw,365px);margin:40px auto 0;perspective:1200px;pointer-events:auto;isolation:isolate}
+.bank-scene{position:absolute;inset:0;transform-style:preserve-3d;transform:rotateX(var(--scene-x,0deg)) rotateY(var(--scene-y,0deg));transition:transform .28s ease-out}
+.bank-model{position:absolute;transform-style:preserve-3d;aspect-ratio:1.586;border-radius:clamp(11px,1.8vw,20px);--edge:#aaa;--depth:5px}
+.bank-face,.bank-back,.bank-edge{position:absolute;inset:0;border-radius:inherit}
+.bank-face{transform:translateZ(var(--depth));overflow:hidden;backface-visibility:hidden;box-shadow:inset 0 1px 1px #ffffff80,inset 0 -1px 1px #00000035;isolation:isolate}
+.bank-back{transform:translateZ(-2px);background:var(--edge);box-shadow:0 24px 40px #0003}
+.bank-edge{transform:translateZ(1px);background:var(--edge);box-shadow:0 0 0 1px var(--edge)}
+.bank-sheen{position:absolute;inset:0;pointer-events:none;background:linear-gradient(125deg,transparent 15%,#ffffff24 41%,transparent 66%);opacity:.65;mix-blend-mode:screen;z-index:3}
+.bank-sber{width:43%;left:3%;top:31%;--edge:#086b39;transform:translateZ(14px) rotateZ(-13deg) rotateY(13deg) rotateX(7deg);color:#e4ffdc}
+.bank-sber .bank-face{background:linear-gradient(135deg,#62ce52 0%,#15a552 38%,#00763c 100%)}
+.sber-word{position:absolute;top:10%;left:8%;display:flex;align-items:center;gap:6px;letter-spacing:-.06em;font-size:clamp(22px,4.1vw,48px);font-weight:800;line-height:1}
+.sber-word svg{width:.9em;height:.9em;flex:none}
+.bank-chip{position:absolute;left:9%;top:48%;width:15%;height:auto;filter:drop-shadow(0 1px 1px #0004)}
+.bank-kind{position:absolute;left:9%;bottom:10%;font-size:clamp(10px,1.35vw,15px);font-weight:650;line-height:1.2}
+.bank-t{width:43%;right:3%;top:32%;--edge:#86888a;transform:translateZ(20px) rotateZ(13deg) rotateY(-12deg) rotateX(5deg);color:#252629}
+.bank-t .bank-face{background:linear-gradient(132deg,#bbbcc0,#f0f0f1 54%,#b4b6ba)}
+.bank-t .bank-face:before{content:"";position:absolute;inset:0;background:#93969b70;clip-path:polygon(0 0,40% 0,63% 50%,40% 100%,0 100%);z-index:-1}
+.t-word{position:absolute;right:9%;top:10%;display:flex;align-items:center;gap:6px;font-weight:800;font-size:clamp(12px,1.9vw,22px);white-space:nowrap}
+.t-word svg{width:1.3em;height:1.45em}
+.bank-t .bank-chip{left:58%;top:42%;width:14%}.platinum{position:absolute;right:8%;bottom:21%;font-size:clamp(11px,1.8vw,19px);font-weight:800;letter-spacing:.025em}.bank-t .bank-kind{left:auto;right:8%;bottom:8%}
+.bank-alfa{width:24%;aspect-ratio:1/1.586;left:38%;top:1%;--edge:#343438;transform:translateZ(60px) rotateZ(-5deg) rotateY(3deg) rotateX(-4deg);color:#f5f5f5;--depth:6px}
+.bank-alfa .bank-face{background:linear-gradient(145deg,#424246 0%,#1a1a1c 30%,#080809 76%,#232325);border:1px solid #ffffff25}
+.alfa-product{position:absolute;top:8%;left:10%;font-size:clamp(16px,2.7vw,29px);line-height:1.01;letter-spacing:-.04em;font-weight:800}
+.alfa-mark{position:absolute;inset:29% 15% auto;display:grid;justify-items:center;line-height:.95;color:#e8c1d9;text-shadow:1px -1px #fff3}
+.alfa-mark span{font-size:clamp(45px,9vw,98px);font-weight:850;font-family:Manrope,sans-serif}.alfa-mark i{display:block;width:53%;height:clamp(5px,.9vw,9px);background:linear-gradient(110deg,#c7c3ec,#f7d0de 50%,#d1e4f1);margin-top:5px}
+.alfa-bank{position:absolute;bottom:15%;left:10%;font-size:clamp(11px,1.45vw,16px);font-weight:650}.bank-alfa .bank-kind{bottom:7%;left:10%;color:#d2d2d5}
+.hero .hero-note{position:relative;max-width:none;color:var(--muted);font-size:12px;line-height:1.4;margin:0 auto 15px;text-wrap:pretty}
+@media(max-width:580px){.bank-showcase{width:100%;margin:30px auto 0;height:clamp(180px,56vw,270px);perspective:800px}.bank-sber,.bank-t{width:48%;top:33%}.bank-sber{left:0;transform:translateZ(8px) rotateZ(-12deg) rotateY(10deg)}.bank-t{right:0;transform:translateZ(12px) rotateZ(12deg) rotateY(-10deg)}.bank-alfa{width:30%;left:35%;top:0;transform:translateZ(32px) rotateZ(-4deg)}.sber-word{font-size:clamp(20px,6.3vw,32px);left:6%;gap:3px}.bank-kind{font-size:9px}.bank-t .bank-chip{left:61%;top:43%}.alfa-mark span{font-size:clamp(40px,12vw,65px)}.alfa-product{font-size:clamp(15px,4.5vw,24px)}.t-word{font-size:12px;gap:3px}.platinum{font-size:11px}.alfa-bank{font-size:10px}.hero .hero-note{font-size:11px}}
+@media(prefers-reduced-motion:reduce){.bank-scene{transform:none!important;transition:none!important}}
 </style></head><body>
 <a class="skip-link" href="#catalogue">К предложениям</a>
 <header class="nav-shell"><nav class="wrap nav" aria-label="Основная навигация">
@@ -33,7 +64,18 @@ html[data-theme=dark]{color-scheme:dark;--bg:#101012;--surface:#1b1b1e;--card:#2
 </nav><div class="wrap mobile-menu" id="mobileMenu" hidden><a href="#products">Категории</a><a href="#catalogue">Предложения</a><a href="#process">Как оформить</a><a href="#faq">Частые вопросы</a><a href="#about">О сервисе</a></div></header>
 <main class="wrap">
 <section class="hero"><div class="hero-copy reveal"><div class="kicker">Bondarev Finance · Для жизни и бизнеса</div><h1>Ваши финансы.<br>Ваш выбор.</h1><p>Банковские продукты в одном месте. Изучайте условия, сравнивайте предложения и выбирайте то, что подходит именно вам.</p><div class="actions"><a href="#catalogue" class="primary">Смотреть предложения <span aria-hidden="true">→</span></a><a href="#products" class="text-link">Что можно оформить <span aria-hidden="true">⌄</span></a></div></div>
-<div class="hero-art" aria-hidden="true"><div class="glow"></div><div class="visual-card v-left"><span>Для жизни</span><strong>Карты</strong><div class="visual-chip"></div></div><div class="visual-card v-right"><span>Для старта</span><strong>Свой бизнес</strong><div class="visual-chip"></div></div><div class="visual-card v-center"><span>Для предпринимателей</span><strong>Расчётный<br>счёт</strong><div class="visual-chip"></div></div></div></section>
+<div class="hero-art bank-showcase" id="bankShowcase" role="img" aria-label="Иллюстрации банковских карт: дебетовая СберКарта, Альфа-Банк Business One для бизнеса и кредитная Platinum Т-Банка">
+<div class="bank-scene" aria-hidden="true">
+<div class="bank-model bank-sber"><div class="bank-back"></div><div class="bank-edge"></div><div class="bank-face">
+<div class="sber-word"><svg viewBox="0 0 42 42" aria-hidden="true"><path d="M37 20.5A16 16 0 1 1 25 5M12 19l9 7 18-15" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>СБЕР</div>
+<svg class="bank-chip" viewBox="0 0 48 36"><rect x="1" y="1" width="46" height="34" rx="7" fill="#d2d7cd" stroke="#7d8981"/><path d="M1 12h13l6 6-6 6H1M47 12H34l-6 6 6 6h13M20 1v11l-6 6 6 6v11m8-34v11l6 6-6 6v11" fill="none" stroke="#858d82" stroke-width="1"/></svg>
+<span class="bank-kind">Дебетовая карта</span><span class="bank-sheen"></span></div></div>
+<div class="bank-model bank-t"><div class="bank-back"></div><div class="bank-edge"></div><div class="bank-face">
+<div class="t-word"><svg viewBox="0 0 40 44"><path d="M3 3h34v23Q34 34 20 41 6 34 3 26Z" fill="#242629"/><path d="M12 12h16v5h-5v12h-6V17h-5z" fill="#eee"/></svg><span>Т-Банк</span></div>
+<svg class="bank-chip" viewBox="0 0 48 36"><rect x="1" y="1" width="46" height="34" rx="7" fill="#e1e2e3" stroke="#929499"/><path d="M1 12h13l6 6-6 6H1M47 12H34l-6 6 6 6h13M20 1v11l-6 6 6 6v11m8-34v11l6 6-6 6v11" fill="none" stroke="#85888c" stroke-width="1"/></svg>
+<strong class="platinum">PLATINUM</strong><span class="bank-kind">Кредитная карта</span><span class="bank-sheen"></span></div></div>
+<div class="bank-model bank-alfa"><div class="bank-back"></div><div class="bank-edge"></div><div class="bank-face"><strong class="alfa-product">business<br>one</strong><div class="alfa-mark"><span>A</span><i></i></div><span class="alfa-bank">Альфа-Банк</span><span class="bank-kind">Для бизнеса</span><span class="bank-sheen"></span></div></div>
+</div></div><p class="hero-note">Иллюстрации банковских карт. Доступные предложения — в каталоге.</p></section>
 <section class="section" id="products"><h2 class="section-title">Что вас интересует?</h2><p class="section-sub">Найдите продукт под свою задачу.</p><div class="bento">
 <button class="tile" data-kind="card"><span class="tile-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18m-14 5h4"/></svg></span><span class="tile-bottom"><span><h3>Карты</h3><p>Для покупок и повседневных расходов.</p></span><span class="circle-arrow" aria-hidden="true">↗</span></span></button>
 <button class="tile" data-kind="rko"><span class="tile-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="14" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 12h18m-11 0v3h4v-3"/></svg></span><span class="tile-bottom"><span><h3>РКО</h3><p>Расчётные счета для бизнеса.</p></span><span class="circle-arrow" aria-hidden="true">↗</span></span></button>
@@ -61,6 +103,19 @@ html[data-theme=dark]{color-scheme:dark;--bg:#101012;--surface:#1b1b1e;--card:#2
 "use strict";
 const query=document.getElementById("query"),filters=document.getElementById("filters"),catalog=document.getElementById("catalog"),count=document.getElementById("count"),root=document.documentElement,theme=document.getElementById("theme"),media=matchMedia("(prefers-color-scheme: dark)");
 let items=[],category="",kind="",loaded=false;
+const bankShowcase=document.getElementById("bankShowcase");
+const tiltAllowed=matchMedia("(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)");
+bankShowcase.addEventListener("pointermove",e=>{
+  if(!tiltAllowed.matches)return;
+  const r=bankShowcase.getBoundingClientRect();
+  const x=(e.clientX-r.left)/r.width-.5,y=(e.clientY-r.top)/r.height-.5;
+  bankShowcase.style.setProperty("--scene-x",(-y*10).toFixed(2)+"deg");
+  bankShowcase.style.setProperty("--scene-y",(x*12).toFixed(2)+"deg");
+});
+function resetBankTilt(){bankShowcase.style.removeProperty("--scene-x");bankShowcase.style.removeProperty("--scene-y");}
+bankShowcase.addEventListener("pointerleave",resetBankTilt);
+if(tiltAllowed.addEventListener)tiltAllowed.addEventListener("change",resetBankTilt);
+
 const menuToggle=document.getElementById("menuToggle"),mobileMenu=document.getElementById("mobileMenu");
 function toggleMenu(open,restoreFocus=false){
   mobileMenu.hidden=!open;menuToggle.setAttribute("aria-expanded",String(open));menuToggle.setAttribute("aria-label",open?"Закрыть меню":"Открыть меню");
