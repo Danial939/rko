@@ -456,8 +456,12 @@ function renderOffers() {
   renderOriginalOffers();
   const storefront = document.createElement("section");
   storefront.style.cssText = "border:1px solid var(--line);border-radius:16px;padding:14px;margin:12px 0";
-  storefront.innerHTML = '<strong>Витрина</strong><div class="lsub">Публичные карточки активных офферов</div><div class="btns"><button class="btn ghost" id="storefrontAdmin">Управление витриной</button></div><div id="storefrontList"></div>';
+  storefront.innerHTML = '<strong>Витрина</strong><div class="lsub">Публичные карточки активных офферов</div><div class="btns"><button class="btn ghost" id="storefrontAdmin">Управление витриной</button><button class="btn ghost" id="storefrontPreview">Открыть сайт</button></div><div id="storefrontList"></div>';
   $("#view").prepend(storefront);
+  storefront.querySelector("#storefrontPreview").onclick = () => {
+    const url = new URL("/storefront", location.origin).href;
+    if (tg && tg.openLink) tg.openLink(url); else window.open(url,"_blank","noopener,noreferrer");
+  };
   storefront.querySelector("#storefrontAdmin").onclick = async () => {
     const out = storefront.querySelector("#storefrontList");
     out.textContent = "Загрузка…";
