@@ -17,6 +17,8 @@ CARD_COLUMNS = {
     "benefits_json": "TEXT NOT NULL DEFAULT '[]'",
     "conditions": "TEXT NOT NULL DEFAULT ''",
     "show_logo": "BOOLEAN NOT NULL DEFAULT FALSE",
+    "source_url": "TEXT NOT NULL DEFAULT ''",
+    "source_checked": "TEXT NOT NULL DEFAULT ''",
 }
 
 
@@ -77,7 +79,7 @@ def safe_url(value):
 
 async def rows(owner):
     async with db.Session() as session:
-        result = await session.execute(text("SELECT offer_id, description, mode, published, public_title, provider, benefits_json, conditions, show_logo FROM storefront_offers WHERE owner_id=:owner"), {"owner": owner})
+        result = await session.execute(text("SELECT offer_id, description, mode, published, public_title, provider, benefits_json, conditions, show_logo, source_url, source_checked FROM storefront_offers WHERE owner_id=:owner"), {"owner": owner})
         return {r.offer_id: dict(r._mapping) for r in result}
 
 def publication_issues(offer, card, ready):
@@ -97,7 +99,8 @@ def publication_issues(offer, card, ready):
 async def admin_list(request):
     owner = request["uid"]
     saved = await rows(owner)
-    return web.json_response([{"id": o.id, "name": o.name, "category": o.lead_type, "assisted_available": client_bot.is_ready(),
+    return web.json_response([{"id": o.id, "name": o.name, "platform": o.platform, "category": o.lead_type,
+        "source_url": saved.get(o.id, {}).get("source_url", ""), "source_checked": saved.get(o.id, {}).get("source_checked", ""), "assisted_available": client_bot.is_ready(),
         "logo_available": safe_raster(getattr(o, "logo_data", "")) is not None,
         "has_card": o.id in saved, "direct_available": bool(safe_url(o.referral_url)),
         "publication_issues": publication_issues(o, saved.get(o.id, {}), client_bot.is_ready()),
@@ -192,41 +195,93 @@ async def review_rko(request):
     return web.json_response({"items":items, **meta}, headers={"Cache-Control":"no-store"})
 
 
-async def suggest_card(request):
+def sourced_suggestion(offer, item=None):
     from .webapp import LOGOS
-    from .rko_group import offer_detail, CatalogError
+    from .storefront_sources import advertiser_name, find_reference
+    provider = advertiser_name(item) or dict(LOGOS).get(offer.logo_slug or "", "")
+    suggestion = draft_suggestion(offer, provider)
+    title = str(item.get("title") or "") if item else offer.name
+    reference = find_reference(title, offer.lead_type, provider)
+    if reference:
+        suggestion.update(reference)
+        suggestion["notice"] = "Найдено точное название продукта и справка с официального сайта. Проверьте актуальные тарифы и соответствие партнёрской акции."
+    elif item:
+        suggestion["notice"] = "Название сопоставлено с открытым каталогом RKO. Поставщик уточнён; публичные преимущества требуют отдельного источника."
+    return suggestion
+
+
+async def suggest_card(request):
+    from .rko_group import offer_detail, scan_catalog, CatalogError
+    from .storefront_sources import match_catalog
     owner = request["uid"]
     oid = int(request.match_info["id"])
     offer = await db.get_offer(owner, oid)
     if not offer or not offer.active:
         return web.json_response({"error": "Активный оффер не найден"}, status=404)
-    provider = dict(LOGOS).get(offer.logo_slug or "", "")
-    notice = ""
+    item, notice = None, ""
     if offer.platform == "RKO Group":
         mappings = (await mapped_rko_uuids(owner)).get(oid, [])
-        if len(mappings) > 1:
-            notice = "Несколько привязок RKO Group. Проверьте соответствие оффера перед публикацией."
-        if len(mappings) == 1:
-            uuid = mappings[0]
-            try:
-                data = await offer_detail(uuid)
-                if not isinstance(data, dict) or str(data.get("uuid")) != str(uuid):
-                    raise CatalogError("Карточка не соответствует UUID")
-                if data.get("state") != "open":
-                    notice = "Оффер RKO Group не активен. Не публикуйте его."
-                else:
-                    advertiser = data.get("advertiser")
-                    if not provider and isinstance(advertiser, dict):
-                        name = advertiser.get("title") or advertiser.get("name")
-                        if isinstance(name, str):
-                            provider = name.strip()[:100]
-                    notice = "Статус RKO Group проверен. Внутренние ставки, инструкции и условия не перенесены."
-            except CatalogError:
-                notice = "Не удалось проверить актуальность в RKO Group. Проверьте оффер перед публикацией."
-    result = draft_suggestion(offer, provider)
+        try:
+            if len(mappings) == 1:
+                data = await offer_detail(mappings[0])
+                item = match_catalog(offer, mappings, [data] if isinstance(data, dict) else [], True)
+            elif not mappings:
+                catalog, meta = await scan_catalog()
+                item = match_catalog(offer, [], catalog, meta["complete"])
+            if not item:
+                notice = "Не удалось однозначно подтвердить соответствие активному офферу RKO. "
+        except CatalogError:
+            notice = "Каталог RKO недоступен. "
+    result = sourced_suggestion(offer, item)
     if notice:
-        result["notice"] = notice + " " + result["notice"]
+        result["notice"] = notice + result["notice"]
     return web.json_response(result, headers={"Cache-Control": "no-store"})
+
+
+async def enrich_drafts(request):
+    """Update only untouched neutral drafts; never publish or overwrite an edited card."""
+    from .rko_group import scan_catalog, CatalogError
+    from .storefront_sources import match_catalog
+    from .webapp import LOGOS
+    owner = request["uid"]
+    offers = await db.list_offers(owner)
+    saved = await rows(owner)
+    mappings = await mapped_rko_uuids(owner)
+    catalog, complete = [], False
+    if any(o.platform == "RKO Group" for o in offers):
+        try:
+            catalog, meta = await scan_catalog()
+            complete = meta["complete"]
+        except CatalogError:
+            pass
+    updated = unmatched = skipped = 0
+    values = []
+    for offer in offers:
+        old = saved.get(offer.id)
+        baseline = draft_suggestion(offer, dict(LOGOS).get(offer.logo_slug or "", ""))
+        if not old or old["published"] or old.get("source_url") or old.get("show_logo") or card_fields(old)["benefits"] or old.get("conditions") or old["description"] != baseline["description"] or old["public_title"] != baseline["public_title"] or old["provider"] != baseline["provider"] or old["mode"] != baseline["recommended_mode"]:
+            skipped += 1
+            continue
+        item = match_catalog(offer, mappings.get(offer.id, []), catalog, complete) if offer.platform == "RKO Group" else None
+        new = sourced_suggestion(offer, item)
+        if not new.get("source_url"):
+            unmatched += 1
+        if new["provider"] == old["provider"] and not new.get("source_url"):
+            continue
+        values.append(dict(owner=owner,oid=offer.id,title=new["public_title"],provider=new["provider"],
+            description=new["description"],benefits=json.dumps(new["benefits"],ensure_ascii=False),conditions=new["conditions"],
+            source=new.get("source_url",""),checked=new.get("source_checked",""),oldtitle=old["public_title"],
+            oldprovider=old["provider"],olddesc=old["description"],oldmode=old["mode"]))
+    if values:
+        async with db.engine.begin() as conn:
+            result = await conn.execute(text("""UPDATE storefront_offers SET public_title=:title,provider=:provider,
+                description=:description,benefits_json=:benefits,conditions=:conditions,source_url=:source,source_checked=:checked
+                WHERE owner_id=:owner AND offer_id=:oid AND published=FALSE AND show_logo=FALSE AND source_url=''
+                AND public_title=:oldtitle AND provider=:oldprovider AND description=:olddesc AND mode=:oldmode
+                AND benefits_json='[]' AND conditions='' AND EXISTS
+                (SELECT 1 FROM offer_templates WHERE id=:oid AND owner_id=:owner AND active=TRUE)"""),values)
+            updated = max(0,result.rowcount)
+    return web.json_response({"updated":updated,"unmatched":unmatched,"skipped":skipped},headers={"Cache-Control":"no-store"})
 
 
 async def prepare_missing_cards(owner):
@@ -290,7 +345,12 @@ async def admin_save(request):
     if not isinstance(description, str) or len(description) > 4000 or mode not in ("direct", "assisted") or type(published) is not bool:
         return web.json_response({"error": "Проверь описание и способ обращения"}, status=400)
     # Explicit public fields only; never derive public claims from private payout or target-action text.
-    old = card_fields((await rows(owner)).get(oid, {}))
+    previous = (await rows(owner)).get(oid, {})
+    old = card_fields(previous)
+    source_url = data.get("source_url", previous.get("source_url", ""))
+    if not isinstance(source_url, str) or len(source_url) > 1024 or (source_url and not safe_url(source_url)):
+        return web.json_response({"error": "Укажите HTTPS-ссылку на официальный источник"}, status=400)
+    source_checked = previous.get("source_checked", "") if source_url == previous.get("source_url", "") else ""
     fields = {k: data.get(k, v) for k, v in old.items()}
     for key, limit in (("public_title", 160), ("provider", 100), ("conditions", 2500)):
         if not isinstance(fields[key], str) or len(fields[key]) > limit:
@@ -321,14 +381,15 @@ async def admin_save(request):
                 return web.json_response({"error": "Оффер RKO Group не активен"}, status=409)
 
     async with db.engine.begin() as conn:
-        await conn.execute(text("""INSERT INTO storefront_offers (owner_id, offer_id, description, mode, published, public_title, provider, benefits_json, conditions, show_logo)
-            VALUES (:owner, :oid, :description, :mode, :published, :public_title, :provider, :benefits_json, :conditions, :show_logo)
+        await conn.execute(text("""INSERT INTO storefront_offers (owner_id, offer_id, description, mode, published, public_title, provider, benefits_json, conditions, show_logo, source_url, source_checked)
+            VALUES (:owner, :oid, :description, :mode, :published, :public_title, :provider, :benefits_json, :conditions, :show_logo, :source_url, :source_checked)
             ON CONFLICT (owner_id, offer_id) DO UPDATE SET description=excluded.description,
             mode=excluded.mode, published=excluded.published, public_title=excluded.public_title, provider=excluded.provider,
-            benefits_json=excluded.benefits_json, conditions=excluded.conditions, show_logo=excluded.show_logo"""),
+            benefits_json=excluded.benefits_json, conditions=excluded.conditions, show_logo=excluded.show_logo,
+            source_url=excluded.source_url, source_checked=excluded.source_checked"""),
             dict(owner=owner, oid=oid, description=description.strip(), mode=mode, published=published,
                  public_title=fields["public_title"], provider=fields["provider"], benefits_json=json.dumps(fields["benefits"], ensure_ascii=False),
-                 conditions=fields["conditions"], show_logo=fields["show_logo"]))
+                 conditions=fields["conditions"], show_logo=fields["show_logo"], source_url=source_url, source_checked=source_checked))
     return web.json_response({"ok": True})
 
 async def public_font(request):
@@ -376,6 +437,15 @@ async def public_offers(request):
             "provider": fields["provider"], "benefits": fields["benefits"], "conditions": fields["conditions"],
             "logo_url": f"/public/offers/{o.id}/logo" if fields["show_logo"] and safe_raster(getattr(o, "logo_data", "")) else ""})
     return web.json_response(result, headers={"Cache-Control": "no-store"})
+
+async def preview_logo(request):
+    offer = await db.get_offer(request["uid"], int(request.match_info["id"]))
+    image = safe_raster(getattr(offer, "logo_data", "")) if offer and offer.active else None
+    if not image:
+        raise web.HTTPNotFound()
+    raw, mime = image
+    return web.json_response({"data": "data:"+mime+";base64,"+base64.b64encode(raw).decode()}, headers={"Cache-Control":"no-store"})
+
 
 async def public_logo(request):
     owner = settings.owner_telegram_id
@@ -454,7 +524,9 @@ def register(app):
     app.router.add_get("/api/storefront", admin_list)
     app.router.add_get("/api/storefront/review-rko", review_rko)
     app.router.add_post("/api/storefront/prepare", admin_prepare)
+    app.router.add_post("/api/storefront/enrich", enrich_drafts)
     app.router.add_get(r"/api/storefront/{id:\d+}/suggest", suggest_card)
+    app.router.add_get(r"/api/storefront/{id:\d+}/preview-logo", preview_logo)
     app.router.add_put(r"/api/storefront/{id:\d+}", admin_save)
     app.router.add_get("/storefront", public_page)
     app.router.add_get("/storefront-icon.svg", public_icon)
