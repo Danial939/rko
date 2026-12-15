@@ -7,6 +7,7 @@ from playwright.sync_api import sync_playwright, expect
 
 ROOT = Path(__file__).resolve().parents[1]
 HTML = (ROOT / "app/miniapp/storefront.html").read_text(encoding="utf-8")
+FONT = (ROOT / "app/miniapp/fonts/manrope-variable.ttf").read_bytes()
 FAVICON = (ROOT / "app/miniapp/storefront-icon.svg").read_text(encoding="utf-8")
 ORIGIN = "https://storefront.test"
 PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aFGsAAAAASUVORK5CYII=")
@@ -49,6 +50,8 @@ def main():
                     path = route.request.url.removeprefix(ORIGIN)
                     if path.startswith("/storefront?") or path == "/storefront":
                         route.fulfill(content_type="text/html; charset=utf-8", body=HTML)
+                    elif path == "/storefront-font/manrope.ttf":
+                        route.fulfill(content_type="font/ttf", body=FONT)
                     elif path == "/storefront-icon.svg":
                         route.fulfill(content_type="image/svg+xml", body=FAVICON)
                     elif path == "/public/analytics":
@@ -69,6 +72,9 @@ def main():
                 expect(page.locator(".offer")).to_have_count(3)
                 expect(page.locator("#count")).to_have_text("Предложений: 3")
                 expect(page.locator("h1")).to_contain_text("Ваши финансы.")
+                assert page.evaluate("async () => { const faces = await document.fonts.load('700 20px Manrope', 'Ваши финансы'); return faces.some(f => f.status === 'loaded'); }")
+                for selector in ("body", "h1", "#query", "#theme", ".offer h3", ".faq-list summary", ".footer"):
+                    assert page.locator(selector).first.evaluate("(el) => getComputedStyle(el).fontFamily.startsWith('Manrope')"), selector
                 assert page.evaluate("!window.injected")
                 expect(page.locator("#process li")).to_have_count(3)
                 expect(page.locator("#faq details")).to_have_count(5)

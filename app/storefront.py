@@ -240,6 +240,12 @@ async def admin_save(request):
                  conditions=fields["conditions"], show_logo=fields["show_logo"]))
     return web.json_response({"ok": True})
 
+async def public_font(request):
+    return web.FileResponse(Path(__file__).parent / "miniapp" / "fonts" / "manrope-variable.ttf",
+        headers={"Cache-Control": "public, max-age=86400", "Content-Type": "font/ttf",
+                 "X-Content-Type-Options": "nosniff"})
+
+
 async def public_icon(request):
     return web.FileResponse(Path(__file__).parent / "miniapp" / "storefront-icon.svg",
         headers={"Cache-Control": "public, max-age=3600", "Content-Type": "image/svg+xml",
@@ -250,7 +256,7 @@ async def public_page(request):
     return web.FileResponse(Path(__file__).parent / "miniapp" / "storefront.html",
         headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
                  "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY",
-                 "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"})
+                 "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"})
 
 
 async def public_offers(request):
@@ -333,6 +339,7 @@ def register(app):
     app.router.add_put(r"/api/storefront/{id:\d+}", admin_save)
     app.router.add_get("/storefront", public_page)
     app.router.add_get("/storefront-icon.svg", public_icon)
+    app.router.add_get("/storefront-font/manrope.ttf", public_font)
     app.router.add_get("/public/offers", public_offers)
     app.router.add_post("/public/analytics", storefront_analytics.event)
     app.router.add_get("/api/storefront/analytics", storefront_analytics.report)
