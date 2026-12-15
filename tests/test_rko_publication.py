@@ -31,7 +31,7 @@ class RkoPublicationTests(unittest.IsolatedAsyncioTestCase):
     async def test_publish_refuses_closed_or_unverified_mapped_offer(self):
         class Request(dict):
             match_info={"id":"1"}
-            json=AsyncMock(return_value={"mode":"direct","public_title":"Public title","description":"Public text","published":True})
+            json=AsyncMock(return_value={"mode":"direct","public_title":"Public title","description":"Public text","source_url":"https://example.test/tariff","published":True})
         req=Request(uid=101)
         offer=SimpleNamespace(active=True,platform="RKO Group",referral_url="https://example.test/offer")
         with patch.object(storefront.db,"get_offer",AsyncMock(return_value=offer)), patch.object(storefront,"rows",AsyncMock(return_value={})), patch.object(storefront,"mapped_rko_uuids",AsyncMock(return_value={1:["a"]})), patch.object(rko_group,"offer_detail",AsyncMock(return_value={"uuid":"a","state":"closed"})) as detail:
