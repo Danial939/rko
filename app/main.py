@@ -341,6 +341,131 @@ async def ai_context(uid:int) -> str:
 async def jarvis_intro(m:Message):
     await m.answer("Я на связи. Напишите обычным сообщением: вопрос по работе, просьбу напомнить о задаче, добавить лид или оценить оффер. Я буду помнить контекст диалога и предложу изменения в базе для подтверждения.",reply_markup=menu())
 
+@router.message(Command("rko"))
+async def rko_search(m:Message):
+    if not settings.owner_telegram_id or m.from_user.id != settings.owner_telegram_id or m.chat.type != "private": return
+    import os
+    from aiohttp import ClientSession, ClientTimeout
+    q=(m.text or "").partition(" ")[2].strip().casefold()
+    if not q:
+        await m.answer("Введите /rko название банка или UUID"); return
+    key=os.environ.get("RKO_GROUP_API_KEY","").strip()
+    if not key:
+        await m.answer("Ключ RKO не настроен"); return
+    await m.answer("Ищу в каталоге RKO Group…")
+    seen=set(); matches=[]; complete=False
+    try:
+        async with ClientSession(timeout=ClientTimeout(total=15)) as session:
+            for page in range(1,31):
+                async with session.post("https://rko-group.ru/api/app/v1/offer/list",headers={"X-API-Key":key,"Accept":"application/json"},json={"pagination":{"page":page,"per_page":100}},allow_redirects=False) as response:
+                    if response.status != 200: raise ValueError("HTTP "+str(response.status))
+                    body=await response.json(content_type=None)
+                if body.get("error"): raise ValueError("API error")
+                data=body["data"]; pagination=data["pagination"]
+                if pagination.get("page") != page: raise ValueError(f"pagination: requested {page}, received {pagination.get('page')}")
+                for item in data["items"]:
+                    ident=str(item.get("uuid") or "")
+                    if not ident or ident in seen: continue
+                    seen.add(ident)
+                    title=str(item.get("title") or "")
+                    if q in title.casefold() or q==ident.casefold(): matches.append((title,ident,str(item.get("state") or "")))
+                if page>=pagination["pages"]:
+                    complete=True; break
+    except Exception as exc:
+        await m.answer("Поиск неполный: "+html.escape(str(exc) if isinstance(exc, ValueError) and str(exc).startswith(("pagination:", "HTTP ", "API error")) else type(exc).__name__))
+    lines=[f"<b>{html.escape(t[:160])}</b> · {html.escape(st[:40])}\n<code>{html.escape(i[:80])}</code>" for t,i,st in matches[:12]]
+    await m.answer(f"Найдено: {len(matches)}; проверено: {len(seen)}"+("" if complete else " (неполный каталог)")+"\n\n"+("\n\n".join(lines) or "Совпадений нет.")+("\nУточните запрос для остальных результатов." if len(matches)>12 else ""))
+
+@router.message(Command("rko_offer"))
+async def rko_offer(m:Message):
+    if not settings.owner_telegram_id or not m.from_user or m.from_user.id != settings.owner_telegram_id or m.chat.type != "private": return
+    import os
+    from uuid import UUID
+    from aiohttp import ClientSession, ClientTimeout
+    from html import escape
+    try:
+        ident=str(UUID((m.text or "").partition(" ")[2].strip()))
+    except ValueError:
+        await m.answer("Используйте /rko_offer UUID"); return
+    key=os.environ.get("RKO_GROUP_API_KEY","").strip()
+    if not key:
+        await m.answer("Ключ RKO не настроен"); return
+    try:
+        async with ClientSession(timeout=ClientTimeout(total=20)) as session:
+            async with session.get("https://rko-group.ru/api/app/v1/offer/"+ident,headers={"X-API-Key":key,"Accept":"application/json"},allow_redirects=False) as response:
+                if response.status != 200:
+                    await m.answer(f"RKO API: HTTP {response.status}"); return
+                body=await response.json(content_type=None)
+        data=body.get("data")
+        if body.get("error") or not isinstance(data,dict):
+            await m.answer("API не вернул карточку"); return
+        import re
+        def clean(value,limit):
+            return escape(re.sub(r"<[^>]*>", " ", str(value or ""))[:limit])
+        rate=data.get("user_rate") or {}
+        price=rate.get("display_price") or {}
+        def rub(value):
+            from decimal import Decimal
+            try:
+                return format(Decimal(str(value)), ",.2f").replace(",", " ").replace(".00", "").replace(".", ",")
+            except Exception:
+                return str(value or "")
+        states={"open":"Активен","closed":"Закрыт","paused":"Приостановлен","draft":"Черновик","archived":"Архив"}
+        lines=["<b>"+clean(data.get("title"),200)+"</b>", "Статус: "+clean(states.get(data.get("state"),data.get("state")),50), "UUID: <code>"+ident+"</code>", "", "<b>Вознаграждение партнёра</b>"]
+        if price.get("value") is not None:
+            lines.append("Ставка партнёра: "+clean(" ".join(x for x in ({"to":"до","from":"от"}.get(price.get("sign"),""),rub(price.get("value")),{"rub":"₽","percent":"%"}.get(price.get("unit"),str(price.get("unit") or ""))) if x),100))
+        for action in (rate.get("actions") or [])[:5]:
+            if isinstance(action,dict):
+                target=action.get("target_action") or {}
+                lines.append("Цель: "+clean(target.get("title"),150)+" — "+clean(rub(action.get("reward")),40)+" "+clean({"fixed":"₽","percent":"%"}.get(action.get("reward_type"),action.get("reward_type")),30))
+        await m.answer("\n".join(lines))
+        description=data.get("description") or data.get("short_description")
+        if description:
+            await m.answer("<b>Полные условия партнёрки (внутренние)</b>\n"+clean(description,2500))
+        else:
+            await m.answer("Описание отсутствует")
+    except Exception as exc:
+        await m.answer("Ошибка карточки: "+escape(type(exc).__name__))
+
+@router.message(Command("rko_check"))
+async def rko_check(m:Message):
+    if not settings.owner_telegram_id or m.from_user.id != settings.owner_telegram_id or m.chat.type != "private": return
+    import os
+    from aiohttp import ClientSession, ClientTimeout
+    key=os.environ.get("RKO_GROUP_API_KEY","").strip()
+    if not key:
+        await m.answer("RKO API: ключ не настроен"); return
+    try:
+        async with ClientSession(timeout=ClientTimeout(total=20)) as session:
+            async with session.post("https://rko-group.ru/api/app/v1/offer/list",headers={"X-API-Key":key,"Accept":"application/json"},json={},allow_redirects=False) as response:
+                status=response.status
+                try:
+                    body=await response.json(content_type=None)
+                    shape=type(body).__name__
+                    if isinstance(body,dict):
+                        shape += "; поля: " + ", ".join(str(k)[:40] for k in list(body)[:20])
+                        data=body.get("data")
+                        if isinstance(data,list): shape += f"; записей: {len(data)}"
+                        elif isinstance(data,dict):
+                            shape += "; data: " + ", ".join(str(k)[:40] for k in list(data)[:20])
+                            items=data.get("items")
+                            if isinstance(items,list):
+                                shape += f"; items: {len(items)}"
+                                if items and isinstance(items[0],dict):
+                                    shape += "; item fields: " + ", ".join(str(k)[:60]+":"+type(v).__name__ for k,v in list(items[0].items())[:60])
+                            pagination=data.get("pagination")
+                            if isinstance(pagination,dict):
+                                shape += "; pagination: " + ", ".join(str(k)+":"+str(v) for k,v in pagination.items() if isinstance(v,(int,bool)))
+                        shape += "; API error: " + ("yes" if body.get("error") else "no")
+                    elif isinstance(body,list): shape += f"; записей: {len(body)}"
+                except Exception:
+                    shape="не JSON"
+                result=f"RKO API: HTTP {status}; {shape}"
+                logging.info("RKO diagnostic HTTP %s",status)
+                await m.answer(html.escape(result))
+    except Exception as exc:
+        await m.answer("RKO API: ошибка соединения ("+type(exc).__name__+")")
+
 @router.message(StateFilter(None), F.text, ~F.text.in_({"➕ Новый лид","🎯 Офферы","🗂 Офферы","📋 Лиды","📋 Таблица","📋 создать таблицу","📊 Аналитика","⏰ Срочно","ℹ️ Помощь","🧩 В работе","В работе","🪄 ИИ","✨ ИИ","🤖 Джарвис","ИИ"}))
 async def jarvis_chat(m:Message,state:FSMContext):
     # This final handler catches every ordinary message that is not part of a form or menu.
@@ -489,31 +614,5 @@ async def main():
     if settings.webapp_base:
         try: await bot.set_chat_menu_button(menu_button=MenuButtonWebApp(text="Приложение",web_app=WebAppInfo(url=settings.webapp_base)))
         except Exception as exc: logging.warning("Не удалось поставить кнопку мини-аппа: %s", exc)
-    if not settings.client_bot_token:
-        await dp.start_polling(bot)
-        return
-    from .client_bot import init_intake, make_dispatcher, manager_keyboard
-    if not settings.owner_telegram_id or not settings.manager_username:
-        raise RuntimeError("Client bot requires OWNER_TELEGRAM_ID and MANAGER_USERNAME")
-    if settings.client_bot_token == settings.bot_token:
-        raise RuntimeError("Client bot must use a separate token")
-    manager_keyboard(settings.manager_username)
-    await init_intake()
-    client_bot = Bot(settings.client_bot_token)
-    client_dp = make_dispatcher(bot, settings.owner_telegram_id, settings.manager_username)
-    tasks = [
-        asyncio.create_task(dp.start_polling(bot, close_bot_session=False)),
-        asyncio.create_task(client_dp.start_polling(client_bot, handle_signals=False, close_bot_session=False)),
-    ]
-    try:
-        done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
-        for task in done:
-            task.result()
-    finally:
-        for task in tasks:
-            task.cancel()
-        await asyncio.gather(*tasks, return_exceptions=True)
-        await client_bot.session.close()
-        await bot.session.close()
-        await runner.cleanup()
+    await dp.start_polling(bot)
 if __name__=="__main__": logging.basicConfig(level=logging.INFO); asyncio.run(main())
