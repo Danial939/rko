@@ -424,8 +424,65 @@ function clientInfo(pickedId) {
 }
 
 /* ---------- офферы ---------- */
+function storefrontSheet(item) {
+  sheet("Витрина · "+item.name, `
+    <label>Категория</label><div>${esc(item.category)}</div>
+    <label>Описание для клиента</label><textarea id="publicDescription" maxlength="4000" style="min-height:140px">${esc(item.description)}</textarea>
+    <label>Способ обращения</label>
+    ${chipGroup("publicMode", ["По ссылке", "Через менеджера"], [item.mode === "direct" ? "По ссылке" : "Через менеджера"], false)}
+    <div class="empty">Внутреннее вознаграждение и данные лидов не отображаются. Публикуй только разрешённые партнёром условия. Режим менеджера будет доступен после запуска клиентского бота.</div>
+    <div class="btns"><button class="btn ghost" id="publicSave">Сохранить скрытым</button></div>
+    <div class="btns"><button class="btn" id="publicPublish">Опубликовать</button></div>`,
+    () => {
+      async function save(published) {
+        const description = val("publicDescription");
+        const mode = pick("publicMode")[0] === "По ссылке" ? "direct" : "assisted";
+        if (published && !description) { toast("Добавь описание"); return; }
+        if (published && mode === "assisted") { toast("Клиентский бот пока не запущен"); return; }
+        const buttons = [$("#publicSave"), $("#publicPublish")];
+        buttons.forEach(b => b.disabled = true);
+        try {
+          await api("/api/storefront/"+item.id,"PUT",{description, mode, published});
+          closeSheet(); toast(published ? "Опубликовано в каталоге" : "Сохранено скрытым");
+          $("#storefrontAdmin")?.click();
+        } catch(e) { toast(e.message); }
+        finally { buttons.forEach(b => b.disabled = false); }
+      }
+      $("#publicSave").onclick = () => save(false);
+      $("#publicPublish").onclick = () => confirmDo("Проверены условия, разрешение на публикацию и реферальная ссылка?", () => save(true));
+    });
+}
 function renderOffers() {
   renderOriginalOffers();
+  const storefront = document.createElement("section");
+  storefront.style.cssText = "border:1px solid var(--line);border-radius:16px;padding:14px;margin:12px 0";
+  storefront.innerHTML = '<strong>Витрина</strong><div class="lsub">Публичные карточки активных офферов</div><div class="btns"><button class="btn ghost" id="storefrontAdmin">Управление витриной</button><button class="btn ghost" id="storefrontPreview">Открыть сайт</button></div><div id="storefrontList"></div>';
+  $("#view").prepend(storefront);
+  storefront.querySelector("#storefrontPreview").onclick = () => {
+    const url = new URL("/storefront", location.origin).href;
+    if (tg && tg.openLink) tg.openLink(url); else window.open(url,"_blank","noopener,noreferrer");
+  };
+  storefront.querySelector("#storefrontAdmin").onclick = async () => {
+    const out = storefront.querySelector("#storefrontList");
+    out.textContent = "Загрузка…";
+    try {
+      const items = await api("/api/storefront");
+      out.replaceChildren();
+      if (!items.length) out.textContent = "Сначала активируй оффер.";
+      for (const item of items) {
+        const row = document.createElement("div");
+        row.style.cssText = "padding:12px 0;border-bottom:1px solid var(--line)";
+        const title = document.createElement("div");
+        title.textContent = item.name;
+        const status = document.createElement("div");
+        status.className = "lsub"; status.textContent = item.published ? "Опубликовано" : "Скрыто";
+        const edit = document.createElement("button");
+        edit.className = "btn ghost"; edit.textContent = "Настроить карточку";
+        edit.onclick = () => storefrontSheet(item);
+        row.append(title,status,edit); out.append(row);
+      }
+    } catch(e) { out.textContent = e.message; }
+  };
   const panel = document.createElement("section");
   panel.style.cssText = "background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin:12px 0";
   panel.innerHTML = '<strong>RKO Group</strong><div style="display:flex;gap:8px;margin:12px 0"><input id="rkoQuery" placeholder="Название банка или оффера" style="min-width:0;flex:1;background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:10px"><button id="rkoSearch">Поиск</button></div><button id="rkoDrafts">Черновики</button><div id="rkoResults" style="margin-top:12px"></div>';

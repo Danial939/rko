@@ -1,5 +1,6 @@
 """Public offer projection, separate from private CRM economics."""
 from urllib.parse import urlsplit
+from pathlib import Path
 from aiohttp import web
 from sqlalchemy import text
 from . import database as db
@@ -38,15 +39,23 @@ async def admin_save(request):
     oid = int(request.match_info["id"])
     offer = await db.get_offer(owner, oid)
     if not offer or not offer.active:
-        raise web.HTTPNotFound()
-    data = await request.json()
+        return web.json_response({"error": "Активный оффер не найден"}, status=404)
+    try:
+        data = await request.json()
+    except ValueError:
+        return web.json_response({"error": "Некорректные данные"}, status=400)
+    if not isinstance(data, dict):
+        return web.json_response({"error": "Некорректные данные"}, status=400)
     description = data.get("description", "")
     mode = data.get("mode", "assisted")
     published = data.get("published", False)
     if not isinstance(description, str) or len(description) > 4000 or mode not in ("direct", "assisted") or type(published) is not bool:
-        raise web.HTTPBadRequest(text="Invalid publication fields")
-    if published and (not description.strip() or (mode == "direct" and not safe_url(offer.referral_url))):
-        raise web.HTTPBadRequest(text="Publication requires description and a valid direct URL")
+        return web.json_response({"error": "Проверь описание и способ обращения"}, status=400)
+    # Assisted publication stays disabled until the separate client bot is deployed.
+    if published and mode == "assisted":
+        return web.json_response({"error": "Клиентский бот пока не запущен"}, status=400)
+    if published and (not description.strip() or not safe_url(offer.referral_url)):
+        return web.json_response({"error": "Для публикации нужны описание и действительная HTTPS-ссылка"}, status=400)
     async with db.engine.begin() as conn:
         await conn.execute(text("""INSERT INTO storefront_offers (owner_id, offer_id, description, mode, published)
             VALUES (:owner, :oid, :description, :mode, :published)
@@ -54,6 +63,13 @@ async def admin_save(request):
             mode=excluded.mode, published=excluded.published"""),
             dict(owner=owner, oid=oid, description=description.strip(), mode=mode, published=published))
     return web.json_response({"ok": True})
+
+async def public_page(request):
+    return web.FileResponse(Path(__file__).parent / "miniapp" / "storefront.html",
+        headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
+                 "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY",
+                 "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"})
+
 
 async def public_offers(request):
     owner = settings.owner_telegram_id
@@ -63,7 +79,7 @@ async def public_offers(request):
     result = []
     for o in await db.list_offers(owner):
         p = saved.get(o.id)
-        if not p or not p["published"]:
+        if not p or not p["published"] or p["mode"] != "direct":
             continue
         url = safe_url(o.referral_url) if p["mode"] == "direct" else "https://t.me/clientrkobot?start=storefront"
         if not url:
@@ -102,4 +118,5 @@ def register(app):
     app.on_startup.append(startup)
     app.router.add_get("/api/storefront", admin_list)
     app.router.add_put(r"/api/storefront/{id:\d+}", admin_save)
+    app.router.add_get("/storefront", public_page)
     app.router.add_get("/public/offers", public_offers)
