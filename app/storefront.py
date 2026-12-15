@@ -75,7 +75,30 @@ async def public_offers(request):
 async def startup(app):
     await init_storefront()
 
+async def rko_search(request):
+    from .rko_group import search_catalog, CatalogError
+    try:
+        items, meta = await search_catalog(request.query.get("q", ""))
+        return web.json_response({"items": [{"uuid": x.get("uuid"), "title": x.get("title"), "state": x.get("state")} for x in items[:50]], **meta})
+    except CatalogError as e:
+        return web.json_response({"error": str(e)}, status=400)
+
+async def rko_drafts(request):
+    return web.json_response(await db.list_rko_drafts(request["uid"]))
+
+async def rko_import(request):
+    from .rko_group import import_draft, CatalogError
+    try:
+        data = await request.json()
+        ident, created = await import_draft(request["uid"], data.get("uuid", ""))
+        return web.json_response({"id": ident, "created": created})
+    except (CatalogError, ValueError) as e:
+        return web.json_response({"error": str(e)}, status=400)
+
 def register(app):
+    app.router.add_get('/api/rko/search', rko_search)
+    app.router.add_get('/api/rko/drafts', rko_drafts)
+    app.router.add_post('/api/rko/import', rko_import)
     app.on_startup.append(startup)
     app.router.add_get("/api/storefront", admin_list)
     app.router.add_put(r"/api/storefront/{id:\d+}", admin_save)
