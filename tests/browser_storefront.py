@@ -44,7 +44,7 @@ def main():
                 page = browser.new_page(viewport={"width": width, "height": 900},
                                         color_scheme=theme, reduced_motion="reduce")
                 errors = []
-                state = {"fail": False, "offers": OFFERS}
+                state = {"fail": False, "offers": OFFERS, "events": []}
 
                 def route_handler(route):
                     path = route.request.url.removeprefix(ORIGIN)
@@ -55,6 +55,7 @@ def main():
                     elif path == "/storefront-icon.svg":
                         route.fulfill(content_type="image/svg+xml", body=FAVICON)
                     elif path == "/public/analytics":
+                        state["events"].append(route.request.post_data_json)
                         route.fulfill(status=204)
                     elif path == "/public/offers":
                         if state["fail"]:
@@ -70,6 +71,7 @@ def main():
                 page.on("pageerror", lambda error: errors.append(str(error)))
                 page.goto(ORIGIN + "/storefront")
                 expect(page.locator(".offer")).to_have_count(3)
+                expect(page.locator("[data-kind=loan]")).to_be_visible()
                 expect(page.locator("#count")).to_have_text("Предложений: 3")
                 expect(page.locator("h1")).to_contain_text("Ваши финансы.")
                 expect(page.locator(".bank-model")).to_have_count(3)
@@ -157,6 +159,13 @@ def main():
                     page.get_by_role("button", name="Повторить").click()
                     expect(page.locator(".empty")).to_contain_text("Новые предложения скоро появятся")
                 if width == 390:
+                    assert any(e.get("event") == "view" and e.get("source") == "storefront" for e in state["events"]), state["events"]
+                    state["offers"] = OFFERS + [dict(id=5,name="Тестовый заём",category="МФО",description="Тест",mode="direct",url="https://partner.test/loan")]
+                    page.goto(ORIGIN + "/storefront")
+                    expect(page.locator(".offer")).to_have_count(4)
+                    page.locator("[data-kind=loan]").click()
+                    expect(page.locator(".offer")).to_have_count(1)
+                    expect(page.locator(".offer")).to_contain_text("Тестовый заём")
                     state["offers"] = OFFERS
                     page.goto(ORIGIN + "/storefront?utm_source=threads")
                     expect(page.locator(".offer")).to_have_count(3)
