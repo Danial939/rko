@@ -194,6 +194,7 @@ async def convert_request(owner, request_id, offer_id):
             existing = await session.scalar(select(Lead).where(Lead.id == row["lead_id"], Lead.owner_id == owner))
             if existing is None:
                 raise ValueError("Связанный лид удалён. Создайте новый лид вручную.")
+            await session.commit()
             return existing, False
         if row["status"] == "closed":
             raise ValueError("Сначала откройте обращение снова")
