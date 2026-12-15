@@ -886,30 +886,69 @@ function renderCabinet() {
         <div class="lsub" style="white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical">${esc(n.body || "Без текста")}</div></div>
         <span class="tag">${esc(n.category)}</span></div>`).join("")
       : `<div class="empty">Здесь будут памятки: ЦД, выплаты, сроки. Нажмите ＋</div>`);
-  $("#clientRequestsBtn").onclick = async () => {
-    try {
-      const result = await api("/api/client-requests");
-      sheet("Входящие обращения", `
-        <div class="empty">${result.ready ? "Клиентский бот работает" : "Клиентский бот не подключён"}. Последние 100 обращений. Это заявки на консультацию, а не оформленные лиды.</div>
-        ${result.items.length ? result.items.map(x => `<div class="pnr">
-          <div class="lname">${esc(x.display_name || "Без имени")}</div>
-          <div>${esc(x.product_name)}</div>
-          <div class="lsub" style="white-space:normal">Telegram: ${esc(x.username ? "@" + x.username : "не указан")} · ID: ${esc(String(x.telegram_id))}</div>
-          <div class="lsub" style="white-space:normal">Источник: ${esc(x.source)} · ${esc(x.created_at || "")} UTC</div>
-          ${/^[A-Za-z0-9_]{5,32}$/.test(x.username || "") ? `<button class="btn ghost" data-contact="${esc(x.username)}">Написать</button>` : ""}
-        </div>`).join("") : '<div class="empty">Новых обращений пока нет</div>'}`, () => {
-          document.querySelectorAll("[data-contact]").forEach(b => b.onclick = () => {
-            const url = "https://t.me/" + b.dataset.contact;
-            if (tg && tg.openTelegramLink) tg.openTelegramLink(url); else window.open(url,"_blank","noopener,noreferrer");
-          });
-        });
-    } catch(e) { toast(e.message); }
-  };
+  $("#clientRequestsBtn").onclick = () => openRequests();
   $("#backupBtn").onclick = async () => {
     try { await api("/api/backup/send", "POST"); toast("Файл базы отправлен в чат с ботом"); }
     catch (e) { toast(e.message); }
   };
 }
+
+const REQUEST_STATES={new:"Новое",contacted:"На связи",closed:"Закрыто",converted:"В CRM"};
+let requestFilter="all",requestOpening=0;
+async function openRequests() {
+  const opening=++requestOpening;
+  const dialogBefore=$("#sheet").firstElementChild;
+  try {
+    const result=await api("/api/client-requests");
+    if(opening!==requestOpening || ($("#sheet").firstElementChild!==dialogBefore) || S.tab!=="cabinet") return;
+    renderRequestInbox(result);
+  } catch(e){toast(e.message);}
+}
+function renderRequestInbox(result) {
+  const items=result.items||[], visible=items.filter(x=>requestFilter==="all"||(x.status||"new")===requestFilter);
+  const tabs=[["all","Все"],...Object.entries(REQUEST_STATES)];
+  sheet("Входящие обращения", `
+    <div class="lsub" style="white-space:normal">${result.ready?"Клиентский бот работает":"Клиентский бот не подключён"}. Последние 100 обращений.</div>
+    <div class="chips" role="group" aria-label="Статусы обращений">${tabs.map(([k,label])=>`<button class="fchip ${requestFilter===k?"on":""}" data-req-filter="${k}" aria-pressed="${requestFilter===k}">${label} ${k==="all"?items.length:items.filter(x=>(x.status||"new")===k).length}</button>`).join("")}</div>
+    ${visible.length?visible.map((x,i)=>{
+      const state=x.status||"new", active=S.offers.filter(o=>o.active!==false), linked=active.find(o=>o.id===x.offer_id);
+      const choices=x.offer_id?(linked?`<option value="${linked.id}">${esc(linked.name)}</option>`:""):`<option value="">Выберите оффер</option>`+active.map(o=>`<option value="${o.id}">${esc(o.name)}</option>`).join("");
+      return `<div class="pnr" data-req-row="${i}" style="display:grid;gap:8px">
+       <div style="display:flex;justify-content:space-between;align-items:start;gap:8px"><div class="lname" style="white-space:normal">${esc(x.display_name||"Без имени")}</div><span class="tag">${esc(REQUEST_STATES[state]||state)}</span></div>
+       <div>${esc(x.product_name)}</div>
+       <div class="lsub" style="white-space:normal">Telegram: ${esc(x.username?"@"+x.username:"не указан")} · ID: ${esc(String(x.telegram_id))}</div>
+       <div class="lsub" style="white-space:normal">Источник: ${esc(x.source)} · ${esc(x.created_at||"")} UTC</div>
+       ${/^[A-Za-z0-9_]{5,32}$/.test(x.username||"")?`<button class="btn ghost" data-req-contact>Написать</button>`:""}
+       ${state==="converted"?`<button class="btn ghost" data-req-lead>Открыть лид #${esc(x.lead_id)}</button>`:
+         `<div class="btns">${state==="new"?'<button class="btn ghost" data-req-status="contacted">На связи</button>':""}${state==="closed"?'<button class="btn ghost" data-req-status="new">Открыть снова</button>':'<button class="btn ghost" data-req-status="closed">Закрыть</button>'}</div>
+         ${state!=="closed"?(choices?`<label for="reqOffer${i}">Оффер для CRM</label><select id="reqOffer${i}" data-req-offer>${choices}</select><button class="btn" data-req-convert>Перенести в CRM</button>`:'<div class="lsub" style="white-space:normal">Нет действующего оффера для переноса.</div>'):""}`}
+      </div>`;
+    }).join(""):'<div class="empty">В этом разделе пока нет обращений</div>'}`,()=>{
+      $("#sheet").querySelectorAll("[data-req-filter]").forEach(b=>b.onclick=()=>{requestFilter=b.dataset.reqFilter;renderRequestInbox(result);$("#sheet").querySelector('[data-req-filter="'+requestFilter+'"]')?.focus();});
+      $("#sheet").querySelectorAll("[data-req-row]").forEach(row=>{
+        const x=visible[Number(row.dataset.reqRow)];
+        const contact=row.querySelector("[data-req-contact]");
+        if(contact)contact.onclick=()=>{const url="https://t.me/"+x.username;if(tg&&tg.openTelegramLink)tg.openTelegramLink(url);else window.open(url,"_blank","noopener,noreferrer");};
+        const linked=row.querySelector("[data-req-lead]");
+        if(linked)linked.onclick=()=>{const lead=S.leads.find(l=>l.id===x.lead_id);if(lead)leadSheet(lead);else toast("Лид не найден в CRM");};
+        const change=async(button,path,body)=>{
+          const buttons=[...row.querySelectorAll("button")];buttons.forEach(b=>b.disabled=true);
+          try {
+            const answer=await api(path,"POST",body);
+            if(answer.lead){upsert(S.leads,answer.lead);toast(answer.created?"Лид создан":"Лид уже существует");}
+            if(row.isConnected&&$("#ov").classList.contains("open")) {
+              const next=await api("/api/client-requests");
+              if(row.isConnected&&$("#ov").classList.contains("open"))renderRequestInbox(next);
+            }
+          }catch(e){toast(e.message);}finally{buttons.forEach(b=>b.disabled=false);}
+        };
+        row.querySelectorAll("[data-req-status]").forEach(b=>b.onclick=()=>change(b,"/api/client-requests/status",{request_id:x.request_id,status:b.dataset.reqStatus}));
+        const convert=row.querySelector("[data-req-convert]");
+        if(convert)convert.onclick=()=>{const offer_id=Number(row.querySelector("[data-req-offer]").value);if(!offer_id){toast("Выберите оффер");return;}change(convert,"/api/client-requests/convert",{request_id:x.request_id,offer_id});};
+      });
+    });
+}
+
 function noteSheet(n) {
   const v = n || { title: "", body: "", category: "ЦД" };
   sheet(n ? "Памятка" : "Новая памятка", `
