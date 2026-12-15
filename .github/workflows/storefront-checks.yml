@@ -44,6 +44,8 @@ jobs:
           python -m playwright install --with-deps chromium
       - name: Check storefront in Chromium
         run: python tests/browser_storefront.py
+      - name: Check Mini App interactions in Chromium
+        run: python tests/browser_miniapp.py
       - name: Store responsive screenshots
         if: always()
         uses: actions/upload-artifact@v4
