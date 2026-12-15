@@ -18,7 +18,7 @@ colors:
   dark-action: "#80bfff"
 typography:
   body:
-    fontFamily: "-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif"
+    fontFamily: "Manrope, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif"
     fontSize: "16px"
     lineHeight: 1.5
   card-title:
@@ -59,7 +59,7 @@ Neutral white, pearl-grey and near-black surfaces. One action blue for links and
 ## Typography
 
 - Public storefront font: Manrope variable (200–800), self-hosted with SIL OFL 1.1; system sans-serif fallback only. Use Manrope for all public-facing text and controls.
-Use the existing system-native type stack. Use a single strong page headline, compact headings for product cards and readable condition text. Keep hierarchy through scale and weight rather than decorations. Improve tight tracking where necessary; avoid clipping Russian text or long bank names.
+Use Manrope across all storefront headings, body copy, navigation and controls; use the system-native stack only as a fallback. Use a single strong page headline, compact headings for product cards and readable condition text. Keep hierarchy through scale and weight rather than decorations. Improve tight tracking where necessary; avoid clipping Russian text or long bank names.
 
 ## Layout
 Source: app/miniapp/storefront.html. Current desktop width is 1180px, with 64px combined side gutter; breakpoints 850px and 580px. Product cards use three, two or one columns. Keep existing brand and visual identity during refinement. Prioritize a fast route to the catalogue, clear search and category filters. Test widths 320, 390, 768, 1024 and 1440px; ensure keyboard navigation and 44px touch targets. Do not add gratuitous sections.
