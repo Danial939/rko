@@ -1,0 +1,40 @@
+name: Storefront checks
+on:
+  pull_request:
+    paths:
+      - 'app/**'
+      - 'tests/**'
+      - '.github/workflows/storefront-checks.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      DATABASE_URL: 'sqlite+aiosqlite:///:memory:'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt
+      - run: python -m compileall -q app tests
+      - run: python -m unittest discover -s tests -p test_storefront.py
+      - name: Check inline JavaScript syntax
+        run: |
+          python - <<'PY'
+          import re
+          from pathlib import Path
+          import subprocess
+          import tempfile
+          for name in ('index.html', 'storefront.html'):
+              source = (Path('app/miniapp') / name).read_text()
+              for script in re.findall(r'<script(?:\s[^>]*)?>([\s\S]*?)</script>', source):
+                  if script.strip():
+                      with tempfile.NamedTemporaryFile(suffix='.js', mode='w') as f:
+                          f.write(script)
+                          f.flush()
+                          subprocess.run(['node', '--check', f.name], check=True)
+          PY
