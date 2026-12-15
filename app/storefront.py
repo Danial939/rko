@@ -302,6 +302,25 @@ async def public_logo(request):
 async def client_requests(request):
     return web.json_response({"ready": client_bot.is_ready(), "items": await client_bot.list_requests(request["uid"])}, headers={"Cache-Control": "no-store"})
 
+async def client_request_status(request):
+    data = await request.json()
+    rid = data.get("request_id")
+    if not isinstance(rid, str) or not 1 <= len(rid) <= 128:
+        raise ValueError("Некорректное обращение")
+    if not await client_bot.update_request(request["uid"], rid, data.get("status")):
+        return web.json_response({"error": "Обращение не найдено или уже перенесено"}, status=409)
+    return web.json_response({"ok": True})
+
+async def client_request_convert(request):
+    from .webapp import lead_json
+    data = await request.json()
+    rid = data.get("request_id")
+    if not isinstance(rid, str) or not 1 <= len(rid) <= 128:
+        raise ValueError("Некорректное обращение")
+    lead, created = await client_bot.convert_request(request["uid"], rid, data.get("offer_id"))
+    return web.json_response({"lead": lead_json(lead), "created": created})
+
+
 async def startup(app):
     await init_storefront()
     await client_bot.init_intake()
@@ -333,6 +352,8 @@ def register(app):
     app.router.add_post('/api/rko/import', rko_import)
     app.on_startup.append(startup)
     app.router.add_get("/api/client-requests", client_requests)
+    app.router.add_post("/api/client-requests/status", client_request_status)
+    app.router.add_post("/api/client-requests/convert", client_request_convert)
     app.router.add_get("/api/storefront", admin_list)
     app.router.add_post("/api/storefront/prepare", admin_prepare)
     app.router.add_get(r"/api/storefront/{id:\d+}/suggest", suggest_card)
