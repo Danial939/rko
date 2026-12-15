@@ -589,18 +589,31 @@ def db_file_path() -> str:
     return settings.database_url.split(":///",1)[1]
 
 async def send_backup():
+    from tempfile import TemporaryDirectory
+    from pathlib import Path
     from aiogram.types import FSInputFile
     from aiogram.exceptions import TelegramNetworkError
-    for attempt in range(3):
-        try:
-            await bot.send_document(settings.owner_telegram_id, FSInputFile(db_file_path()), caption="Резервная копия базы RKO")
-            return
-        except TelegramNetworkError:
-            if attempt == 2: raise
-            await asyncio.sleep(2 + attempt * 2)
+    from .backup import snapshot_sqlite
+    if not settings.owner_telegram_id:
+        raise RuntimeError("Backup owner is not configured")
+    with TemporaryDirectory(prefix="rko-backup-") as directory:
+        path = str(Path(directory) / "rko_manager.db")
+        await asyncio.to_thread(snapshot_sqlite, db_file_path(), path)
+        stamp = datetime.now(MOSCOW).strftime("%d.%m.%Y %H:%M МСК")
+        for attempt in range(3):
+            try:
+                await bot.send_document(settings.owner_telegram_id, FSInputFile(path, filename="rko_manager.db"),
+                    caption=f"Резервная копия базы RKO · {stamp}")
+                logging.info("Verified SQLite backup sent to owner")
+                return
+            except TelegramNetworkError:
+                if attempt == 2: raise
+                await asyncio.sleep(2 + attempt * 2)
+
 
 async def send_backup_job():
     if settings.owner_telegram_id: await send_backup()
+
 
 async def expire_job():
     n=await db.expire_due_leads(datetime.now(MOSCOW).replace(tzinfo=None))
@@ -610,7 +623,7 @@ async def expire_job():
 async def main():
     global bot
     if not settings.bot_token: raise RuntimeError("Заполните BOT_TOKEN в .env")
-    await db.init_db(); bot=Bot(settings.bot_token,default=DefaultBotProperties(parse_mode="HTML")); dp=Dispatcher(); dp.include_router(router); scheduler.add_job(expire_job,"interval",minutes=5,id="expire_due"); scheduler.add_job(send_backup_job,"cron",hour=3,minute=0,id="daily_backup")
+    await db.init_db(); bot=Bot(settings.bot_token,default=DefaultBotProperties(parse_mode="HTML")); dp=Dispatcher(); dp.include_router(router); scheduler.add_job(expire_job,"interval",minutes=5,id="expire_due"); scheduler.add_job(send_backup_job,"cron",hour="3,9,15,21",minute=0,id="automatic_backup",coalesce=True,max_instances=1,misfire_grace_time=3600)
     scheduler.start(); await restore_reminders()
     import os
     from aiohttp import web
