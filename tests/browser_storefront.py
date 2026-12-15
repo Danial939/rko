@@ -162,6 +162,22 @@ def main():
                     expect(page.locator(".empty")).to_contain_text("Новые предложения скоро появятся")
                     expect(page.locator(".empty a")).to_have_attribute("href", "https://t.me/clientrkobot?start=storefront")
                     expect(page.locator("#consultationLink")).to_be_visible()
+                state["offers"] = []
+                page.goto(ORIGIN + "/storefront")
+                cta = page.locator(".empty .consultation-action")
+                expect(cta).to_be_visible()
+                expect(cta).to_have_attribute("href", "https://t.me/clientrkobot?start=storefront")
+                assert cta.evaluate("""el => {
+                    const card=el.parentElement.getBoundingClientRect();
+                    const body=el.previousElementSibling.getBoundingClientRect();
+                    const button=el.getBoundingClientRect();
+                    return button.top >= body.bottom+16 &&
+                           Math.abs((button.left+button.right-card.left-card.right)/2)<2 &&
+                           button.height>=44 && button.width<=card.width;
+                }"""), ("consultation spacing and centering",width,other)
+                check_no_overflow(page)
+                if width in (390,1440):
+                    page.locator(".empty").screenshot(path=str(out / f"consultation-{other}-{width}.png"))
                 if width == 390:
                     assert any(e.get("event") == "view" and e.get("source") == "storefront" for e in state["events"]), state["events"]
                     state["offers"] = OFFERS + [dict(id=5,name="Тестовый заём",category="МФО",description="Тест",mode="direct",url="https://partner.test/loan")]
