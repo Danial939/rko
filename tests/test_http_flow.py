@@ -49,7 +49,7 @@ class HttpFlowTests(unittest.IsolatedAsyncioTestCase):
                     cards = await (await client.get("/api/storefront", headers=headers)).json()
                     self.assertTrue(cards[0]["has_card"])
                     self.assertFalse(cards[0]["published"])
-                    response = await client.put(f"/api/storefront/{offer.id}",headers=headers,json={"public_title":"Расчётный счёт","description":"Synthetic public text","mode":"assisted","published":True})
+                    response = await client.put(f"/api/storefront/{offer.id}",headers=headers,json={"public_title":"Расчётный счёт","description":"Synthetic public text","mode":"assisted","source_url":"https://example.test/tariff","published":True})
                     self.assertEqual(response.status,200)
                     public = await (await client.get("/public/offers")).json()
                     self.assertEqual(len(public),1)
