@@ -576,7 +576,7 @@ function renderOffers() {
   renderOriginalOffers(crm);
   const storefront = document.createElement("section");
   storefront.className = "workspace-panel";
-  storefront.innerHTML = '<div id="cardsPane"><div class="workspace-heading"><h2>Карточки витрины</h2><button class="btn ghost" id="storefrontPreview">Открыть сайт</button></div><button class="btn ghost workspace-refresh" id="storefrontAdmin">Обновить карточки</button><div id="storefrontList" aria-live="polite"></div></div><div id="trafficPane"><div class="workspace-heading"><h2>Источники трафика</h2><button class="btn ghost" id="storefrontAnalytics">Обновить</button></div><div id="storefrontStats" aria-live="polite"></div></div>';
+  storefront.innerHTML = '<div id="cardsPane"><div class="workspace-heading"><div><h2>Студия витрины</h2><div class="lsub">Подготовка, проверка и публикация предложений</div></div><button class="btn ghost" id="storefrontPreview">Открыть сайт</button></div><button class="btn ghost workspace-refresh" id="storefrontAdmin">Обновить карточки</button><div id="storefrontList" aria-live="polite"></div></div><div id="trafficPane"><div class="workspace-heading"><h2>Источники трафика</h2><button class="btn ghost" id="storefrontAnalytics">Обновить</button></div><div id="storefrontStats" aria-live="polite"></div></div>';
   view.append(storefront);
   let analyticsLoaded = false, cardsLoaded = false;
   const setBusy = (button, value) => { button.disabled = value; button.setAttribute("aria-busy", String(value)); };
@@ -639,89 +639,62 @@ function renderOffers() {
       cardsLoaded = true;
       out.replaceChildren();
       if (!items.length) { out.textContent = "Сначала активируй оффер."; return; }
-      const totals = document.createElement("div");
-      totals.className = "lsub";
-      const published = items.filter(x=>x.published).length;
-      const missing = items.filter(x=>!x.has_card).length;
-      totals.textContent = "Опубликовано: "+published+" · Черновики: "+(items.length-published-missing)+" · Без карточки: "+missing;
+      const published=items.filter(x=>x.published).length;
+      const missing=items.filter(x=>!x.has_card).length;
+      const totals=document.createElement("div");totals.className="studio-summary";
+      for(const [label,count] of [["На сайте",published],["Черновики",items.length-published-missing],["Без карточки",missing]]){
+        const stat=document.createElement("div");stat.className="studio-stat";
+        const num=document.createElement("strong");num.textContent=count;
+        const caption=document.createElement("span");caption.textContent=label;stat.append(num,caption);totals.append(stat);
+      }
       out.append(totals);
-      const prepare = document.createElement("button");
-      prepare.className = "btn ghost";
-      prepare.textContent = "Подготовить все недостающие черновики ("+missing+")";
-      prepare.disabled = !missing;
-      prepare.style.margin = "12px 0";
-      prepare.onclick = async () => {
-        prepare.disabled = true;
-        try {
-          const result = await api("/api/storefront/prepare","POST",{});
-          toast("Создано черновиков: "+result.created+". Ничего не опубликовано.");
-          storefront.querySelector("#storefrontAdmin").click();
-        } catch(e) { toast(e.message); prepare.disabled = false; }
-      };
-      out.append(prepare);
-      const note = document.createElement("div");
-      note.className = "lsub";
-      note.textContent = "Черновики создаются без ставок и непроверенных условий. Существующие карточки не изменяются.";
-      out.append(note);
+      const tools=document.createElement("div");tools.className="studio-tools";
+      const prepare=document.createElement("button");prepare.className="btn ghost";prepare.textContent="Создать черновики ("+missing+")";prepare.hidden=!missing;
+      prepare.onclick=async()=>{prepare.disabled=true;try{const result=await api("/api/storefront/prepare","POST",{});toast("Создано черновиков: "+result.created);storefront.querySelector("#storefrontAdmin").click();}catch(e){toast(e.message);prepare.disabled=false;}};
       const reviewStates=new Map();
-      const reviewLabels={open:"Активен в каталоге RKO",inactive:"Неактивен в RKO",not_found:"Не найден в RKO",unknown:"Статус не подтверждён",unmapped:"Не привязан к UUID RKO",ambiguous:"Несколько привязок RKO"};
-      const review=document.createElement("button");
-      review.className="btn ghost";review.textContent="Проверить актуальность RKO";review.style.margin="12px 0";
-      const reviewNote=document.createElement("div");reviewNote.className="lsub";reviewNote.style.whiteSpace="normal";reviewNote.setAttribute("role","status");
-      review.onclick=async()=>{
-        review.disabled=true;reviewNote.textContent="Проверяем каталог…";
-        try{
-          const data=await api("/api/storefront/review-rko");
-          if(!review.isConnected)return;
-          reviewStates.clear();
-          for(const item of data.items||[])reviewStates.set(item.id,item.status);
-          const active=[...reviewStates.values()].filter(status=>status==="open").length;
-          reviewNote.textContent="Активны в RKO: "+active+" из "+reviewStates.size+". "+(data.complete?"Проверка каталога завершена. ":"Проверка неполная. ")+"Это не подтверждение права на рекламу или тарифов.";
-          renderList();
-        }catch(e){if(review.isConnected)reviewNote.textContent=e.message;}finally{review.disabled=false;}
-      };
-      out.append(review,reviewNote);
-      const search = document.createElement("input");
-      search.type = "search";
-      search.placeholder = "Поиск по карточкам";
-      search.setAttribute("aria-label","Поиск по карточкам");
-      search.style.cssText = "width:100%;margin-top:12px";
-      const filter = document.createElement("select");
-      filter.setAttribute("aria-label","Статус карточки");
-      filter.style.cssText = "width:100%;margin-top:8px";
-      for (const [value,label] of [["all","Все карточки"],["published","Опубликованные"],["draft","Черновики"],["missing","Без карточки"],["attention","Требуют проверки"],["rko_review","RKO: требуют проверки"]]) {
-        const option = document.createElement("option"); option.value=value; option.textContent=label; filter.append(option);
-      }
-      const list = document.createElement("div");
-      out.append(search,filter,list);
-      function renderList() {
-        list.replaceChildren();
-        const q = search.value.trim().toLocaleLowerCase("ru");
-        const visible = items.filter(item => {
-          const status = item.published ? "published" : item.has_card ? "draft" : "missing";
-          return (filter.value === "all" || status === filter.value || (filter.value === "attention" && (item.publication_issues || []).length > 0) || (filter.value === "rko_review" && reviewStates.has(item.id) && reviewStates.get(item.id)!=="open")) && [item.name,item.public_title,item.provider,item.category].join(" ").toLocaleLowerCase("ru").includes(q);
-        });
-        if (!visible.length) { list.textContent = "Нет подходящих карточек."; return; }
-        for (const item of visible) {
-          const row = document.createElement("div");
-          row.style.cssText = "padding:12px 0;border-bottom:1px solid var(--line)";
-          const title = document.createElement("div");
-          title.textContent = item.public_title ? [item.provider,item.public_title].filter(Boolean).join(" · ") : item.name;
-          const status = document.createElement("div");
-          status.className = "lsub";
-          status.textContent = (item.published ? "Опубликовано" : item.has_card ? "Черновик" : "Без карточки") + " · " + item.category + (item.mode==="direct"&&!item.direct_available?" · Нет HTTPS-ссылки":item.mode==="assisted"&&!item.assisted_available?" · Бот недоступен":"");
-          const edit = document.createElement("button");
-          edit.className = "btn ghost"; edit.textContent = "Настроить карточку";
-          edit.onclick = () => storefrontSheet(item);
-          row.append(title,status);
-          if ((item.publication_issues || []).length) { const issues=document.createElement("div"); issues.className="lsub"; issues.style.whiteSpace="normal"; issues.textContent=item.publication_issues.join(" · "); row.append(issues); }
-          if(reviewStates.has(item.id)){const reviewStatus=document.createElement("div");reviewStatus.className="lsub";reviewStatus.style.whiteSpace="normal";reviewStatus.textContent=reviewLabels[reviewStates.get(item.id)]||"Статус не подтверждён";row.append(reviewStatus);}
-          row.append(edit); list.append(row);
+      const reviewLabels={open:"Активен в RKO",inactive:"Закрыт в RKO",not_found:"Не найден в RKO",unknown:"Статус не подтверждён",unmapped:"Не привязан к UUID RKO",ambiguous:"Несколько привязок RKO"};
+      const review=document.createElement("button");review.className="btn ghost";review.textContent="Проверить актуальность RKO";
+      const enrich=document.createElement("button");enrich.className="btn";enrich.textContent="Заполнить черновики из источников";
+      const reviewNote=document.createElement("div");reviewNote.className="lsub";reviewNote.setAttribute("role","status");
+      review.onclick=async()=>{review.disabled=true;reviewNote.textContent="Проверяем каталог…";try{const data=await api("/api/storefront/review-rko");if(!review.isConnected)return;reviewStates.clear();for(const item of data.items||[])reviewStates.set(item.id,item.status);const active=[...reviewStates.values()].filter(status=>status==="open").length;reviewNote.textContent="Активны в RKO: "+active+" из "+reviewStates.size+". "+(data.complete?"Проверка каталога завершена. ":"Проверка неполная. ")+"Условия рекламы проверяются отдельно.";pageNo=1;renderList();}catch(e){if(review.isConnected)reviewNote.textContent=e.message;}finally{review.disabled=false;}};
+      enrich.onclick=()=>confirmDo("Дополнить только неизменённые автоматические черновики из каталога RKO и проверенных источников? Публикации не будет.",async()=>{enrich.disabled=true;try{const result=await api("/api/storefront/enrich","POST",{});toast("Обновлено: "+result.updated+" · Требуют проверки: "+result.unmatched);if(enrich.isConnected)storefront.querySelector("#storefrontAdmin").click();}catch(e){toast(e.message);}finally{enrich.disabled=false;}});
+      tools.append(enrich,review,prepare);out.append(tools,reviewNote);
+      const filters=document.createElement("div");filters.className="studio-filters";
+      const search=document.createElement("input");search.type="search";search.placeholder="Название, банк или ID";search.setAttribute("aria-label","Поиск по карточкам");
+      const filter=document.createElement("select");filter.setAttribute("aria-label","Статус карточки");
+      for(const [value,label] of [["all","Все карточки"],["published","Опубликованные"],["draft","Черновики"],["missing","Без карточки"],["attention","Требуют проверки"],["rko_review","RKO: требуют проверки"]]){const opt=document.createElement("option");opt.value=value;opt.textContent=label;filter.append(opt);}
+      const category=document.createElement("select");category.setAttribute("aria-label","Категория карточки");
+      for(const name of ["Все категории",...[...new Set(items.map(x=>x.category).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"ru"))]){const opt=document.createElement("option");opt.value=name;opt.textContent=name;category.append(opt);}
+      filters.append(search,filter,category);out.append(filters);
+      const resultCount=document.createElement("div");resultCount.className="lsub";resultCount.style.margin="8px 0";
+      const list=document.createElement("div");list.className="studio-grid";
+      const pagination=document.createElement("div");pagination.className="studio-pagination";
+      out.append(resultCount,list,pagination);
+      let pageNo=1;const pageSize=12;
+      function renderList(){
+        list.replaceChildren();pagination.replaceChildren();
+        const q=search.value.trim().toLocaleLowerCase("ru");
+        const visible=items.filter(item=>{const state=item.published?"published":item.has_card?"draft":"missing";return (filter.value==="all"||state===filter.value||(filter.value==="attention"&&((item.publication_issues||[]).length||!item.source_url))||(filter.value==="rko_review"&&reviewStates.has(item.id)&&reviewStates.get(item.id)!=="open"))&&(category.value==="Все категории"||category.value===item.category)&&[item.id,item.name,item.public_title,item.provider,item.category].join(" ").toLocaleLowerCase("ru").includes(q);});
+        const pages=Math.max(1,Math.ceil(visible.length/pageSize));pageNo=Math.min(pageNo,pages);
+        resultCount.textContent="Найдено: "+visible.length+" из "+items.length;
+        if(!visible.length){list.textContent="Нет подходящих карточек. Измените поиск или фильтр.";return;}
+        for(const item of visible.slice((pageNo-1)*pageSize,pageNo*pageSize)){
+          const row=document.createElement("article");row.className="studio-card";
+          const head=document.createElement("div");head.className="studio-top";
+          const name=document.createElement("h3");name.textContent=item.name||item.public_title||"Оффер №"+item.id;
+          const state=document.createElement("span");state.className="pill "+(item.published?"done":"");state.textContent=item.published?"На сайте":item.has_card?"Черновик":"Не создана";head.append(name,state);
+          const meta=document.createElement("div");meta.className="lsub";meta.textContent=[item.category,item.platform,"№"+item.id].filter(Boolean).join(" · ");
+          const publicName=document.createElement("div");publicName.className="lsub";publicName.textContent="На сайте: "+([item.provider,item.public_title].filter(Boolean).join(" · ")||"Не заполнено");
+          const desc=document.createElement("div");desc.className="studio-desc";desc.textContent=item.description||"Описание ещё не подготовлено.";
+          row.append(head,meta,publicName,desc);
+          const issues=[...(item.publication_issues||[])];if(!item.source_url)issues.push("Условия требуют источника");if(reviewStates.has(item.id))issues.push(reviewLabels[reviewStates.get(item.id)]||"Статус не подтверждён");
+          const info=document.createElement("div");info.className="lsub";info.textContent=issues.join(" · ")||"Источник указан · Проверьте перед публикацией";row.append(info);
+          const edit=document.createElement("button");edit.className="btn ghost";edit.textContent="Настроить карточку";edit.onclick=()=>storefrontSheet(item);row.append(edit);list.append(row);
         }
+        if(pages>1){const prev=document.createElement("button");prev.className="btn ghost";prev.textContent="Назад";prev.disabled=pageNo===1;prev.onclick=()=>{pageNo--;renderList();};const count=document.createElement("span");count.className="lsub";count.textContent=pageNo+" / "+pages;const next=document.createElement("button");next.className="btn ghost";next.textContent="Далее";next.disabled=pageNo===pages;next.onclick=()=>{pageNo++;renderList();};pagination.append(prev,count,next);}
       }
-      search.oninput=renderList;
-      filter.onchange=renderList;
-      renderList();
+      function resetList(){pageNo=1;renderList();}
+      search.oninput=filter.onchange=category.onchange=resetList;renderList();
     } catch(e) { out.textContent = e.message; }
     finally { setBusy(button,false); }
   };
