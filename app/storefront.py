@@ -1,4 +1,7 @@
 """Public offer projection, separate from private CRM economics."""
+import base64
+import binascii
+import json
 from urllib.parse import urlsplit
 from pathlib import Path
 from aiohttp import web
@@ -6,6 +9,50 @@ from sqlalchemy import text
 from . import database as db
 from .config import settings
 from . import client_bot
+
+CARD_COLUMNS = {
+    "public_title": "TEXT NOT NULL DEFAULT ''",
+    "provider": "TEXT NOT NULL DEFAULT ''",
+    "benefits_json": "TEXT NOT NULL DEFAULT '[]'",
+    "conditions": "TEXT NOT NULL DEFAULT ''",
+    "show_logo": "BOOLEAN NOT NULL DEFAULT FALSE",
+}
+
+
+def card_fields(row):
+    try:
+        benefits = json.loads(row.get("benefits_json") or "[]")
+    except (ValueError, TypeError):
+        benefits = []
+    return {"public_title": row.get("public_title") or "", "provider": row.get("provider") or "",
+            "benefits": [b for b in benefits if isinstance(b, str)][:5] if isinstance(benefits, list) else [],
+            "conditions": row.get("conditions") or "", "show_logo": bool(row.get("show_logo"))}
+
+
+def safe_raster(value):
+    """Allow only bounded raster images already stored in the owner's CRM."""
+    if not isinstance(value, str) or len(value) > 400000:
+        return None
+    prefix, sep, payload = value.partition(",")
+    allowed = {"data:image/png;base64": "image/png", "data:image/jpeg;base64": "image/jpeg",
+               "data:image/webp;base64": "image/webp"}
+    if not sep or prefix not in allowed:
+        return None
+    try:
+        raw = base64.b64decode(payload, validate=True)
+    except (ValueError, binascii.Error):
+        return None
+    mime = allowed[prefix]
+    if not raw or len(raw) > 300000:
+        return None
+    if mime == "image/png" and not raw.startswith(b"\x89PNG\r\n\x1a\n"):
+        return None
+    if mime == "image/jpeg" and not raw.startswith(b"\xff\xd8\xff"):
+        return None
+    if mime == "image/webp" and not (raw[:4] == b"RIFF" and raw[8:12] == b"WEBP"):
+        return None
+    return raw, mime
+
 
 async def init_storefront():
     async with db.engine.begin() as conn:
@@ -15,6 +62,10 @@ async def init_storefront():
             published BOOLEAN NOT NULL DEFAULT FALSE,
             PRIMARY KEY (owner_id, offer_id)
         )"""))
+        columns = {row[1] for row in (await conn.execute(text("PRAGMA table_info(storefront_offers)"))).fetchall()}
+        for name, definition in CARD_COLUMNS.items():
+            if name not in columns:
+                await conn.execute(text(f"ALTER TABLE storefront_offers ADD COLUMN {name} {definition}"))
 
 def safe_url(value):
     try:
@@ -25,14 +76,18 @@ def safe_url(value):
 
 async def rows(owner):
     async with db.Session() as session:
-        result = await session.execute(text("SELECT offer_id, description, mode, published FROM storefront_offers WHERE owner_id=:owner"), {"owner": owner})
+        result = await session.execute(text("SELECT offer_id, description, mode, published, public_title, provider, benefits_json, conditions, show_logo FROM storefront_offers WHERE owner_id=:owner"), {"owner": owner})
         return {r.offer_id: dict(r._mapping) for r in result}
 
 async def admin_list(request):
     owner = request["uid"]
     saved = await rows(owner)
     return web.json_response([{"id": o.id, "name": o.name, "category": o.lead_type, "assisted_available": client_bot.is_ready(),
-        **saved.get(o.id, {"description": "", "mode": "assisted", "published": False})}
+        "logo_available": safe_raster(getattr(o, "logo_data", "")) is not None,
+        "description": saved.get(o.id, {}).get("description", ""),
+        "mode": saved.get(o.id, {}).get("mode", "assisted"),
+        "published": bool(saved.get(o.id, {}).get("published")),
+        **card_fields(saved.get(o.id, {}))}
         for o in await db.list_offers(owner)])
 
 async def admin_save(request):
@@ -52,16 +107,29 @@ async def admin_save(request):
     published = data.get("published", False)
     if not isinstance(description, str) or len(description) > 4000 or mode not in ("direct", "assisted") or type(published) is not bool:
         return web.json_response({"error": "Проверь описание и способ обращения"}, status=400)
+    # Explicit public fields only; never derive public claims from private payout or target-action text.
+    old = card_fields((await rows(owner)).get(oid, {}))
+    fields = {k: data.get(k, v) for k, v in old.items()}
+    for key, limit in (("public_title", 160), ("provider", 100), ("conditions", 2500)):
+        if not isinstance(fields[key], str) or len(fields[key]) > limit:
+            return web.json_response({"error": "Проверь публичные поля карточки"}, status=400)
+        fields[key] = fields[key].strip()
+    if not isinstance(fields["benefits"], list) or len(fields["benefits"]) > 5 or any(not isinstance(x, str) or len(x) > 140 for x in fields["benefits"]) or type(fields["show_logo"]) is not bool:
+        return web.json_response({"error": "До пяти преимуществ по 140 символов"}, status=400)
+    fields["benefits"] = [x.strip() for x in fields["benefits"] if x.strip()]
     if published and mode == "assisted" and not client_bot.is_ready():
         return web.json_response({"error": "Клиентский бот пока не запущен"}, status=400)
     if published and (not description.strip() or (mode == "direct" and not safe_url(offer.referral_url))):
         return web.json_response({"error": "Для публикации нужны описание и действительная HTTPS-ссылка"}, status=400)
     async with db.engine.begin() as conn:
-        await conn.execute(text("""INSERT INTO storefront_offers (owner_id, offer_id, description, mode, published)
-            VALUES (:owner, :oid, :description, :mode, :published)
+        await conn.execute(text("""INSERT INTO storefront_offers (owner_id, offer_id, description, mode, published, public_title, provider, benefits_json, conditions, show_logo)
+            VALUES (:owner, :oid, :description, :mode, :published, :public_title, :provider, :benefits_json, :conditions, :show_logo)
             ON CONFLICT (owner_id, offer_id) DO UPDATE SET description=excluded.description,
-            mode=excluded.mode, published=excluded.published"""),
-            dict(owner=owner, oid=oid, description=description.strip(), mode=mode, published=published))
+            mode=excluded.mode, published=excluded.published, public_title=excluded.public_title, provider=excluded.provider,
+            benefits_json=excluded.benefits_json, conditions=excluded.conditions, show_logo=excluded.show_logo"""),
+            dict(owner=owner, oid=oid, description=description.strip(), mode=mode, published=published,
+                 public_title=fields["public_title"], provider=fields["provider"], benefits_json=json.dumps(fields["benefits"], ensure_ascii=False),
+                 conditions=fields["conditions"], show_logo=fields["show_logo"]))
     return web.json_response({"ok": True})
 
 async def public_icon(request):
@@ -92,9 +160,30 @@ async def public_offers(request):
         url = safe_url(o.referral_url) if p["mode"] == "direct" else f"https://t.me/{client_bot.BOT_USERNAME}?start=offer_{o.id}"
         if not url:
             continue
-        result.append({"id": o.id, "name": o.name, "category": o.lead_type,
-            "description": p["description"], "mode": p["mode"], "url": url})
+        fields = card_fields(p)
+        result.append({"id": o.id, "name": fields["public_title"] or o.name, "category": o.lead_type,
+            "description": p["description"], "mode": p["mode"], "url": url,
+            "provider": fields["provider"], "benefits": fields["benefits"], "conditions": fields["conditions"],
+            "logo_url": f"/public/offers/{o.id}/logo" if fields["show_logo"] and safe_raster(getattr(o, "logo_data", "")) else ""})
     return web.json_response(result, headers={"Cache-Control": "no-store"})
+
+async def public_logo(request):
+    owner = settings.owner_telegram_id
+    oid = int(request.match_info["id"])
+    if not owner:
+        raise web.HTTPNotFound()
+    row = (await rows(owner)).get(oid)
+    if not row or not row["published"] or not row.get("show_logo") or row["mode"] not in ("direct", "assisted") or (row["mode"] == "assisted" and not client_bot.is_ready()):
+        raise web.HTTPNotFound()
+    offer = await db.get_offer(owner, oid)
+    if not offer or not offer.active or (row["mode"] == "direct" and not safe_url(offer.referral_url)):
+        raise web.HTTPNotFound()
+    image = safe_raster(getattr(offer, "logo_data", ""))
+    if not image:
+        raise web.HTTPNotFound()
+    raw, mime = image
+    return web.Response(body=raw, content_type=mime, headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'"})
+
 
 async def client_requests(request):
     return web.json_response({"ready": client_bot.is_ready(), "items": await client_bot.list_requests(request["uid"])}, headers={"Cache-Control": "no-store"})
@@ -134,3 +223,4 @@ def register(app):
     app.router.add_get("/storefront", public_page)
     app.router.add_get("/storefront-icon.svg", public_icon)
     app.router.add_get("/public/offers", public_offers)
+    app.router.add_get(r"/public/offers/{id:\d+}/logo", public_logo)
