@@ -76,8 +76,8 @@ def main():
                     copy = page.locator(selector).text_content().lower()
                     assert "партнёр" not in copy and "партнер" not in copy
                     assert "вознагражден" not in copy and "rko group" not in copy
-                expect(page.locator("#faq")).to_contain_text("Как узнать подробные условия?")
-                expect(page.locator("#faq")).to_contain_text("задайте ему вопросы в Telegram")
+                expect(page.locator("#faq")).to_contain_text("Где узнать окончательные тарифы?")
+                expect(page.locator("#faq")).to_contain_text("Окончательные тарифы можно узнать у менеджера или в карточке продукта на самой витрине.")
                 expect(page.locator(".footer")).to_contain_text("Некоторые предложения носят рекламный характер.")
 
                 assert page.evaluate("async () => { const faces = await document.fonts.load('700 20px Manrope', 'Ваши финансы'); return faces.some(f => f.status === 'loaded'); }")
