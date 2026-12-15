@@ -4,6 +4,8 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 from aiohttp import web
+from sqlalchemy import text
+from app.models import Base
 from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker
 from app import storefront, storefront_analytics as analytics, client_bot
 
@@ -25,6 +27,9 @@ class AnalyticsTests(unittest.IsolatedAsyncioTestCase):
         engine = create_async_engine("sqlite+aiosqlite:///:memory:")
         try:
             with patch.object(analytics.db, "engine", engine), patch.object(analytics.db, "Session", async_sessionmaker(engine)), patch.object(analytics.settings, "owner_telegram_id", 101), patch.object(storefront, "rows", AsyncMock(return_value={1:{"published":True,"mode":"direct"}})), patch.object(analytics.db, "get_offer", AsyncMock(return_value=SimpleNamespace(active=True,referral_url="https://partner.test"))):
+                async with engine.begin() as conn:
+                    await conn.run_sync(Base.metadata.create_all)
+                await storefront.init_storefront()
                 await analytics.init_analytics()
                 await client_bot.init_intake()
                 def request(event, oid=0, source="threads", site="same-origin"):
@@ -41,7 +46,19 @@ class AnalyticsTests(unittest.IsolatedAsyncioTestCase):
                 await client_bot.record_request(SimpleNamespace(id="test",from_user=user),101,"rko","threads",None,"РКО")
                 result = json.loads((await analytics.report({"uid":101})).text)
                 threads = next(x for x in result["sources"] if x["source"]=="threads")
-                self.assertEqual(threads, {"source":"threads","views":2,"clicks":1,"requests":1})
+                self.assertEqual(threads, {"source":"threads","views":2,"clicks":1,"requests":1,"converted":0})
+                self.assertEqual(result["totals"], {"views":2,"clicks":1,"requests":1,"converted":0})
+                self.assertEqual({x["offer_id"] for x in result["products"]}, {0,1})
+                async with engine.begin() as conn:
+                    await conn.execute(text("UPDATE client_requests SET status='converted',lead_id=42 WHERE request_id='test'"))
+                    await conn.execute(text("INSERT INTO storefront_daily VALUES (101,date('now','-15 days'),'threads',0,'view',4)"))
+                class Report(dict):
+                    query = {"days":"7"}
+                week = json.loads((await analytics.report(Report(uid=101))).text)
+                self.assertEqual(week["days"],7)
+                self.assertEqual(week["totals"], {"views":2,"clicks":1,"requests":1,"converted":1})
+                month = json.loads((await analytics.report({"uid":101})).text)
+                self.assertEqual(month["totals"]["views"],6)
                 foreign = json.loads((await analytics.report({"uid":102})).text)
                 self.assertTrue(all(not (x["views"] or x["clicks"] or x["requests"]) for x in foreign["sources"]))
         finally:

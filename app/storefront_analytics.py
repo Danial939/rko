@@ -65,17 +65,53 @@ async def event(request):
 
 async def report(request):
     owner = request["uid"]
-    start = (datetime.now(timezone.utc).date() - timedelta(days=29)).isoformat()
+    raw_days = getattr(request, "query", {}).get("days", "30")
+    if raw_days not in ("7", "30", "90"):
+        raise web.HTTPBadRequest(text="Unsupported report period")
+    days = int(raw_days)
+    today = datetime.now(timezone.utc).date()
+    start = (today - timedelta(days=days - 1)).isoformat()
+    end = (today + timedelta(days=1)).isoformat()
+    params = dict(owner=owner, start=start, end=end)
     async with db.Session() as session:
         counts = (await session.execute(text("""SELECT source, event, SUM(count) AS count FROM storefront_daily
-            WHERE owner_id=:owner AND day>=:start GROUP BY source,event"""),dict(owner=owner,start=start))).mappings().all()
-        requests = (await session.execute(text("""SELECT source, COUNT(*) AS count FROM client_requests
-            WHERE owner_id=:owner AND created_at>=:start GROUP BY source"""),dict(owner=owner,start=start))).mappings().all()
-    result = {source: {"source":source,"views":0,"clicks":0,"requests":0} for source in SOURCES}
+            WHERE owner_id=:owner AND day>=:start AND day<:end GROUP BY source,event"""), params)).mappings().all()
+        requests = (await session.execute(text("""SELECT source, COUNT(*) AS count,
+            SUM(CASE WHEN status='converted' AND lead_id IS NOT NULL THEN 1 ELSE 0 END) AS converted
+            FROM client_requests WHERE owner_id=:owner AND created_at>=:start AND created_at<:end
+            GROUP BY source"""), params)).mappings().all()
+        product_clicks = (await session.execute(text("""SELECT offer_id, SUM(count) AS count
+            FROM storefront_daily WHERE owner_id=:owner AND day>=:start AND day<:end AND event='click'
+            GROUP BY offer_id"""), params)).mappings().all()
+        product_requests = (await session.execute(text("""SELECT COALESCE(offer_id,0) AS offer_id,
+            COUNT(*) AS count, SUM(CASE WHEN status='converted' AND lead_id IS NOT NULL THEN 1 ELSE 0 END) AS converted
+            FROM client_requests WHERE owner_id=:owner AND created_at>=:start AND created_at<:end
+            GROUP BY COALESCE(offer_id,0)"""), params)).mappings().all()
+        titles = (await session.execute(text("""SELECT o.id, o.name, p.public_title
+            FROM offer_templates o LEFT JOIN storefront_offers p ON p.offer_id=o.id AND p.owner_id=o.owner_id
+            WHERE o.owner_id=:owner"""), params)).mappings().all()
+    result = {source: {"source":source,"views":0,"clicks":0,"requests":0,"converted":0} for source in SOURCES}
     for row in counts:
         source = normalize_source(row["source"],"other")
         field = "views" if row["event"] == "view" else "clicks"
         result[source][field] += int(row["count"])
     for row in requests:
-        result[normalize_source(row["source"],"other")]["requests"] += int(row["count"])
-    return web.json_response({"days":30,"sources":list(result.values())},headers={"Cache-Control":"no-store"})
+        item = result[normalize_source(row["source"],"other")]
+        item["requests"] += int(row["count"])
+        item["converted"] += int(row["converted"] or 0)
+    names = {row["id"]: row["public_title"] or row["name"] for row in titles}
+    products = {}
+    def product(oid):
+        # Deleted or foreign IDs never resolve to another owner's title.
+        name = "Общие обращения" if oid == 0 else names.get(oid, "Недоступный оффер #" + str(oid))
+        return products.setdefault(oid, {"offer_id":oid,"name":name,"clicks":0,"requests":0,"converted":0})
+    for row in product_clicks:
+        product(row["offer_id"])["clicks"] += int(row["count"])
+    for row in product_requests:
+        item = product(row["offer_id"])
+        item["requests"] += int(row["count"])
+        item["converted"] += int(row["converted"] or 0)
+    ordered = sorted(products.values(), key=lambda x: (-x["requests"], -x["clicks"], x["offer_id"]))
+    totals = {key: sum(item[key] for item in result.values()) for key in ("views", "clicks", "requests", "converted")}
+    return web.json_response({"days":days,"sources":list(result.values()),"totals":totals,
+        "products":ordered},headers={"Cache-Control":"no-store"})
