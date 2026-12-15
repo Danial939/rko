@@ -70,6 +70,29 @@ def main():
                 expect(page.locator("#count")).to_have_text("Предложений: 3")
                 expect(page.locator("h1")).to_contain_text("Ваши финансы.")
                 assert page.evaluate("!window.injected")
+                expect(page.locator("#process li")).to_have_count(3)
+                expect(page.locator("#faq details")).to_have_count(5)
+                if width <= 760:
+                    menu = page.locator("#menuToggle")
+                    expect(menu).to_be_visible()
+                    menu.click()
+                    expect(menu).to_have_attribute("aria-expanded", "true")
+                    expect(page.locator("#mobileMenu")).to_be_visible()
+                    page.keyboard.press("Escape")
+                    expect(page.locator("#mobileMenu")).to_be_hidden()
+                    expect(menu).to_be_focused()
+                    menu.click()
+                    page.locator("#mobileMenu a[href='#faq']").click()
+                    expect(page.locator("#mobileMenu")).to_be_hidden()
+                else:
+                    expect(page.locator("#menuToggle")).to_be_hidden()
+                    expect(page.locator(".nav-links a[href='#faq']")).to_be_visible()
+                question = page.locator("#faq details").first
+                question.locator("summary").click()
+                expect(question.locator("p")).to_be_visible()
+                question.locator("summary").click()
+                expect(question.locator("p")).to_be_hidden()
+                page.evaluate("scrollTo(0,0)")
                 check_no_overflow(page)
                 assert page.locator("#theme").bounding_box()["width"] >= 44
                 assert page.locator("#searchButton").bounding_box()["height"] >= 44
