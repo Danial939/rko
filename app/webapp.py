@@ -55,12 +55,16 @@ def verify_init_data(init_data: str) -> dict | None:
     expected = hmac.new(secret, check.encode(), hashlib.sha256).hexdigest()
     if not received or not hmac.compare_digest(expected, received):
         return None
-    if time.time() - int(pairs.get("auth_date", 0)) > 86400:
-        return None
     try:
-        return json.loads(pairs.get("user", "{}"))
-    except json.JSONDecodeError:
+        age = time.time() - int(pairs.get("auth_date", 0))
+        user = json.loads(pairs.get("user", "{}"))
+    except (ValueError, TypeError):
         return None
+    if not -60 <= age <= 86400 or not isinstance(user, dict):
+        return None
+    if type(user.get("id")) is not int or user["id"] <= 0:
+        return None
+    return user
 
 
 def parse_num(v) -> float:
