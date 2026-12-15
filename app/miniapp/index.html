@@ -427,6 +427,7 @@ function clientInfo(pickedId) {
 function storefrontSheet(item) {
   sheet("Витрина · "+item.name, `
     <label>Категория</label><div>${esc(item.category)}</div>
+    <div class="btns"><button class="btn ghost" id="publicSuggest">Заполнить черновик автоматически</button></div><div class="lsub" id="publicSuggestNotice" style="white-space:normal"></div>
     <label>Название на витрине</label><input id="publicTitle" maxlength="160" placeholder="Например: Дебетовая карта" value="${esc(item.public_title || "")}">
     <label>Банк / поставщик</label><input id="publicProvider" maxlength="100" placeholder="Название банка" value="${esc(item.provider || "")}">
     <label>Описание для клиента</label><textarea id="publicDescription" maxlength="4000" style="min-height:140px">${esc(item.description)}</textarea>
@@ -459,6 +460,19 @@ function storefrontSheet(item) {
         } catch(e) { toast(e.message); }
         finally { buttons.forEach(b => b.disabled = false); }
       }
+      $("#publicSuggest").onclick = async () => {
+        const button = $("#publicSuggest"); button.disabled = true;
+        try {
+          const suggested = await api("/api/storefront/"+item.id+"/suggest");
+          for (const [id, key] of [["publicTitle","public_title"],["publicProvider","provider"],["publicDescription","description"],["publicConditions","conditions"]]) {
+            if (!val(id)) $("#"+id).value = suggested[key] || "";
+          }
+          if (!val("publicBenefits")) $("#publicBenefits").value = (suggested.benefits || []).join("\n");
+          $("#publicSuggestNotice").textContent = suggested.notice + " Рекомендуемый способ: " + (suggested.recommended_mode === "direct" ? "по ссылке." : "через менеджера.");
+          toast("Черновик заполнен. Проверь условия.");
+        } catch(e) { toast(e.message); }
+        finally { button.disabled = false; }
+      };
       $("#publicSave").onclick = () => save(false);
       $("#publicPublish").onclick = () => confirmDo("Условия и способ обращения проверены, публикация разрешена партнёром?", () => save(true));
     });
