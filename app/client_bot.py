@@ -80,6 +80,8 @@ async def offer_channel(message, source):
     try:
         url=await channel_attribution.subscription_url(settings.owner_telegram_id,source)
         if url:
+            if settings.webapp_base.startswith("https://"):
+                url=settings.webapp_base+"/go/channel/"+normalize_source(source)
             await message.answer("Подпишитесь на наш Telegram-канал, если хотите получать обновления и новые предложения. Подписка добровольная.",
                 reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="Подать заявку в канал",url=url)]]))
     except Exception as exc:
@@ -181,7 +183,6 @@ async def intake(callback: CallbackQuery, owner_bot: Bot, owner_id: int, manager
     await callback.answer("Обращение принято" if created else "Обращение уже принято")
     await callback.message.answer("Спасибо! Теперь можно обсудить условия с менеджером.",
         reply_markup=manager_keyboard(manager_username))
-    await offer_channel(callback.message,source)
     if created:
         try:
             user = callback.from_user
