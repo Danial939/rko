@@ -452,6 +452,8 @@ def make_app(schedule_reminder, send_backup_fn) -> web.Application:
     app.router.add_post("/api/assistant/apply", assistant_apply)
     from . import channel_attribution as channel
     app.router.add_get("/api/channel/stats", channel.owner_report)
+    app.router.add_post("/api/channel/setup", channel.owner_setup)
+    app.router.add_get("/public/channel", channel.public_status)
     app.router.add_get("/go/channel/{source}", channel.redirect, allow_head=False)
     from .storefront import register
     register(app)
