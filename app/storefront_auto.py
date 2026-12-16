@@ -212,8 +212,9 @@ async def prepare(result,item,offer,saved,public_ai_facts=None):
     from .storefront_loan import is_loan
     loan=is_loan(offer.lead_type,offer.name)
     result["customer_copy"]=enrich_copy(result,item,product_context(offer,item))
-    from .storefront_ai import enhance
-    result["customer_copy"],result["ai_status"]=await enhance(result["customer_copy"],public_ai_facts or [])
+    from .storefront_ai import enhance, rko_product_facts
+    local_facts=rko_product_facts(result.get("rko_evidence")) if item else []
+    result["customer_copy"],result["ai_status"]=await enhance(result["customer_copy"],public_ai_facts or [],local_facts)
     result["loan_suggestion"]=eligibility(result,item,loan)
     url,landing,tracking=await resolve_client_link(item,effective_client_link(offer,saved))
     result["auto_client_url"]=url
