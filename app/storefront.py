@@ -269,22 +269,27 @@ async def review_rko(request):
 
 def sourced_suggestion(offer, item=None):
     from .webapp import LOGOS
-    from .storefront_sources import advertiser_name, find_reference
+    from .storefront_sources import advertiser_name, find_reference, category_reference, bank_identity
     provider = advertiser_name(item) or dict(LOGOS).get(offer.logo_slug or "", "")
-    suggestion = draft_suggestion(offer, provider)
     title = str(item.get("title") or "") if item else offer.name
-    reference = find_reference(title, offer.lead_type, provider)
+    bank = bank_identity(title,provider)
+    if bank:
+        provider = bank[1]
+    suggestion = draft_suggestion(offer, provider)
+    reference = find_reference(title, offer.lead_type, provider) or category_reference(title,offer.lead_type,provider)
     if reference:
         suggestion.update(reference)
         suggestion["notice"] = "Найдено точное название продукта и справка с официального сайта. Проверьте актуальные тарифы и соответствие партнёрской акции."
     elif item:
+        if provider and provider.casefold() not in suggestion["public_title"].casefold():
+            suggestion["public_title"] += " · "+provider[:80]
         suggestion["notice"] = "Название сопоставлено с открытым каталогом RKO. Поставщик уточнён; публичные преимущества требуют отдельного источника."
     return suggestion
 
 
 async def suggest_card(request):
     from .rko_group import offer_detail, scan_catalog, CatalogError
-    from .storefront_sources import match_catalog, rko_offer_uuid, rko_evidence, rko_candidate, rko_benefit_candidates, research_official_product, find_reference
+    from .storefront_sources import match_catalog, rko_offer_uuid, rko_evidence, rko_candidate, rko_benefit_candidates, research_official_product, find_reference, category_reference
     owner = request["uid"]
     oid = int(request.match_info["id"])
     offer = await db.get_offer(owner, oid)
@@ -342,7 +347,7 @@ async def suggest_card(request):
         result["rko_evidence"] = evidence
         result["rko_url"] = "https://rko-group.ru/lk/offer/"+ident
         result["rko_title"] = evidence["title"]
-        reference = find_reference(evidence["title"], offer.lead_type, result["provider"])
+        reference = find_reference(evidence["title"], offer.lead_type, result["provider"]) or category_reference(evidence["title"],offer.lead_type,result["provider"])
         if not reference:
             candidate = rko_candidate(evidence)
             if candidate:
@@ -350,7 +355,11 @@ async def suggest_card(request):
             benefits = rko_benefit_candidates(evidence)
             if benefits:
                 result["benefits"] = benefits
-        research = await research_official_product(evidence["title"],offer.lead_type,result["provider"],reference)
+        # A category page contains several products. Do not mix their promotional terms.
+        if reference and reference.get("category_reference"):
+            research={"web_sources":[{"url":reference["source_url"],"title":reference["provider"]+" · официальный сайт","description":""}],"web_status":"official_category"}
+        else:
+            research = await research_official_product(evidence["title"],offer.lead_type,result["provider"],reference)
         result.update({k:v for k,v in research.items() if k not in ("official_benefits","provider","source_url")})
         if research.get("official_benefits"):
             result["benefits"] = list(dict.fromkeys([*result["benefits"],*research["official_benefits"]]))[:5]
@@ -363,7 +372,7 @@ async def suggest_card(request):
                 result["conditions"] = "Перед подписанием договора изучите полную стоимость займа, проценты, срок погашения и дополнительные услуги. Оценивайте свои финансовые возможности и риски."
             result["notice"] = "Оффер RKO найден. Добавлены преимущества из официальной страницы. Проверьте соответствие акции и итоговые условия."
         elif reference:
-            result["notice"] = "Оффер RKO найден. Заполнена справка для совпавшего продукта; подтвердите актуальный тариф."
+            result["notice"] = "Оффер RKO найден. Добавлены подтверждённые характеристики банка; условия конкретного тарифа не подменяются."
         elif result["benefits"]:
             result["notice"] = "Оффер RKO найден. Подготовлены преимущества из описания RKO; сверьте их с условиями для клиента."
         else:
@@ -376,7 +385,7 @@ async def suggest_card(request):
     result["loan_suggestion"] = storefront_loan.suggest(item,getattr(offer,"target_action",""),loan=is_loan)
     if is_loan and result.get("source_url")=="https://boostra.ru/" and result.get("provider")=="Boostra":
         result["loan_suggestion"]["borrower"] = "Возраст от 18 лет, паспорт РФ, телефон и именная банковская карта."
-    if automatic and item:
+    if automatic:
         from .storefront_auto import prepare
         if is_loan and result.get("source_url")=="https://moneyman.ru/" and result.get("provider")=="MoneyMan":
             result["loan_suggestion"]["borrower"] = "Гражданство РФ, паспорт РФ, возраст от 18 до 70 лет (для обычного потребительского займа; уточните возраст на дату погашения по правилам МФО)."
