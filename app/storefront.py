@@ -97,19 +97,41 @@ def publication_issues(offer, card, ready):
     return issues
 
 
+def admin_card(offer, saved):
+    ready = client_bot.is_ready()
+    row = saved or {}
+    return {"id": offer.id, "name": offer.name, "platform": offer.platform, "category": offer.lead_type,
+        "source_url": row.get("source_url", ""), "source_checked": row.get("source_checked", ""),
+        "assisted_available": ready, "logo_available": safe_raster(getattr(offer, "logo_data", "")) is not None,
+        "has_card": bool(saved), "direct_available": bool(safe_url(offer.referral_url)),
+        "publication_issues": publication_issues(offer, row, ready),
+        "description": row.get("description", ""), "mode": row.get("mode", "assisted"),
+        "published": bool(row.get("published")), **card_fields(row)}
+
+
 async def admin_list(request):
     owner = request["uid"]
     saved = await rows(owner)
-    return web.json_response([{"id": o.id, "name": o.name, "platform": o.platform, "category": o.lead_type,
-        "source_url": saved.get(o.id, {}).get("source_url", ""), "source_checked": saved.get(o.id, {}).get("source_checked", ""), "assisted_available": client_bot.is_ready(),
-        "logo_available": safe_raster(getattr(o, "logo_data", "")) is not None,
-        "has_card": o.id in saved, "direct_available": bool(safe_url(o.referral_url)),
-        "publication_issues": publication_issues(o, saved.get(o.id, {}), client_bot.is_ready()),
-        "description": saved.get(o.id, {}).get("description", ""),
-        "mode": saved.get(o.id, {}).get("mode", "assisted"),
-        "published": bool(saved.get(o.id, {}).get("published")),
-        **card_fields(saved.get(o.id, {}))}
-        for o in await db.list_offers(owner)])
+    return web.json_response([admin_card(o, saved.get(o.id)) for o in await db.list_offers(owner)],
+                             headers={"Cache-Control": "no-store"})
+
+
+async def admin_detail(request):
+    owner = request["uid"]
+    oid = int(request.match_info["id"])
+    offer = await db.get_offer(owner, oid)
+    if not offer or not offer.active:
+        return web.json_response({"error": "Активный оффер не найден"}, status=404)
+    saved = (await rows(owner)).get(oid)
+    card = admin_card(offer, saved)
+    if not saved:
+        suggestion = sourced_suggestion(offer)
+        card.update({key: suggestion[key] for key in ("public_title", "provider", "description", "benefits", "conditions")})
+        card["source_url"] = suggestion.get("source_url", "")
+        card["source_checked"] = suggestion.get("source_checked", "")
+        card["mode"] = suggestion["recommended_mode"]
+    return web.json_response(card, headers={"Cache-Control": "no-store"})
+
 
 def draft_suggestion(offer, provider=""):
     """Neutral editorial templates. Never publish or copy partner rates/internal instructions."""
@@ -561,6 +583,7 @@ def register(app):
     app.router.add_post("/api/storefront/enrich", enrich_drafts)
     app.router.add_get(r"/api/storefront/{id:\d+}/suggest", suggest_card)
     app.router.add_get(r"/api/storefront/{id:\d+}/preview-logo", preview_logo)
+    app.router.add_get(r"/api/storefront/{id:\d+}", admin_detail)
     app.router.add_put(r"/api/storefront/{id:\d+}", admin_save)
     app.router.add_get("/storefront", public_page)
     app.router.add_get("/storefront-icon.svg", public_icon)
