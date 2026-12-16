@@ -537,7 +537,7 @@ function storefrontSheet(item) {
     <label>Преимущества (до 5, по одному на строку)</label><textarea id="publicBenefits" maxlength="704" placeholder="Только подтверждённые преимущества">${esc((item.benefits || []).join("\n"))}</textarea>
     <label>Важные условия и ограничения</label><textarea id="publicConditions" maxlength="2500" placeholder="Тарифы, требования, ограничения">${esc(item.conditions || "")}</textarea>
     <label for="publicSource">Официальный источник условий · только для владельца</label><input id="publicSource" type="url" maxlength="1024" placeholder="https://официальный-сайт/тарифы" value="${esc(item.source_url || "")}"><div class="lsub" id="publicSourceNote" style="white-space:normal">${item.source_checked?"Справка проверена: "+esc(item.source_checked):"Укажите страницу конкретного продукта, а не партнёрскую ставку."}</div><button class="btn ghost" id="openPublicSource" type="button" style="margin-top:8px">Открыть источник</button>
-    <div class="brand-panel"><h3>04 · Логотип компании</h3><div class="lsub" id="publicLogoStatus" role="status">${item.logo_available?"Логотип сохранён в "+(item.custom_logo?"карточке витрины":"CRM")+".":"Логотип пока не сохранён. RKO передаёт UUID, но не ссылку на изображение."}</div><label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="publicLogo" ${item.logo_available&&(item.show_logo||!item.published)?"checked":""} ${item.logo_available?"":"disabled"}> Показывать логотип на сайте</label><label for="publicLogoFile">Загрузить разрешённый логотип · PNG, JPEG, WebP до 300 КБ</label><input id="publicLogoFile" type="file" accept="image/png,image/jpeg,image/webp"><div class="lsub">Загрузка изменит только карточку витрины. Используйте изображение, предоставленное партнёром для рекламы.</div></div>
+    <div class="brand-panel"><h3>04 · Логотип компании</h3><div class="lsub" id="publicLogoStatus" role="status">${item.logo_available?"Логотип сохранён в "+(item.custom_logo?"карточке витрины":"CRM")+".":"Ищем логотип компании автоматически…"}</div><label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="publicLogo" ${item.logo_available&&(item.show_logo||!item.published)?"checked":""} ${item.logo_available?"":"disabled"}> Показывать логотип на сайте</label><label for="publicLogoFile">Загрузить разрешённый логотип · PNG, JPEG, WebP до 300 КБ</label><input id="publicLogoFile" type="file" accept="image/png,image/jpeg,image/webp"><div class="lsub">Логотип подбирается автоматически. При необходимости можно заменить его файлом. Перед публикацией проверьте право использования.</div></div>
     </section><section class="studio-preview-pane" aria-label="Клиентский вид">
       <div class="preview-controls"><h3>Предпросмотр на сайте</h3><button class="btn ghost" type="button" id="previewTheme">Светлая / тёмная</button></div>
       <div class="client-preview" id="publicPreview" aria-label="Предпросмотр карточки" data-preview-theme="${document.documentElement.dataset.uiTheme==="dark"?"dark":"light"}">
@@ -595,7 +595,18 @@ function storefrontSheet(item) {
       $("#openPublicSource").onclick=()=>{try{const u=new URL(val("publicSource"));if(u.protocol!=="https:"||u.username||u.password)throw Error();openLink(u.href);}catch{toast("Укажите действительную HTTPS-ссылку на источник");}};
       $("#publicResearch").onclick=()=>{const q=[val("publicProvider"),val("publicTitle")||item.category,"официальный сайт тарифы условия"].filter(Boolean).join(" ");openLink("https://www.google.com/search?q="+encodeURIComponent(q));};
       updatePreview();
-      if(item.logo_available)api("/api/storefront/"+item.id+"/preview-logo").then(data=>{if(preview.isConnected&&$("#ov").classList.contains("open")&&logoVersion===0){logoData=data.data||"";updatePreview();}}).catch(()=>{});
+      function applyAutoLogo(data){
+        if(!data||logoVersion!==0||logoData||!preview.isConnected||!$("#ov").classList.contains("open"))return;
+        logoData=data;uploadedLogo=data;$("#publicLogo").disabled=false;
+        if(!item.published)$("#publicLogo").checked=true;
+        $("#publicLogoStatus").textContent="Логотип найден автоматически. Сохранится вместе с карточкой.";
+        updatePreview();
+      }
+      api("/api/storefront/"+item.id+"/preview-logo").then(data=>{
+        if(!preview.isConnected||!$("#ov").classList.contains("open")||logoVersion!==0||logoData)return;
+        if(data.suggested){applyAutoLogo(data.data);}
+        else{logoData=data.data||"";updatePreview();}
+      }).catch(()=>{if(preview.isConnected&&!logoData&&logoVersion===0)$("#publicLogoStatus").textContent="Логотип пока не найден. Повторный поиск при заполнении из источников.";});
       $("#publicLogoFile").onchange=()=>{
         const input=$("#publicLogoFile"),file=input.files?.[0];
         if(!file)return;
@@ -653,7 +664,7 @@ function storefrontSheet(item) {
         evidence.hidden=true;evidence.replaceChildren();
         button.textContent="Получаем сведения…";
         try{
-          const suggested=await api("/api/storefront/"+item.id+"/suggest","POST",{rko_url:val("publicRkoUrl")});
+          const suggested=await api("/api/storefront/"+item.id+"/suggest","POST",{rko_url:val("publicRkoUrl"),include_logo:!logoData&&logoVersion===0});
           if(!button.isConnected||!$("#ov").classList.contains("open"))return;
           if(before!==snapshot()){note.textContent="Поля изменились во время проверки; запустите её повторно.";return;}
           if(suggested.rko_evidence){
@@ -680,6 +691,7 @@ function storefrontSheet(item) {
             for(const [id,key] of fieldMap)if(suggested[key]!==undefined&&(suggested[key]||!val(id)))$("#"+id).value=suggested[key]||"";
             if(Array.isArray(suggested.benefits)&&suggested.benefits.length)$("#publicBenefits").value=suggested.benefits.join("\n");
             $("#publicSourceNote").textContent=suggested.source_checked?"Справка проверена: "+suggested.source_checked+". Подтвердите текущий тариф.":"Сверьте описание с источником.";
+            applyAutoLogo(suggested.suggested_logo_data);
             updatePreview();
             conciseSuggestion=suggested.customer_copy||null;conciseSnapshot=copySnapshot();$("#publicConcise").disabled=false;
             note.textContent="Предпросмотр обновлён. "+(conciseSuggestion?(conciseSuggestion.limited?"Можно сократить описание, но дополнительных преимуществ пока нет. ":"Нажмите «Выделить главное для клиента» для короткой версии. "):"Нужны дополнительные подтверждённые сведения; кнопка сокращения покажет, что проверить. ")+searchNote;
