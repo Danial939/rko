@@ -1,6 +1,6 @@
 """Test short copy without discarding financial conditions."""
 import unittest
-from app.storefront_sources import concise_card_copy
+from app.storefront_sources import concise_card_copy, find_reference, official_product_page
 
 
 class ConciseCopyTests(unittest.TestCase):
@@ -16,3 +16,22 @@ class ConciseCopyTests(unittest.TestCase):
         self.assertIn("5000 рублей",result["conditions"])
         self.assertIn("Проверьте тариф",result["conditions"])
         self.assertIsNone(concise_card_copy({"benefits":["Гарантированное одобрение","Мгновенная выдача"]},"МФО"))
+
+    def test_boostra_profile_and_short_copy(self):
+        ref=find_reference("Boostra","МФО","Boostra")
+        self.assertIsNotNone(ref)
+        self.assertEqual(ref["source_url"],"https://boostra.ru/")
+        self.assertEqual(official_product_page("Boostra","МФО","Boostra",ref)[0],"https://boostra.ru/")
+        result=concise_card_copy(ref,"МФО")
+        self.assertEqual(result["benefits"],["Заявка онлайн","На карту после одобрения"])
+        self.assertIn("не является кредитором",result["conditions"])
+        self.assertIn("ПСК",result["conditions"])
+        self.assertIn("МФО-партнёр",result["description"])
+        self.assertIsNone(find_reference("Boostra под залог авто","МФО","Boostra"))
+
+    def test_limited_copy_when_rko_has_only_description(self):
+        result=concise_card_copy({"rko_evidence":{"short_description":"Онлайн-сервис микрозаймов Example"},"conditions":"Проверьте договор."},"МФО")
+        self.assertTrue(result["limited"])
+        self.assertEqual(result["benefits"],[])
+        self.assertEqual(result["conditions"],"Проверьте договор.")
+        self.assertIsNone(concise_card_copy({"rko_evidence":{"short_description":"Вознаграждение партнёру за заявку"}}, "МФО"))
