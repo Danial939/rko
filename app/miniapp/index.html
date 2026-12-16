@@ -177,6 +177,7 @@ label{font-size:13px;font-weight:550;line-height:1.4}.lcard,.ocard,.pnr,.note{bo
 
 .brand-panel{border:1px solid var(--line);border-radius:16px;padding:14px;margin:16px 0;background:var(--card2)}.brand-panel h3{margin:0 0 8px;color:var(--txt)}.brand-panel .lsub{white-space:normal}.brand-panel input[type=file]{font-size:12px;width:100%;padding:8px;max-width:100%}.brand-panel input::file-selector-button{border:0;border-radius:8px;padding:8px;color:var(--txt);background:var(--card);margin-right:8px}
 .client-preview .client-icon{color:#1d1d1f;background:#fff}.client-preview[data-preview-theme=dark] .client-icon{background:#fff;color:#1d1d1f}
+ .client-preview{padding:22px;gap:12px;border-radius:22px}.client-preview .client-head{min-height:44px;gap:11px}.client-preview .client-icon{width:46px;height:46px;border-radius:12px;font-size:21px}.client-preview .client-icon img{width:36px;height:36px}.client-preview h3{font-size:21px;line-height:1.23}.client-preview>p{font-size:14px;line-height:1.45;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}.client-preview #previewBenefits{gap:5px}.client-preview #previewBenefits li{font-size:13px;padding-left:17px}.client-preview #previewBenefits li:before{width:8px;height:5px;left:1px}.preview-facts{display:flex;flex-wrap:wrap;gap:6px;padding-top:2px}.preview-facts span{background:#fff;color:#1d1d1f;border-radius:8px;padding:5px 9px;font-size:12px;font-weight:650;line-height:1.35}.client-preview[data-preview-theme=dark] .preview-facts span{background:#101012;color:#f5f5f7}.client-preview .client-risk{font-size:11px;line-height:1.4;font-weight:500;min-height:0;padding:0;border:0;color:var(--pc-muted)}.client-preview .client-action{border-radius:12px;font-size:14px;min-height:44px}.preview-terms{font-size:12px;color:var(--pc-muted)}@media(max-width:600px){.client-preview{padding:18px}}
 </style>
 </head>
 <body>
@@ -525,7 +526,7 @@ function storefrontSheet(item, autoStart=false) {
   sheet("Карточка · "+item.name, `
     <div class="studio-editor"><section class="studio-fields" aria-label="Редактирование карточки"><h3>Подготовка карточки</h3>
     <div class="infobox" style="margin:0 0 12px"><b>${esc(item.name)}</b><div>${esc(item.category)} · ${esc(item.platform||"")} · №${item.id}</div><div>Данные CRM уже привязаны к карточке. Повторно вводить их не нужно.</div></div>
-    <div class="research-panel"><label for="publicRkoUrl">Ссылка на оффер в RKO Group</label><input id="publicRkoUrl" type="text" maxlength="1024" placeholder="https://rko-group.ru/lk/offer/…" value="${esc(item.rko_url||"")}"><div class="studio-tools"><button class="btn" id="publicSuggest">Подготовить карточку</button></div><div class="lsub" style="white-space:normal">Вставьте ссылку. Название, описание, преимущества, требования ЦД и логотип подбираются автоматически.</div><div class="infobox" id="publicSuggestNotice" role="status" aria-live="polite" hidden></div><div id="autoSummary" class="lsub" role="status" style="white-space:pre-line"></div></div><details class="offer-advanced" id="publicAdvanced"><summary>Дополнительные настройки и источники</summary><div id="publicSourceEvidence" hidden></div><div class="studio-tools"><button class="btn ghost" id="publicResearch">Найти условия</button><button class="btn ghost" id="publicConcise">Выделить главное для клиента</button></div>
+    <div class="research-panel"><label for="publicRkoUrl">Ссылка на оффер в RKO Group</label><input id="publicRkoUrl" type="text" maxlength="1024" placeholder="https://rko-group.ru/lk/offer/…" value="${esc(item.rko_url||"")}"><div class="studio-tools"><button class="btn" id="publicSuggest">${item.has_card||item.published?"Пересобрать карточку":"Подготовить карточку"}</button></div><div class="lsub" style="white-space:normal">Вставьте ссылку. Название, описание, преимущества, требования ЦД и логотип подбираются автоматически.</div><div class="infobox" id="publicSuggestNotice" role="status" aria-live="polite" hidden></div><div id="autoSummary" class="lsub" role="status" style="white-space:pre-line"></div></div><details class="offer-advanced" id="publicAdvanced"><summary>Дополнительные настройки и источники</summary><div id="publicSourceEvidence" hidden></div><div class="studio-tools"><button class="btn ghost" id="publicResearch">Найти условия</button><button class="btn ghost" id="publicConcise">Выделить главное для клиента</button></div>
     <div class="destination-panel"><h3>02 · Как клиент оформит продукт</h3>
     <label for="publicClientUrl">Реферальная ссылка для клиента</label><input id="publicClientUrl" type="url" maxlength="2048" placeholder="Вставьте ссылку для оформления https://…" value="${esc(item.client_url||item.crm_client_url||"")}">
     <div id="clientLinkHelp" class="lsub" role="status" style="white-space:normal">Это отдельная ссылка для кнопки на сайте.</div>
@@ -546,7 +547,7 @@ function storefrontSheet(item, autoStart=false) {
       <div class="client-preview" id="publicPreview" aria-label="Предпросмотр карточки" data-preview-theme="${document.documentElement.dataset.uiTheme==="dark"?"dark":"light"}">
         <div class="client-head"><div class="client-icon" id="previewIcon" aria-hidden="true"></div><div class="client-meta"><div class="client-provider" id="previewProvider"></div><div class="client-category">${esc(item.category)}</div></div></div>
         <h3 id="previewTitle"></h3><p id="previewDescription"></p><ul id="previewBenefits"></ul>
-        <div id="previewLoan" class="infobox" hidden style="white-space:pre-line"></div><details id="previewTerms"><summary>Условия и ограничения</summary><p id="previewConditions"></p></details><div id="previewRisk" class="client-risk" hidden>Оценивайте свои финансовые возможности и риски.</div>
+        <div id="previewLoan" class="preview-facts" hidden></div><div id="previewTerms" hidden class="preview-terms"><span id="previewConditions" hidden></span><span>Подробные условия — в окне оформления</span></div><div id="previewRisk" class="client-risk" hidden>Оценивайте свои финансовые возможности и риски.</div>
         <div id="previewAction" class="client-action"></div><small id="previewRoute"></small>
       </div><div class="lsub" style="white-space:normal;margin-top:8px">Так карточка будет выглядеть в каталоге. В предпросмотре переход отключён.</div>
       <div id="publicReadiness" class="infobox" role="status" aria-live="polite"></div>
@@ -558,7 +559,7 @@ function storefrontSheet(item, autoStart=false) {
       let conciseSuggestion=null;
       let conciseSnapshot="";
       const copySnapshot=()=>JSON.stringify([val("publicRkoUrl"),val("publicTitle"),val("publicProvider"),val("publicDescription"),val("publicBenefits"),val("publicConditions"),val("publicSource")]);
-      let verifiedRkoUrl=item.rko_url||"", autoTracking=false, autoTimer=null, retryAuto=false;
+      let verifiedRkoUrl=item.rko_url||"", autoTracking=false, autoTimer=null, retryAuto=false, generating=false;
       function directLinkOK(){try{const u=new URL(val("publicClientUrl"));return u.protocol==="https:"&&!!u.hostname&&!u.username&&!u.password&&!(["rko-group.ru","www.rko-group.ru"].includes(u.hostname)&&/^\/(lk|api|spec)/i.test(u.pathname));}catch{return false;}}
       const preview=$("#publicPreview");
       if($("#enableTracking"))$("#enableTracking").onclick=()=>confirmDo("Подключить отдельный постбэк статусов для сохранённого оффера RKO? Другие постбэки не изменятся.",async()=>{
@@ -591,21 +592,22 @@ function storefrontSheet(item, autoStart=false) {
       function updatePreview() {
         $("#previewProvider").textContent=val("publicProvider");
         const icon=$("#previewIcon");
-        if($("#publicLogo").checked&&logoData){const img=document.createElement("img");img.src=logoData;img.alt="";icon.replaceChildren(img);}else{icon.textContent=Array.from(val("publicTitle")||"Ф")[0].toUpperCase();}
+        if($("#publicLogo").checked&&logoData){const img=document.createElement("img");img.src=logoData;img.alt="";icon.replaceChildren(img);}else{icon.textContent=Array.from(val("publicProvider")||val("publicTitle")||"Ф")[0].toUpperCase();}
         $("#previewTitle").textContent=val("publicTitle")||"Название продукта";
         $("#previewDescription").textContent=val("publicDescription")||"Добавьте описание для клиента.";
         const benefits=val("publicBenefits").split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
-        $("#previewBenefits").replaceChildren(...benefits.slice(0,5).map(value=>{const li=document.createElement("li");li.textContent=value;return li;}));
+        $("#previewBenefits").replaceChildren(...benefits.slice(0,4).map(value=>{const li=document.createElement("li");li.textContent=value;return li;}));
         $("#previewBenefits").hidden=!benefits.length;
         const loan=loanRead(), loanPreview=$("#previewLoan");
         loanPreview.hidden=!loan;
-        if(loan){const lines=["Требования к клиенту и предложению"];if(loan.borrower)lines.push(loan.borrower);if(loan.new_customer==="required")lines.push("Предложение для новых клиентов");const accountLabels={no_active_account:"Нет действующего счёта в этом банке",no_active_card:"Нет действующей карты этого банка",never_account:"Ранее не открывал счёт в этом банке",never_card:"Ранее не оформлял карту этого банка"};if(accountLabels[loan.account_rule])lines.push(accountLabels[loan.account_rule]);if(loan.min_amount)lines.push("Минимальная сумма по предложению: "+loan.min_amount.toLocaleString("ru-RU")+" ₽");if(loan.min_days)lines.push("Минимальный срок по предложению: "+loan.min_days+" дн.");if(loan.offer_notes)lines.push(loan.offer_notes);lines.push("Перед переходом клиент подтверждает, что ознакомился с условиями.");if(!loan.reviewed)lines.push("Черновик: требования ещё не подтверждены.");loanPreview.textContent=lines.join("\n");}
+        loanPreview.replaceChildren();
+        if(loan){const facts=[];if(loan.new_customer==="required")facts.push("Новый клиент");const accountLabels={no_active_account:"Нет действующего счёта в банке",no_active_card:"Нет действующей карты банка",never_account:"Ранее не открывали счёт в банке",never_card:"Ранее не оформляли карту банка"};if(accountLabels[loan.account_rule])facts.push(accountLabels[loan.account_rule]);if(item.is_loan&&loan.min_amount)facts.push("Сумма предложения: от "+loan.min_amount.toLocaleString("ru-RU")+" ₽");if(item.is_loan&&loan.min_days)facts.push("Срок предложения: от "+loan.min_days+" дн.");for(const fact of facts.slice(0,4)){const el=document.createElement("span");el.textContent=fact;loanPreview.append(el);}if(!facts.length&&(loan.borrower||loan.offer_notes)){const el=document.createElement("small");el.textContent="Есть требования к участию";loanPreview.append(el);}loanPreview.hidden=!loanPreview.children.length;}
         $("#previewConditions").textContent=val("publicConditions");
-        $("#previewTerms").hidden=!val("publicConditions");
+        $("#previewTerms").hidden=true;
         $("#previewRisk").hidden=!/мфо|микрозайм|за[её]м|займ|кредит/i.test(item.category+" "+val("publicTitle"))||/регистрац|рко|расч[её]тн/i.test(item.category);
         const mode=modeNow();
-        $("#previewAction").textContent=mode==="direct"?"Перейти к оформлению ↗":"Обсудить с менеджером ↗";
-        $("#previewRoute").textContent=mode==="direct"?"Переход на сайт оформления":"Переход в Telegram";
+        $("#previewAction").textContent=mode==="direct"?"Перейти к оформлению ↗":"Подробнее ↗";
+        $("#previewRoute").textContent="";$("#previewRoute").hidden=true;
         $("#clientLinkHelp").textContent=directLinkOK()?(mode==="direct"?"Кнопка «Перейти к оформлению» ведёт на "+new URL(val("publicClientUrl")).hostname+".":"Ссылка сохранится. Сейчас выбрано обращение через менеджера."):"Вставьте действительную HTTPS-ссылку для клиента. Не ссылку на оффер в кабинете RKO.";
         $("#previewAction").classList.toggle("direct",mode==="direct");
         const issues=[];
@@ -651,6 +653,7 @@ function storefrontSheet(item, autoStart=false) {
         reader.readAsDataURL(file);
       };
       async function save(published) {
+        if(generating)return;
         const description = val("publicDescription");
         const public_title = val("publicTitle");
         const provider = val("publicProvider");
@@ -693,10 +696,10 @@ function storefrontSheet(item, autoStart=false) {
         });
       };
       $("#publicSuggest").onclick=async()=>{
-        const button=$("#publicSuggest");if(button.disabled)return;button.disabled=true;$("#publicPublish").disabled=true;$("#publicSave").disabled=true;
+        const button=$("#publicSuggest");if(button.disabled)return;clearTimeout(autoTimer);retryAuto=false;generating=true;button.disabled=true;$("#publicPublish").disabled=true;$("#publicSave").disabled=true;
         conciseSuggestion=null;$("#publicConcise").disabled=true;
         const fieldMap=[["publicTitle","public_title"],["publicProvider","provider"],["publicDescription","description"],["publicConditions","conditions"],["publicSource","source_url"]];
-        const snapshot=()=>JSON.stringify([...fieldMap.map(x=>val(x[0])),val("publicBenefits"),val("publicRkoUrl"),val("publicClientUrl"),modeNow(),loanRead()]);
+        const snapshot=()=>val("publicRkoUrl").trim();
         const before=snapshot(), note=$("#publicSuggestNotice"), evidence=$("#publicSourceEvidence");
         $("#autoSummary").textContent="";autoTracking=false;
         note.hidden=false;note.textContent="Получаем сведения из RKO и официальных источников…";
@@ -705,7 +708,7 @@ function storefrontSheet(item, autoStart=false) {
         try{
           const suggested=await api("/api/storefront/"+item.id+"/suggest","POST",{rko_url:val("publicRkoUrl"),include_logo:!logoData&&logoVersion===0,automatic:true});
           if(!button.isConnected||!$("#ov").classList.contains("open"))return;
-          if(before!==snapshot()){note.textContent="Поля изменились во время проверки; запустите её повторно.";return;}
+          if(before!==snapshot()){note.textContent="Ссылка изменилась. Подготовим актуальный оффер.";retryAuto=true;return;}
           if(suggested.rko_evidence){
             const details=document.createElement("details");details.className="research-evidence";
             const summary=document.createElement("summary");summary.textContent="Данные RKO · "+(suggested.rko_title||"Оффер");details.append(summary);
@@ -750,7 +753,7 @@ function storefrontSheet(item, autoStart=false) {
             note.textContent="Карточка подготовлена автоматически. Проверьте предпросмотр и опубликуйте при необходимости."+(suggested.auto_missing?.length?" Неподтверждённые сведения перечислены ниже.":"");
           };
           apply();
-        }catch(e){if(button.isConnected)note.textContent=e.message;}finally{button.disabled=false;button.textContent="Обновить карточку";if(button.isConnected){$("#publicConcise").disabled=false;$("#publicPublish").disabled=false;$("#publicSave").disabled=false;if(retryAuto){retryAuto=false;button.click();}}}
+        }catch(e){if(button.isConnected)note.textContent=e.message;}finally{button.disabled=false;button.textContent="Пересобрать карточку";generating=false;if(button.isConnected){$("#publicConcise").disabled=false;$("#publicPublish").disabled=false;$("#publicSave").disabled=false;if(retryAuto){retryAuto=false;button.click();}}}
       };
       $("#publicSave").onclick = () => item.published?confirmDo("Скрыть карточку с сайта?",()=>save(false)):save(false);
       $("#publicPublish").onclick = () => confirmDo("Проверили готовую карточку, условия предложения и право на публикацию? Неподтверждённые данные не будут выдуманы.", () => save(true));
@@ -767,6 +770,7 @@ function renderOffers() {
   const quick=storefront.querySelector("#quickRkoUrl"),quickButton=storefront.querySelector("#quickRkoPrepare"),quickNotice=storefront.querySelector("#quickRkoNotice");let quickTimer;
   quickButton.onclick=async()=>{
     if(quickButton.disabled)return;
+    clearTimeout(quickTimer);
     const url=quick.value.trim();if(!url){quick.focus();return;}
     quickButton.disabled=true;quickNotice.textContent="Получаем оффер из RKO…";
     try{
@@ -775,7 +779,7 @@ function renderOffers() {
       if(!quick.isConnected||quick.value.trim()!==url)return;
       S.offers=await api("/api/offers");
       if(!quick.isConnected||quick.value.trim()!==url)return;
-      quickNotice.textContent="Оффер найден.";
+      quickNotice.textContent="Оффер найден. Можно пересобрать по той же ссылке.";
       storefrontSheet({...item,rko_url:data.rko_url},true);
     }catch(e){if(quick.isConnected)quickNotice.textContent=e.message;}finally{quickButton.disabled=false;}
   };
