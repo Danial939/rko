@@ -16,10 +16,10 @@ class AnalyticsTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_source_from_telegram_start(self):
         message = SimpleNamespace(text="/start offer_12_threads", answer=AsyncMock())
-        with patch.object(client_bot, "published_offer", AsyncMock(return_value=SimpleNamespace(name="Test"))):
+        with patch.object(client_bot, "published_offer", AsyncMock(return_value=SimpleNamespace(name="Test",description="Test product",benefits=[],conditions="",check={},loan=False,digest="0123456789ab"))):
             await client_bot.start(message)
         keyboard = message.answer.call_args.kwargs["reply_markup"]
-        self.assertEqual(keyboard.inline_keyboard[0][0].callback_data, "intake:offer_12:threads")
+        self.assertEqual(keyboard.inline_keyboard[0][0].callback_data, "intake:offer_12:threads:0123456789ab")
 
     async def test_aggregate_counts_and_owner_boundary(self):
         engine = create_async_engine("sqlite+aiosqlite:///:memory:")
