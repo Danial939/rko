@@ -10,7 +10,7 @@ from aiohttp import web
 from sqlalchemy import text
 from . import database as db
 from .config import settings
-from . import client_bot, storefront_analytics
+from . import client_bot, storefront_analytics, storefront_loan
 
 CARD_COLUMNS = {
     "public_title": "TEXT NOT NULL DEFAULT ''",
@@ -23,6 +23,7 @@ CARD_COLUMNS = {
     "client_url": "TEXT NOT NULL DEFAULT ''",
     "rko_uuid": "TEXT NOT NULL DEFAULT ''",
     "public_logo_data": "TEXT NOT NULL DEFAULT ''",
+    "loan_check_json": "TEXT NOT NULL DEFAULT '{}'",
 }
 
 
@@ -113,7 +114,7 @@ def effective_client_link(offer, card):
 
 async def rows(owner):
     async with db.Session() as session:
-        result = await session.execute(text("SELECT offer_id, description, mode, published, public_title, provider, benefits_json, conditions, show_logo, source_url, source_checked, client_url, rko_uuid, public_logo_data FROM storefront_offers WHERE owner_id=:owner"), {"owner": owner})
+        result = await session.execute(text("SELECT offer_id, description, mode, published, public_title, provider, benefits_json, conditions, show_logo, source_url, source_checked, client_url, rko_uuid, public_logo_data, loan_check_json FROM storefront_offers WHERE owner_id=:owner"), {"owner": owner})
         return {r.offer_id: dict(r._mapping) for r in result}
 
 def publication_issues(offer, card, ready):
@@ -175,6 +176,9 @@ async def admin_detail(request):
         card["source_url"] = suggestion.get("source_url", "")
         card["source_checked"] = suggestion.get("source_checked", "")
         card["mode"] = suggestion["recommended_mode"]
+    if storefront_loan.is_loan(offer.lead_type,offer.name):
+        card["loan_check"] = storefront_loan.stored(saved or {})
+        card["loan_suggestion"] = storefront_loan.suggest(crm_action=getattr(offer,"target_action",""))
     return web.json_response(card, headers={"Cache-Control": "no-store"})
 
 
@@ -358,6 +362,8 @@ async def suggest_card(request):
         result["notice"] = notice + result["notice"]
     from .storefront_sources import concise_card_copy
     result["customer_copy"] = concise_card_copy(result, offer.lead_type)
+    if storefront_loan.is_loan(offer.lead_type,offer.name):
+        result["loan_suggestion"] = storefront_loan.suggest(item,getattr(offer,"target_action",""))
     if include_logo and not card_logo(offer,saved):
         from .storefront_logos import suggest_logo
         from .storefront_sources import advertiser_name
@@ -492,6 +498,10 @@ async def admin_save(request):
     # Explicit public fields only; never derive public claims from private payout or target-action text.
     previous = (await rows(owner)).get(oid, {})
     old = card_fields(previous)
+    try:
+        loan_check = storefront_loan.validate(data.get("loan_check",storefront_loan.stored(previous)))
+    except ValueError as exc:
+        return web.json_response({"error":str(exc)},status=400)
     public_logo_data = data.get("public_logo_data", previous.get("public_logo_data",""))
     if not isinstance(public_logo_data,str) or (public_logo_data and not safe_raster(public_logo_data)):
         return web.json_response({"error":"Логотип должен быть PNG, JPEG или WebP до 300 КБ"},status=400)
@@ -552,15 +562,15 @@ async def admin_save(request):
                 return web.json_response({"error": "Оффер RKO Group не активен"}, status=409)
 
     async with db.engine.begin() as conn:
-        await conn.execute(text("""INSERT INTO storefront_offers (owner_id, offer_id, description, mode, published, public_title, provider, benefits_json, conditions, show_logo, source_url, source_checked, client_url, rko_uuid, public_logo_data)
-            VALUES (:owner, :oid, :description, :mode, :published, :public_title, :provider, :benefits_json, :conditions, :show_logo, :source_url, :source_checked, :client_url, :rko_uuid, :public_logo_data)
+        await conn.execute(text("""INSERT INTO storefront_offers (owner_id, offer_id, description, mode, published, public_title, provider, benefits_json, conditions, show_logo, source_url, source_checked, client_url, rko_uuid, public_logo_data, loan_check_json)
+            VALUES (:owner, :oid, :description, :mode, :published, :public_title, :provider, :benefits_json, :conditions, :show_logo, :source_url, :source_checked, :client_url, :rko_uuid, :public_logo_data, :loan_check_json)
             ON CONFLICT (owner_id, offer_id) DO UPDATE SET description=excluded.description,
             mode=excluded.mode, published=excluded.published, public_title=excluded.public_title, provider=excluded.provider,
             benefits_json=excluded.benefits_json, conditions=excluded.conditions, show_logo=excluded.show_logo,
-            source_url=excluded.source_url, source_checked=excluded.source_checked, client_url=excluded.client_url, rko_uuid=excluded.rko_uuid, public_logo_data=excluded.public_logo_data"""),
+            source_url=excluded.source_url, source_checked=excluded.source_checked, client_url=excluded.client_url, rko_uuid=excluded.rko_uuid, public_logo_data=excluded.public_logo_data, loan_check_json=excluded.loan_check_json"""),
             dict(owner=owner, oid=oid, description=description.strip(), mode=mode, published=published,
                  public_title=fields["public_title"], provider=fields["provider"], benefits_json=json.dumps(fields["benefits"], ensure_ascii=False),
-                 conditions=fields["conditions"], show_logo=fields["show_logo"], source_url=source_url, source_checked=source_checked, client_url=client_url, rko_uuid=rko_uuid, public_logo_data=public_logo_data))
+                 conditions=fields["conditions"], show_logo=fields["show_logo"], source_url=source_url, source_checked=source_checked, client_url=client_url, rko_uuid=rko_uuid, public_logo_data=public_logo_data, loan_check_json=json.dumps(loan_check,ensure_ascii=False)))
     return web.json_response({"ok": True})
 
 async def public_font(request):
@@ -606,7 +616,8 @@ async def public_offers(request):
         result.append({"id": o.id, "name": fields["public_title"] or o.name, "category": o.lead_type,
             "description": p["description"], "mode": p["mode"], "url": url,
             "provider": fields["provider"], "benefits": fields["benefits"], "conditions": fields["conditions"],
-            "logo_url": f"/public/offers/{o.id}/logo" if fields["show_logo"] and card_logo(o,p) else ""})
+            "logo_url": f"/public/offers/{o.id}/logo" if fields["show_logo"] and card_logo(o,p) else "",
+            **({"loan_check":storefront_loan.public(p)} if storefront_loan.is_loan(o.lead_type,o.name) else {})})
     return web.json_response(result, headers={"Cache-Control": "no-store"})
 
 async def preview_logo(request):
