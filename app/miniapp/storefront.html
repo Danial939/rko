@@ -79,7 +79,7 @@ html[data-theme=dark]{color-scheme:dark;--bg:#101012;--surface:#1b1b1e;--card:#2
 
 
 /* Compact catalogue; the detailed confirmation is a separate accessible dialog. */
-.grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));align-items:start}
+.grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));align-items:stretch;grid-auto-rows:1fr}
 .offer{max-width:100%;padding:22px;gap:12px;border:1px solid var(--line);border-radius:22px;min-height:0;box-shadow:none}
 .offer:hover{transform:none;box-shadow:none;border-color:var(--muted)}
 .offer .offer-head{min-height:44px;gap:11px}.offer .offer-icon{width:46px;height:46px;border-radius:12px;font-size:21px}.offer .offer-icon img{width:36px;height:36px;inset:4px}
@@ -87,7 +87,7 @@ html[data-theme=dark]{color-scheme:dark;--bg:#101012;--surface:#1b1b1e;--card:#2
 .offer .benefits{gap:5px}.offer .benefits li{font-size:13px;line-height:1.4;padding-left:17px;display:block}.offer .benefit-text{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.offer .benefits li:before{width:8px;height:5px;left:1px;top:5px}
 .offer-facts{display:flex;flex-wrap:wrap;gap:6px;padding-top:2px}.offer-fact{background:var(--bg);border-radius:8px;padding:5px 9px;font-size:12px;font-weight:650;line-height:1.35;overflow-wrap:anywhere;max-width:100%}
 .offer-requirement-hint{font-size:12px;color:var(--muted)}.offer .risk-note{font-size:11px;line-height:1.4;font-weight:500;min-height:0;padding:0;border:0;color:var(--muted)}
-.offer .cta{font-size:14px;margin-top:3px;min-height:44px;border-radius:12px}
+.offer .cta{font-size:14px;margin-top:auto;min-height:44px;border-radius:12px}.offer .risk-note{margin-top:auto}.offer .risk-note+.cta{margin-top:0}
 .offer-dialog{width:min(540px,calc(100% - 28px));max-width:none;max-height:min(86dvh,780px);margin:auto;padding:0;border:1px solid var(--line);border-radius:24px;background:var(--card);color:var(--ink);font:inherit;box-shadow:var(--shadow);overflow:hidden}
 .offer-dialog::backdrop{background:rgba(0,0,0,.55);backdrop-filter:blur(5px)}
 .offer-dialog-shell{display:flex;flex-direction:column;max-height:min(86dvh,780px);min-height:0}
@@ -100,8 +100,8 @@ html[data-theme=dark]{color-scheme:dark;--bg:#101012;--surface:#1b1b1e;--card:#2
 .offer-dialog-footer{padding:16px 24px 22px;border-top:1px solid var(--line);display:grid;gap:14px}
 .offer-confirmations{display:grid;gap:8px}.offer-confirmations label{display:flex;align-items:flex-start;gap:10px;font-size:13px;line-height:1.45;cursor:pointer}.offer-confirmations input{width:18px;height:18px;flex:none;accent-color:var(--button);margin:1px 0 0}
 .dialog-cta{display:block;text-align:center;padding:12px 16px;min-height:44px;background:var(--button);color:#fff;border-radius:12px;font-size:14px;font-weight:650}.dialog-cta[aria-disabled=true]{opacity:.5;cursor:not-allowed}
-@media(min-width:851px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}.grid:has(>.offer:only-child){grid-template-columns:minmax(0,440px);justify-content:center}.grid:has(>.offer:nth-child(2):last-child){grid-template-columns:repeat(2,minmax(0,440px))}}
-@media(max-width:580px){.grid{grid-template-columns:1fr}.offer{padding:18px}.offer-dialog{border-radius:20px;max-height:90dvh}.offer-dialog-shell{max-height:90dvh}.offer-dialog-head,.offer-dialog-body,.offer-dialog-footer{padding-left:17px;padding-right:17px}.offer-dialog-head h3{font-size:21px}}
+@media(min-width:851px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}.grid:has(>.offer:only-child){grid-template-columns:minmax(0,440px);justify-content:center}.grid:has(>.offer:nth-child(2):last-child){grid-template-columns:repeat(2,minmax(0,440px));justify-content:center}}
+@media(max-width:580px){.grid{grid-template-columns:1fr;grid-auto-rows:auto}.offer{padding:18px}.offer-dialog{border-radius:20px;max-height:90dvh}.offer-dialog-shell{max-height:90dvh}.offer-dialog-head,.offer-dialog-body,.offer-dialog-footer{padding-left:17px;padding-right:17px}.offer-dialog-head h3{font-size:21px}}
 </style></head><body>
 <a class="skip-link" href="#catalogue">К предложениям</a>
 <header class="nav-shell"><nav class="wrap nav" aria-label="Основная навигация">
@@ -254,7 +254,6 @@ function openOffer(x,trigger){
   if(facts.length||notes.length){const section=node("section","dialog-section");section.append(node("h4","","Требования к клиенту"));const ul=node("ul","dialog-requirements");for(const s of [...facts,...notes])ul.append(node("li","",s));section.append(ul);body.append(section);}
   if(x.conditions){const section=node("section","dialog-section");section.append(node("h4","","Условия и ограничения"),node("p","",x.conditions));body.append(section);}
   if(riskProduct(x))body.append(node("p","dialog-risk","Оценивайте свои финансовые возможности и риски."));
-  if(loan&&(cfg.min_amount>0||cfg.min_days>0))body.append(node("p","dialog-muted","Сумма и срок выше относятся к предложению, а не к минимальному тарифу МФО. Выбирайте заём по своим потребностям."));
   const foot=node("footer","offer-dialog-footer"),checks=node("div","offer-confirmations");
   const inputs=[];
   function check(text){const label=node("label"),input=node("input");input.type="checkbox";label.append(input,node("span","",text));checks.append(label);inputs.push(input);}
