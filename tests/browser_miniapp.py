@@ -101,6 +101,8 @@ def main():
                 expect(page.locator("#sx")).to_be_focused()
                 expect(page.locator("#sheetTitle")).to_contain_text("Тестовый оффер 1")
                 expect(page.locator("#publicTitle")).to_have_value("Заём")
+                page.locator("#reuseOfferTitle").click()
+                expect(page.locator("#previewTitle")).to_have_text("Тестовый оффер 1")
                 assert page.locator("#view").evaluate("(el)=>el.inert")
                 page.locator("#publicTitle").fill("Новая карточка")
                 expect(page.locator("#previewTitle")).to_have_text("Новая карточка")
