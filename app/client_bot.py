@@ -83,7 +83,9 @@ def confirmation_text(offer):
 
 def manager_message(product="",offer=None):
     if offer:
-        return ("Здравствуйте! Интересует продукт «"+offer.name+"».\n\n"+
+        core=offer_requirements({k:v for k,v in offer.check.items() if k not in ("borrower","offer_notes")},offer.loan)
+        terms=("Условия участия: "+"; ".join(core)+".\n\n") if core else ""
+        return ("Здравствуйте! Интересует продукт «"+offer.name+"».\n\n"+terms+
                 confirmation_text(offer)+"\n\nПодскажите, пожалуйста, следующий шаг.")
     if product:
         return "Здравствуйте! Интересует «"+product+"». Хочу уточнить требования и условия сотрудничества."
@@ -145,8 +147,7 @@ INTRO = (
 )
 
 async def show_offer(message,offer,key,source):
-    await message.answer(INTRO+"\n\n<b>Вы выбрали</b>\n"+escape(offer.name),
-                         parse_mode="HTML")
+    intro=INTRO+"\n\n<b>Вы выбрали</b>\n"+escape(offer.name)
     # Send the complete saved public terms before the button, in bounded
     # plain-text messages; HTML escaping must not turn a long term into
     # a Telegram 4096-character error.
@@ -158,13 +159,18 @@ async def show_offer(message,offer,key,source):
     if offer.conditions: sections.append("Условия и ограничения\n"+offer.conditions)
     if offer.loan:
         sections.append("Сумма и срок участия не являются минимальным тарифом МФО. Заём необходимо вернуть с учётом всех расходов; он не является заработком. Не оформляйте заём ради вознаграждения.")
-    for section in sections:
-        # Keep each Telegram message below the UTF-16 limit.
-        for start in range(0,len(section),1700):
-            await message.answer(section[start:start+1700],parse_mode=None)
-    await message.answer(
-        confirmation_text(offer)+"\n\nНажимая кнопку, вы передаёте менеджеру свой Telegram-контакт, выбранный продукт и подтверждение. Это не заключение договора и не заявка на заём.",
-        parse_mode=None,reply_markup=consent_keyboard(key,source,offer))
+    consent=confirmation_text(offer)+"\n\nНажимая кнопку, вы передаёте менеджеру свой Telegram-контакт, выбранный продукт и подтверждение. Это не заключение договора и не заявка на заём."
+    keyboard=consent_keyboard(key,source,offer)
+    compact=intro+"\n\n"+escape("\n\n".join(sections))+"\n\n<b>Подтверждение</b>\n"+escape(consent)
+    if len(compact.encode("utf-16-le"))//2<=3900:
+        await message.answer(compact,parse_mode="HTML",reply_markup=keyboard)
+        return
+    await message.answer(intro,parse_mode="HTML")
+    # Long terms are still displayed in full before the confirmation button.
+    content="\n\n".join(sections)
+    for start in range(0,len(content),1700):
+        await message.answer(content[start:start+1700],parse_mode=None)
+    await message.answer(consent,parse_mode=None,reply_markup=keyboard)
 
 @router.message(CommandStart(), F.chat.type == "private")
 async def start(message: Message):
@@ -256,7 +262,7 @@ async def intake(callback: CallbackQuery, owner_bot: Bot, owner_id: int, manager
             await owner_bot.send_message(owner_id,
                 f"Новое обращение\nИмя: {user.full_name}\nTelegram: @{user.username or 'не указан'}\n"
                 f"ID: {user.id}\nПродукт: {product}\nИсточник: {source_label(source)}\n"
-                +("Подтверждение клиента: "+confirmation if confirmation else "Требования: необходимо уточнить"), parse_mode=None)
+                +("Подтверждение клиента: "+confirmation+"\nУсловия участия: "+"; ".join(offer_requirements({k:v for k,v in offer.check.items() if k not in ("borrower","offer_notes")},offer.loan)) if confirmation else "Требования: необходимо уточнить"), parse_mode=None)
         except Exception:
             log.exception("Intake saved; owner notification failed")
 
