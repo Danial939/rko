@@ -40,7 +40,9 @@ def _action_texts(item, crm_action):
     out=[]
     if isinstance(item,dict):
         rate=item.get("user_rate")
-        groups=[item.get("target_actions"), rate.get("actions") if isinstance(rate,dict) else None]
+        # Prefer the account-specific action list over the generic catalog list.
+        custom=rate.get("actions") if isinstance(rate,dict) else None
+        groups=[custom] if isinstance(custom,list) and custom else [item.get("target_actions")]
         for group in groups:
             if not isinstance(group,list):
                 continue
@@ -53,7 +55,10 @@ def _action_texts(item, crm_action):
                     continue
                 target=action.get("target_action",action)
                 if isinstance(target,dict):
-                    s=" ".join(plain(target.get(k),2000) for k in ("title","description")).strip()
+                    parts=[plain(target.get(k),2000) for k in ("title","description")]
+                    if target is not action:
+                        parts.extend(plain(action.get(k),2000) for k in ("description","conditions","requirements"))
+                    s="; ".join(dict.fromkeys(x for x in parts if x)).strip()
                     if s and s not in out:
                         out.append(s)
     if not out and isinstance(crm_action,str) and crm_action.strip():
@@ -72,9 +77,9 @@ def suggest(item=None, crm_action="", loan=True):
     account_periods=set()
     action_notes=set()
     num=r"(\d{1,3}(?:[ \u00a0]\d{3})+|\d{1,7})"
-    minimum=r"(?:от|не менее|минимум)\s*"
+    minimum=r"(?:от|не менее|не меньше|минимум)\s*"
     for value in texts:
-        s=value.casefold().replace("ё","е")
+        s=value.casefold().replace("ё","е").replace("\u202f"," ").replace("\u00a0"," ")
         if not re.search(r"не\s+(?:только\s+)?нов|не\s+перв",s) and re.search(r"нов(?:ый|ого|ому|ым|ые|ых)\s+(?:клиент|заемщик)|перв(?:ый|ого|ом)\s+за[йе]м|ранее\s+не\s+(?:получал|оформлял|брал)",s):
             states.add("required")
         if re.search(r"(?:новые и повторные|новых и повторных|новые и действующие|новых и действующих|повторные клиенты допускаются|не только новые клиенты)",s):
