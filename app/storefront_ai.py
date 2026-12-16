@@ -19,11 +19,18 @@ NEGATIVE = re.compile(r"\bне\s+(?:предостав|доступ|возмож
 QUALIFIER = re.compile(r"\d|[%₽$€]|\b(?:если|при|только|кроме|до|от|после|без|зависит|огранич\w*)\b",re.I)
 # Ordered by usefulness, not by convenience of application.
 FEATURES = (
+    ("account_open",r"бесплатн\w*\s+(?:открыти|открыть|открыва)|(?:открыти|открыть|открыва).{0,55}(?:бесплатн|(?<![\d.,])0\s*(?:руб|₽))","Бесплатное открытие счёта"),
+    ("accounting",r"бухгалтер\w*","Бухгалтерский сервис"),
+    ("acquiring",r"эквайринг|при[её]м\s+платежей","Эквайринг и приём платежей"),
+    ("trial",r"бесплатн\w+\s+(?:пробн|тестов)\w*\s+период|пробн\w+\s+период.{0,70}бесплат","Бесплатный пробный период по условиям тарифа"),
+    ("inactive_fee",r"(?:не\s+взимается|нет|без)\s+плат\w*.{0,100}(?:движени|операци|активност)|(?:при\s+отсутствии|если\s+нет).{0,100}(?:движени|операци).{0,100}(?:плат|комисси)","Без платы за обслуживание при отсутствии операций"),
+    ("support",r"поддержк\w*.{0,55}(?:люди|человек|специалист|персональн\w+\s+менеджер)|(?:люди|человек|специалист|персональн\w+\s+менеджер).{0,55}поддержк","Поддержка специалистами"),
     ("repayment",r"(?:досрочн\w+\s+погашен|погашен\w+\s+досрочно).{0,70}(?:без\s+(?:комисси|штраф)|бесплат)|(?:без\s+(?:комисси|штраф)|бесплат).{0,60}досрочн\w+\s+погашен","Досрочное погашение без комиссии по условиям договора"),
     ("cashback",r"к[еэ]шб[еэ]к|возврат\s+части\s+(?:сумм|покуп)","Кешбэк по условиям программы"),
     ("free_service",r"(?:бесплатн|(?<![\d.,])0\s*₽|(?<![\d.,])0\s*руб).{0,65}обслужив|обслужив.{0,65}(?:бесплатн|(?<![\d.,])0\s*₽|(?<![\d.,])0\s*руб)","Бесплатное обслуживание по условиям тарифа"),
     ("free_issue",r"(?:бесплатн|(?<![\d.,])0\s*₽|(?<![\d.,])0\s*руб).{0,65}выпуск|выпуск.{0,65}(?:бесплатн|(?<![\d.,])0\s*₽|(?<![\d.,])0\s*руб)","Бесплатный выпуск по условиям тарифа"),
     ("discount",r"скидк\w+\s+(?:до|на|при|за|в)|экономия\s+на\s+","Скидки по условиям программы"),
+    ("deposit",r"накопительн\w+\s+сч[её]т|срочн\w+\s+депозит|вклад\w*","Накопительные продукты по отдельным условиям"),
     ("balance",r"процент\w*\s+на\s+остаток|доход\s+на\s+остаток","Доход на остаток по условиям тарифа"),
     ("grace",r"льготн\w+\s+период|беспроцентн\w+\s+период","Льготный период по условиям договора"),
     ("transfer",r"(?:перевод|платеж).{0,65}(?:бесплат|без комисс|0\s*₽)|(?:бесплат|без комисс).{0,65}(?:перевод|платеж)","Переводы или платежи без комиссии по условиям тарифа"),
@@ -110,42 +117,81 @@ def reference_facts(reference):
 # RKO copy is handled locally. Restrict to product/service facts, not private
 # terms, even if they appear in the description field.
 RKO_PRIVATE = re.compile(r"партн[её]р|выплат|вознагражден|целев\w+\s+действ|\bставк\w+\s+за|оплат\w+\s+за|холд|срез|сверк|трафик|лид\w*\b|запрещ|разрешен|внутренн|рекламн\w+\s+материал|конверси|оферт\w+\s+партнер|источник\s+трафика",re.I)
-RKO_KINDS={"cashback","free_service","free_issue","grace","transfer","delivery","registration","account","documents","loan_card","online","app","hours","business","discount","withdrawal","repayment"}
+RKO_KINDS={kind for kind,_,_ in FEATURES}
+# Product blocks can occur after thousands of characters of private instructions.
+# Explicitly distinguish source sections instead of scanning a single prefix.
+PRODUCT_HEAD = re.compile(r"^(?:(?:основные|ключевые|главные)\s+)?(?:информация\s+о\s+продукте|о\s+продукте|описание\s+продукта|преимущества(?:\s+(?:продукта|карты|сервиса|займа|сч[её]та|тарифа|для\s+клиент\w*))?|выгоды\s+для\s+клиент\w*|особенности\s+продукта|характеристики\s+продукта|условия\s+продукта|условия\s+тарифа|тарифы\s+и\s+условия)\s*[:.]?$",re.I)
+PRIVATE_HEAD = re.compile(r"^(?:гео\b|целев\w+\s+действ|исключени\w+\s+из\s+оплат|условия\s+(?:оплаты|выплат|партнер|партнёр|зачета|зачёта)|минимальные\s+требования\s+банка|требования\s+к\s+(?:трафику|лидам|вебмастер)|запрещ|разрешен|источники\s+трафика|статусы\s+заявок|инструкци\w+\s+по\s+процессу|важно\b|помните\b|фрод|сверка|холд|оплата\s+за|вознагражден|рекламн\w+\s+материал|контакты|документы\s+для\s+партнер|ссылки\s+на\s+лендинг)",re.I)
+PRIVATE_LINE = re.compile(r"мотивирован|имитаци|фрод|веб.?мастер|арбитраж|агентск\w+\s+сет|некачественн\w+\s+трафик|конверси|кратн\w+\s+1000|живые\s+оборот|учетн\w+\s+запис|учётн\w+\s+запис|статус\w*\s+заявок|внутренн\w+\s+пользовател",re.I)
+INTERNAL_TITLE = re.compile(r"\s*[\[(](?:коротк\w+\s+форм\w+\s+заявк\w*|коротк\w+\s+форм\w*|длинн\w+\s+форм\w*|внутренн\w+|цд|агентск\w+|партнерск\w+|партнёрск\w+)[^\])]*[\])]",re.I)
+
+def product_lines(raw):
+    if not isinstance(raw,str):
+        return []
+    raw=raw[:120000]
+    # Remove markdown link destinations but keep their visible label.
+    raw=re.sub(r"\[([^\]\n]+)\]\(https?://[^)\n]+\)",r"\1",raw)
+    raw=re.sub(r"https?://\S+","",raw)
+    # A colon may introduce a list on the same line.
+    raw=re.sub(r"(?i)(информация о продукте|преимущества(?: продукта)?|о продукте)\s*:\s*(?=\S)",r"\1:\n",raw)
+    lines=[]
+    for line in raw.splitlines():
+        # Semicolon-separated HTML/plain lists are common; don't split
+        # decimals, amounts, or attached qualifying clauses.
+        for value in re.split(r";\s+(?=(?:[-•]\s*)?[А-ЯЁ])",line):
+            value=clean(re.sub(r"^[#>*•\s]+|[*\x60]","",value)).rstrip(";").strip()
+            value=re.sub(r"^\d{1,2}[.)]\s+","",value)
+            if value: lines.append(value)
+    return lines
+
+def source_product_lines(raw, short=False):
+    lines=product_lines(raw)
+    explicit=any(PRODUCT_HEAD.fullmatch(x) for x in lines)
+    active=short or not explicit
+    for i,line in enumerate(lines):
+        if PRODUCT_HEAD.fullmatch(line):
+            active=True
+            continue
+        if PRIVATE_HEAD.search(line):
+            active=False
+            continue
+        if not active:
+            continue
+        if RKO_PRIVATE.search(line.casefold().replace("ё","е")) or PRIVATE_LINE.search(line):
+            continue
+        if i+1<len(lines) and re.match(r"^(?:при\s|если\s|только\s|для\s+новых|за\s+исключением)",lines[i+1],re.I):
+            next_line=lines[i+1]
+            if RKO_PRIVATE.search(next_line) or PRIVATE_LINE.search(next_line):
+                continue
+            line+=". "+next_line
+        yield line
+
 def rko_product_facts(evidence):
     if not isinstance(evidence,dict):
         return []
     found=[]
-    for field in ("short_description","description"):
-        raw=evidence.get(field,"")
-        if not isinstance(raw,str):
-            continue
-        # Treat complete lines/sentences as a unit, retain the accompanying
-        # restriction. Avoid split headings and whole mixed private paragraphs.
-        lines=[clean(x) for x in raw[:5000].splitlines() if clean(x)]
-        for i,value in enumerate(lines):
-            if i+1<len(lines) and re.match(r"^(?:при\s|если\s|только\s|для\s+новых)",lines[i+1],re.I):
-                value+=". "+lines[i+1]
+    # Read the complete product section first; short descriptions are often
+    # internal naming metadata, not client copy.
+    for field in ("description","short_description"):
+        for value in source_product_lines(evidence.get(field,""),field=="short_description"):
             value=public_line(value)
-            if not value or RKO_PRIVATE.search(value):
+            if not value:
                 continue
             hits=kinds(value)
-            if not hits or hits[0][0] not in RKO_KINDS:
-                continue
-            # RKO numeric promotions must be explicit, not bare headings/rates.
-            if re.search(r"\d|[%₽$€]",value) and not re.search(r"при\s|если\s|только\s|в\s+категори|за\s+покуп|по\s+тариф|в\s+месяц|после\s+одобрен|до\s+\d+\s+дн|руб\w*\s+за\s+месяц|без\s+комисси",value,re.I):
+            # Do not require a fixed list of words near the number: complete
+            # price/fee/discount statements are legitimate product evidence.
+            if not hits and not OTHER.search(value):
                 continue
             if value not in found:
                 found.append(value)
-            if len(found)>=20:
-                return found
-    return found
+    return found[:160]
 
 def make_candidates(facts,local_facts=()):
     result=[]
     seen=set()
     for raw,source in [(x,"rko") for x in local_facts]+[(x,"public") for x in facts]:
         fact=public_line(raw)
-        if not fact or fact.casefold() in seen:
+        if not fact or fact.casefold() in seen or PRIVATE_LINE.search(fact) or (source=="rko" and RKO_PRIVATE.search(fact)):
             continue
         matched=kinds(fact)
         desc=bool(DESCRIPTIVE.search(fact))
@@ -160,15 +206,18 @@ def make_candidates(facts,local_facts=()):
         # passages may only use a neutral predefined label plus the full fact.
         # Keep numeric claims compact enough that the card does not hide a
         # material qualifier behind its line clamp. Put long detail in the dialog.
-        label=clean(fact).rstrip(".") if len(fact)<=88 else (matched[0][2] if matched else "")
+        label=clean(fact).rstrip(".") if len(fact)<=140 else (matched[0][2] if matched else "")
         if not label or len(label)<8:
             continue
         # Avoid letting a generic label claim a different feature (e.g. free
         # service vs free issuance). Long facts are excluded rather than guessed.
-        if len(fact)>88:
-            if not matched or matched[0][0] not in ("cashback","free_service","free_issue","grace","delivery","registration","account","online","transfer","discount","business","loan_card"):
-                continue
+        if len(fact)>140:
+            # Never hide a numeric restriction in a long sentence behind a
+            # generic label. Such facts remain in the owner source preview.
+            continue
         kind=matched[0][0] if matched else ("other" if other else "description")
+        if kind=="account_open" and any(k=="free_service" for k,_,_ in matched):
+            kind="free_service"
         if kind=="service_fee" and not re.search(r"бесплат|без\s+комисси|(?<![\d.,])0\s*(?:₽|руб)|скидк|сниж",fact,re.I):
             continue
         if kind=="loan_card" and not re.search(r"после\s+одобрен|при\s+одобрен",label,re.I):
@@ -186,15 +235,15 @@ def make_candidates(facts,local_facts=()):
     # Cap context cost; retain stronger categories first, and a mix of features.
     by_priority={name:i for i,(name,_,_) in enumerate(FEATURES)}
     # Prefer substantive complete facts over short generic headings; keep the description in context.
-    result.sort(key=lambda c:(by_priority.get(c["kind"],98 if c["kind"]=="other" else -1), c["source"]!="rko", not bool(QUALIFIER.search(c["fact"])), -len(c["fact"])))
+    result.sort(key=lambda c:(c["source"]!="rko", by_priority.get(c["kind"],98 if c["kind"]=="other" else -1), not bool(QUALIFIER.search(c["fact"])), -len(c["fact"])))
     counts={}
     out=[]
     for c in result:
-        if counts.get(c["kind"],0)>=4:
+        if counts.get(c["kind"],0)>=3:
             continue
         counts[c["kind"]]=counts.get(c["kind"],0)+1
         out.append(c)
-        if len(out)>=22:
+        if len(out)>=32:
             break
     return out
 
@@ -212,6 +261,8 @@ def material(candidate):
         if candidate["kind"] in ("online","hours","app","loan_card"):
             return bool(re.search(r"бесплат|без\s+(?:комисси|визита|посещен|госпошлин)|\d+\s*(?:руб|₽|%)",fact,re.I))
         return bool(SPECIFIC.search(fact))
+    if candidate["kind"] in ("deposit","balance"):
+        return False  # separate financial product / incomplete rate disclosure
     if candidate["kind"]=="other":
         return bool(SPECIFIC.search(fact))
     return True
