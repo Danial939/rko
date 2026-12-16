@@ -190,6 +190,20 @@ def merge(source_path: str, target_path: str) -> dict:
                      request["handled_at"] if "handled_at" in request.keys() else None))
                 stats["client_requests_added"] += cur.rowcount
 
+        # Restore anonymous click correlations only for owner-matched remapped leads.
+        if columns(src, "storefront_clicks"):
+            dst.execute("""CREATE TABLE IF NOT EXISTS storefront_clicks (
+                owner_id BIGINT NOT NULL, offer_id INTEGER NOT NULL, click_id TEXT NOT NULL,
+                lead_id INTEGER, source TEXT NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY(owner_id,offer_id,click_id))""")
+            for row in src.execute("SELECT * FROM storefront_clicks"):
+                owner, oid, lid = row["owner_id"], offer_map.get(row["offer_id"]), lead_map.get(row["lead_id"])
+                if oid is None or lid is None or not dst.execute("SELECT 1 FROM leads WHERE id=? AND owner_id=? AND offer_id=?", (lid,owner,oid)).fetchone():
+                    continue
+                dst.execute("""INSERT OR IGNORE INTO storefront_clicks
+                    (owner_id,offer_id,click_id,lead_id,source,created_at) VALUES (?,?,?,?,?,?)""",
+                    (owner,oid,row["click_id"],lid,row["source"],row["created_at"]))
+        # Postback credentials are deployment-specific and are not imported from a separate database.
         # Backup snapshots can overlap: use the maximum daily bucket, not a sum.
         # This preserves historical counts without inflating them on repeated merges.
         if columns(src, "storefront_daily"):

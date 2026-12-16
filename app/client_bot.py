@@ -144,6 +144,11 @@ async def intake(callback: CallbackQuery, owner_bot: Bot, owner_id: int, manager
         return
     try:
         created = await record_request(callback, owner_id, key, source, offer_id, product)
+        if created and offer_id:
+            try:
+                await convert_request(owner_id, callback.id, offer_id)
+            except Exception:
+                log.exception("Intake saved; automatic CRM conversion failed")
     except Exception:
         log.exception("Client intake database write failed")
         await callback.answer("Не удалось сохранить обращение. Попробуйте ещё раз.", show_alert=True)

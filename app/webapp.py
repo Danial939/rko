@@ -15,7 +15,7 @@ from . import database as db
 from .ai import ask_ai
 from .config import settings
 
-STATUSES = ["В работе", "Ожидание выплаты", "Завершен", "Отказ"]
+STATUSES = ["Переход", "В работе", "Ожидание выплаты", "Завершен", "Отказ"]
 NOTE_CATEGORIES = ["ЦД", "Выплаты", "Прочее"]
 PAGE = Path(__file__).parent / "miniapp" / "index.html"
 LEAD_EDITABLE = {"full_name", "status", "due_at", "expense", "payout", "partner_reward", "notes",

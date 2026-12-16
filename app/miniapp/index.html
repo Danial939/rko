@@ -192,7 +192,7 @@ const INIT = tg ? tg.initData : "";
 try{document.documentElement.dataset.uiTheme=localStorage.getItem("bf-mini-theme")||(tg?.colorScheme||"dark");}catch{document.documentElement.dataset.uiTheme=tg?.colorScheme||"dark";}
 document.getElementById("uiTheme").onclick=()=>{const next=document.documentElement.dataset.uiTheme==="dark"?"light":"dark";document.documentElement.dataset.uiTheme=next;try{localStorage.setItem("bf-mini-theme",next);}catch{}};
 
-const STATUSES = ["В работе","Ожидание выплаты","Завершен","Отказ"];
+const STATUSES = ["Переход","В работе","Ожидание выплаты","Завершен","Отказ"];
 const OPEN = new Set(["В работе","Ожидание выплаты"]);
 const SOURCES = ["Threads","Instagram","TikTok","YouTube","Telegram","Сарафанка","Реклама"];
 const BANKS = ["Альфа-Банк","Т-Банк","ВТБ","Сбер","Озон Банк","ПСБ","Райффайзен","Газпромбанк","Открытие","Росбанк","Почта Банк"];
@@ -282,18 +282,19 @@ function hero() {
   const open = S.leads.filter(isOpen);
   const self = open.filter(isSelf).length;
   const clients = new Set(open.map(keyName).filter(Boolean)).size;
+  const transitions = S.leads.filter(x => x.status === "Переход").length;
   const urgent = open.filter(x => x.due_at && inWeek(x)).length;
   const next = open.filter(x => x.due_at).sort((a, b) => new Date(a.due_at) - new Date(b.due_at))[0];
   return `<div class="hero">
     <div class="hl">Заработано</div><div class="big">${money(earned)}</div>
     <div class="hrow"><div>Ожидает выплаты <b>${money(pending)}</b></div><div>Открыто офферов <b>${open.length}</b></div></div>
-    <div class="hint">Клиентов: ${clients}${self ? ` · на себе открыто ${self}` : ""}${urgent ? ` · срочных за 7 дней: ${urgent}` : ""}${next ? ` · ближайший срок: ${esc(next.full_name || "лид")}, ${esc(dueText(next.due_at).t)}` : ""}</div>
+    <div class="hint">Клиентов: ${clients} · переходов без подтверждения: ${transitions}${self ? ` · на себе открыто ${self}` : ""}${urgent ? ` · срочных за 7 дней: ${urgent}` : ""}${next ? ` · ближайший срок: ${esc(next.full_name || "лид")}, ${esc(dueText(next.due_at).t)}` : ""}</div>
   </div>`;
 }
 function leadsList() {
   const q = S.q.toLowerCase();
   return S.leads.filter(x => {
-    if (S.filter === "open" && !isOpen(x)) return false;
+    if (S.filter === "open" && !isOpen(x) && x.status !== "Переход") return false;
     if (S.filter === "urgent" && (!x.due_at || !isOpen(x) || !inWeek(x))) return false;
     if (!["open", "urgent", "all"].includes(S.filter) && x.status !== S.filter) return false;
     return !q || [x.full_name, x.offer, x.platform, x.notes, x.source, x.phone, x.tg_username, x.cards.join(" ")].join(" ").toLowerCase().includes(q);
@@ -536,6 +537,7 @@ function storefrontSheet(item) {
     <label>Описание для клиента</label><textarea id="publicDescription" maxlength="4000" style="min-height:140px">${esc(item.description)}</textarea>
     <label>Преимущества (до 5, по одному на строку)</label><textarea id="publicBenefits" maxlength="704" placeholder="Только подтверждённые преимущества">${esc((item.benefits || []).join("\n"))}</textarea>
     ${item.loan_check?'<div class="brand-panel"><h3>Требования к клиенту и предложению</h3><label for="loanBorrower">Требования поставщика (возраст, документы и др.)</label><textarea id="loanBorrower" maxlength="1000" placeholder="Только подтверждённые требования">'+esc(item.loan_check.borrower||"")+'</textarea><label for="loanNew">Статус клиента для предложения</label><select id="loanNew"><option value="unknown">Не указано / уточнить</option><option value="required">Только новый клиент</option><option value="not_required">Новые и повторные клиенты</option></select><label for="loanAccountRule">Наличие продуктов этого банка</label><select id="loanAccountRule"><option value="">Не указано / не применяется</option><option value="no_active_account">Нет действующего счёта</option><option value="no_active_card">Нет действующей карты</option><option value="never_account">Ранее не открывал счёт</option><option value="never_card">Ранее не оформлял карту</option></select><div id="loanOnly"><label for="loanAmount">Минимальная сумма по ЦД, ₽</label><input id="loanAmount" type="number" min="0" max="1000000" step="1" placeholder="Не указано"><label for="loanDays">Минимальный срок займа по ЦД, дней</label><input id="loanDays" type="number" min="0" max="3650" step="1" placeholder="Не указано"></div><label for="loanOfferNotes">Другие условия предложения (например, точный срок)</label><textarea id="loanOfferNotes" maxlength="500" placeholder="Только подтверждённые условия ЦД">'+esc(item.loan_check.offer_notes||"")+'</textarea><div id="loanHint" class="lsub" role="status">Не путайте условия партнёрского предложения с тарифом поставщика. Если значения отсутствуют в ЦД, оставьте поля пустыми.</div><label style="display:flex;align-items:center;gap:8px"><input id="loanReviewed" type="checkbox"> Я сверил требования с актуальным оффером и условиями поставщика</label></div>':""}
+    ${item.platform==="RKO Group"?'<div class="brand-panel"><h3>Отслеживание заявок RKO</h3><div class="lsub">Переходы по прямой ссылке записываются в Лиды. Для статусов RKO сохраните карточку и подключите лендинг с подтверждённой меткой click_id.</div><label for="trackingLanding">UUID лендинга RKO</label><input id="trackingLanding" maxlength="36" placeholder="UUID лендинга"><button class="btn ghost" type="button" id="enableTracking">Подключить статусы RKO</button><div class="lsub" id="trackingNotice" role="status"></div></div>':""}
     <label>Важные условия и ограничения</label><textarea id="publicConditions" maxlength="2500" placeholder="Тарифы, требования, ограничения">${esc(item.conditions || "")}</textarea>
     <label for="publicSource">Официальный источник условий · только для владельца</label><input id="publicSource" type="url" maxlength="1024" placeholder="https://официальный-сайт/тарифы" value="${esc(item.source_url || "")}"><div class="lsub" id="publicSourceNote" style="white-space:normal">${item.source_checked?"Справка проверена: "+esc(item.source_checked):"Укажите страницу конкретного продукта, а не партнёрскую ставку."}</div><button class="btn ghost" id="openPublicSource" type="button" style="margin-top:8px">Открыть источник</button>
     <div class="brand-panel"><h3>04 · Логотип компании</h3><div class="lsub" id="publicLogoStatus" role="status">${item.logo_available?"Логотип сохранён в "+(item.custom_logo?"карточке витрины":"CRM")+".":"Ищем логотип компании автоматически…"}</div><label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="publicLogo" ${item.logo_available&&(item.show_logo||!item.published)?"checked":""} ${item.logo_available?"":"disabled"}> Показывать логотип на сайте</label><label for="publicLogoFile">Загрузить разрешённый логотип · PNG, JPEG, WebP до 300 КБ</label><input id="publicLogoFile" type="file" accept="image/png,image/jpeg,image/webp"><div class="lsub">Логотип подбирается автоматически. При необходимости можно заменить его файлом. Перед публикацией проверьте право использования.</div></div>
@@ -559,6 +561,12 @@ function storefrontSheet(item) {
       let verifiedRkoUrl=item.rko_url||"";
       function directLinkOK(){try{const u=new URL(val("publicClientUrl"));return u.protocol==="https:"&&!!u.hostname&&!u.username&&!u.password&&!(["rko-group.ru","www.rko-group.ru"].includes(u.hostname)&&/^\/(lk|api|spec)/i.test(u.pathname));}catch{return false;}}
       const preview=$("#publicPreview");
+      if($("#enableTracking"))$("#enableTracking").onclick=()=>confirmDo("Подключить отдельный постбэк статусов для сохранённого оффера RKO? Другие постбэки не изменятся.",async()=>{
+        const button=$("#enableTracking"),notice=$("#trackingNotice");
+        button.disabled=true;notice.textContent="Проверяем ссылку и метки RKO…";
+        try{await api("/api/storefront/"+item.id+"/tracking","POST",{landing_uuid:val("trackingLanding")});notice.textContent="Постбэк настроен. Статусы будут связаны при получении click_id; проверьте реальную конверсию.";}
+        catch(e){notice.textContent=e.message;}finally{button.disabled=false;}
+      });
       const loanRead=()=>item.loan_check?{new_customer:val("loanNew"),min_amount:Number(val("loanAmount")||0),min_days:Number(val("loanDays")||0),borrower:val("loanBorrower"),offer_notes:val("loanOfferNotes"),account_rule:val("loanAccountRule"),reviewed:$("#loanReviewed").checked}:null;
       function fillLoan(s){
         if(!item.loan_check||!s)return;

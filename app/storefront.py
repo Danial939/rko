@@ -10,7 +10,7 @@ from aiohttp import web
 from sqlalchemy import text
 from . import database as db
 from .config import settings
-from . import client_bot, storefront_analytics, storefront_loan
+from . import client_bot, storefront_analytics, storefront_loan, storefront_tracking
 
 CARD_COLUMNS = {
     "public_title": "TEXT NOT NULL DEFAULT ''",
@@ -706,6 +706,7 @@ async def startup(app):
     await init_storefront()
     await client_bot.init_intake()
     await storefront_analytics.init_analytics()
+    await storefront_tracking.init_tracking()
     await prepare_owner_drafts(settings.owner_telegram_id)
     app["enrichment_task"] = asyncio.create_task(auto_enrich(settings.owner_telegram_id))
     app["firecrawl_probe_task"] = asyncio.create_task(probe_firecrawl_once())
@@ -763,5 +764,8 @@ def register(app):
     app.router.add_get("/public/offers", public_offers)
     app.router.add_get("/public/contact", public_contact)
     app.router.add_post("/public/analytics", storefront_analytics.event)
+    app.router.add_post("/public/lead-click", storefront_tracking.click)
+    app.router.add_post("/public/rko-postback", storefront_tracking.postback)
+    app.router.add_post(r"/api/storefront/{id:\d+}/tracking", storefront_tracking.configure)
     app.router.add_get("/api/storefront/analytics", storefront_analytics.report)
     app.router.add_get(r"/public/offers/{id:\d+}/logo", public_logo)
