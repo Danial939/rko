@@ -364,3 +364,66 @@ async def research_official_product(title, category, provider, reference=None):
     if benefits:
         result.update({"provider":name,"source_url":url,"official_benefits":benefits})
     return result
+
+
+
+def concise_card_copy(result, category):
+    """Select short facts from the same product's source evidence.
+
+    Keep conditions, don't use search snippets or partner instructions, and
+    never introduce a promotion, approval probability, price or delivery time.
+    """
+    cat=normalized(category)
+    loan=bool(re.search(r"мфо|микрокредит|микрозайм|заем|займ",cat))
+    card=bool(re.search(r"карт",cat))
+    evidence=result.get("rko_evidence") or {}
+    explicit=[x for x in result.get("benefits",[]) if isinstance(x,str)]
+    explicit+=rko_benefit_candidates(evidence)
+    official=[x for x in result.get("official_evidence",[]) if isinstance(x,str)]
+    short=evidence.get("short_description","")
+    short_lines=short.splitlines() if isinstance(short,str) else []
+    selected=[]
+    details=[]
+    original=str(result.get("conditions") or "")
+    def add(label, source, keep=False):
+        if label in selected or len(selected)>=4:
+            return
+        if keep and source not in original and source not in details:
+            if len(original)+sum(len(x)+1 for x in details)+len(source)+40>2500:
+                return
+            details.append(source)
+        selected.append(label)
+    for raw,allow_generic in [(x,False) for x in official+short_lines]+[(x,True) for x in explicit]:
+        value=" ".join(raw.split()).strip(" .")
+        n=normalized(value)
+        if not 8<=len(value)<=140 or INTERNAL.search(value) or re.search(r"не\s+(?:предостав|доступ|возмож|начисл|включ|явля|осуществ|получ)|недоступ|исключ|не\s+бесплат|без отказ|гарантир",n):
+            continue
+        # A shortened claim must not discard a qualification or a numerical condition.
+        qualified=bool(re.search(r"\d|[%₽$€]|\bесли\b|\bпри\b|только|кроме|зависит|после",n))
+        if loan and re.search(r"заявк.*онлайн|онлайн.*заявк|дистанционн.*оформ",n):
+            add("Заявка онлайн",value,qualified)
+        elif loan and re.search(r"(?:получ|перевод|перечисл|выдач).*на.*карт",n):
+            add("На карту после одобрения",value,qualified)
+        elif card and re.search(r"к[еэ]шб[еэ]к",n) and re.search(r"категори|рубл|покупк|программ",n):
+            add("Кешбэк по условиям программы",value,True)
+        elif card and re.search(r"доставк",n):
+            add("Доставка карты",value,True)
+        elif card and re.search(r"бесплатн.*обслужив|обслужив.*бесплатн",n):
+            add("Бесплатное обслуживание при выполнении условий",value,True)
+        elif allow_generic and not re.search(r"\d|[%₽$€]|мгновен|быстр|срочн|бесплат|без процент|без услов|любу[ю]|лучш|максим|повышен",n) and eligible_public_excerpt(value,100):
+            add(value,value)
+    if not selected:
+        return None
+    conditions=original
+    if details:
+        conditions=(original+"\n\nУточнения из источника:\n"+"\n".join(details)).strip()
+    description=" ".join(str(result.get("description") or "").split())
+    if loan:
+        description="Потребительский заём. Сумма, срок и стоимость зависят от индивидуальных условий договора."
+    elif card:
+        description="Банковская карта для покупок и повседневных расходов."
+        if re.search(r"кредит",cat+" "+normalized(result.get("public_title"))):
+            description="Кредитная карта. Проверьте стоимость кредита и условия погашения."
+    elif len(description)>220:
+        return None
+    return {"description":description,"benefits":selected,"conditions":conditions}
