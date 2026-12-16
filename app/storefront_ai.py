@@ -108,7 +108,7 @@ def reference_facts(reference):
 
 # RKO copy is handled locally. Restrict to product/service facts, not private
 # terms, even if they appear in the description field.
-RKO_PRIVATE = re.compile(r"партн[её]р|выплат|вознагражден|целев\w+\s+действ|ставк\w+\s+за|оплат\w+\s+за|холд|срез|сверк|трафик|лид\w*\b|запрещ|разрешен|внутренн|рекламн\w+\s+материал|конверси|оферт\w+\s+партнер|источник\s+трафика",re.I)
+RKO_PRIVATE = re.compile(r"партн[её]р|выплат|вознагражден|целев\w+\s+действ|\bставк\w+\s+за|оплат\w+\s+за|холд|срез|сверк|трафик|лид\w*\b|запрещ|разрешен|внутренн|рекламн\w+\s+материал|конверси|оферт\w+\s+партнер|источник\s+трафика",re.I)
 RKO_KINDS={"cashback","free_service","free_issue","grace","transfer","delivery","registration","account","documents","loan_card","online","app","hours","business","discount","withdrawal"}
 def rko_product_facts(evidence):
     if not isinstance(evidence,dict):
