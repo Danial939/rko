@@ -272,11 +272,13 @@ def sourced_suggestion(offer, item=None):
     from .storefront_sources import advertiser_name, find_reference, category_reference, bank_identity
     provider = advertiser_name(item) or dict(LOGOS).get(offer.logo_slug or "", "")
     title = str(item.get("title") or "") if item else offer.name
+    from .storefront_auto import product_context
+    context = product_context(offer,item)
     bank = bank_identity(title,provider)
     if bank:
         provider = bank[1]
     suggestion = draft_suggestion(offer, provider)
-    reference = find_reference(title, offer.lead_type, provider) or category_reference(title,offer.lead_type,provider)
+    reference = find_reference(title, context, provider) or category_reference(title,context,provider)
     if reference:
         suggestion.update(reference)
         suggestion["notice"] = "Найдено точное название продукта и справка с официального сайта. Проверьте актуальные тарифы и соответствие партнёрской акции."
@@ -321,6 +323,9 @@ async def suggest_card(request):
             if not ident:
                 catalog, meta = await scan_catalog()
                 matched = match_catalog(offer, [], catalog, meta["complete"])
+                if not matched and automatic:
+                    from .storefront_auto import match_by_referral
+                    matched=await match_by_referral(offer,saved,catalog,meta["complete"])
                 ident = str(matched["uuid"]) if matched else ""
             if ident:
                 data = await offer_detail(ident)
@@ -339,7 +344,10 @@ async def suggest_card(request):
         if not bound and normalized(offer.name)!=normalized(item.get("title")):
             incoming=find_reference(str(item.get("title") or ""),offer.lead_type,advertiser_name(item))
             existing=find_reference(offer.name,offer.lead_type,advertiser_name(item))
-            if not incoming or not existing or incoming["source_url"]!=existing["source_url"]:
+            from .storefront_auto import resolve_client_link
+            referral=effective_client_link(offer,saved)
+            verified=bool(referral and (await resolve_client_link(item,referral))[1])
+            if not verified and (not incoming or not existing or incoming["source_url"]!=existing["source_url"]):
                 return web.json_response({"error":"Ссылка относится к другому названию. Используйте «Добавить по ссылке RKO» в списке офферов, чтобы найти или создать правильную карточку."},status=409)
     result = sourced_suggestion(offer,item)
     if item:
@@ -347,7 +355,9 @@ async def suggest_card(request):
         result["rko_evidence"] = evidence
         result["rko_url"] = "https://rko-group.ru/lk/offer/"+ident
         result["rko_title"] = evidence["title"]
-        reference = find_reference(evidence["title"], offer.lead_type, result["provider"]) or category_reference(evidence["title"],offer.lead_type,result["provider"])
+        from .storefront_auto import product_context
+        context=product_context(offer,item)
+        reference = find_reference(evidence["title"], context, result["provider"]) or category_reference(evidence["title"],context,result["provider"])
         if not reference:
             candidate = rko_candidate(evidence)
             if candidate:
@@ -359,7 +369,7 @@ async def suggest_card(request):
         if reference and reference.get("category_reference"):
             research={"web_sources":[{"url":reference["source_url"],"title":reference["provider"]+" · официальный сайт","description":""}],"web_status":"official_category"}
         else:
-            research = await research_official_product(evidence["title"],offer.lead_type,result["provider"],reference)
+            research = await research_official_product(evidence["title"],context,result["provider"],reference)
         result.update({k:v for k,v in research.items() if k not in ("official_benefits","provider","source_url")})
         if research.get("official_benefits"):
             result["benefits"] = list(dict.fromkeys([*result["benefits"],*research["official_benefits"]]))[:5]
