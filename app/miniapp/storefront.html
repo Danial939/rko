@@ -202,6 +202,7 @@ function addLoanCheck(card,x,link){
   else terms.push("Условия для новых и повторных клиентов уточняйте у поставщика.");
   if(cfg.min_amount>0)terms.push("Минимальная сумма по предложению: "+Number(cfg.min_amount).toLocaleString("ru-RU")+" ₽.");
   if(cfg.min_days>0)terms.push("Минимальный срок по предложению: "+Number(cfg.min_days)+" дн.");
+  if(cfg.offer_notes)terms.push(cfg.offer_notes);
   panel.append(node("p","",terms.join("\n")),node("p","","Это условия предложения, не минимальный тариф кредитора. Витрина может получить партнёрское вознаграждение. Не берите большую сумму или более длительный срок ради предложения."));
   const checks=[];
   function check(text){
@@ -209,7 +210,7 @@ function addLoanCheck(card,x,link){
     label.append(input,node("span","",text));panel.append(label);checks.push(input);
   }
   if(cfg.new_customer==="required")check("Я новый клиент указанного поставщика.");
-  if(cfg.borrower||cfg.min_amount>0||cfg.min_days>0)check("Указанные требования подходят мне и моим планам. Если нет, я могу отказаться от перехода.");
+  if(cfg.borrower||cfg.offer_notes||cfg.min_amount>0||cfg.min_days>0)check("Указанные требования подходят мне и моим планам. Если нет, я могу отказаться от перехода.");
   check("Я ознакомился с указанными требованиями и условиями займа. До подписания проверю полную стоимость, срок, платежи и дополнительные услуги.");
   function sync(){
     const ready=checks.every(input=>input.checked);
