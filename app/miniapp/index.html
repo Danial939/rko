@@ -192,7 +192,7 @@ const INIT = tg ? tg.initData : "";
 try{document.documentElement.dataset.uiTheme=localStorage.getItem("bf-mini-theme")||(tg?.colorScheme||"dark");}catch{document.documentElement.dataset.uiTheme=tg?.colorScheme||"dark";}
 document.getElementById("uiTheme").onclick=()=>{const next=document.documentElement.dataset.uiTheme==="dark"?"light":"dark";document.documentElement.dataset.uiTheme=next;try{localStorage.setItem("bf-mini-theme",next);}catch{}};
 
-const STATUSES = ["В работе","Ожидание выплаты","Завершен","Отказ"];
+const STATUSES = ["Переход","В работе","Ожидание выплаты","Завершен","Отказ"];
 const OPEN = new Set(["В работе","Ожидание выплаты"]);
 const SOURCES = ["Threads","Instagram","TikTok","YouTube","Telegram","Сарафанка","Реклама"];
 const BANKS = ["Альфа-Банк","Т-Банк","ВТБ","Сбер","Озон Банк","ПСБ","Райффайзен","Газпромбанк","Открытие","Росбанк","Почта Банк"];
@@ -282,18 +282,19 @@ function hero() {
   const open = S.leads.filter(isOpen);
   const self = open.filter(isSelf).length;
   const clients = new Set(open.map(keyName).filter(Boolean)).size;
+  const transitions = S.leads.filter(x => x.status === "Переход").length;
   const urgent = open.filter(x => x.due_at && inWeek(x)).length;
   const next = open.filter(x => x.due_at).sort((a, b) => new Date(a.due_at) - new Date(b.due_at))[0];
   return `<div class="hero">
     <div class="hl">Заработано</div><div class="big">${money(earned)}</div>
     <div class="hrow"><div>Ожидает выплаты <b>${money(pending)}</b></div><div>Открыто офферов <b>${open.length}</b></div></div>
-    <div class="hint">Клиентов: ${clients}${self ? ` · на себе открыто ${self}` : ""}${urgent ? ` · срочных за 7 дней: ${urgent}` : ""}${next ? ` · ближайший срок: ${esc(next.full_name || "лид")}, ${esc(dueText(next.due_at).t)}` : ""}</div>
+    <div class="hint">Клиентов: ${clients} · переходов без подтверждения: ${transitions}${self ? ` · на себе открыто ${self}` : ""}${urgent ? ` · срочных за 7 дней: ${urgent}` : ""}${next ? ` · ближайший срок: ${esc(next.full_name || "лид")}, ${esc(dueText(next.due_at).t)}` : ""}</div>
   </div>`;
 }
 function leadsList() {
   const q = S.q.toLowerCase();
   return S.leads.filter(x => {
-    if (S.filter === "open" && !isOpen(x)) return false;
+    if (S.filter === "open" && !isOpen(x) && x.status !== "Переход") return false;
     if (S.filter === "urgent" && (!x.due_at || !isOpen(x) || !inWeek(x))) return false;
     if (!["open", "urgent", "all"].includes(S.filter) && x.status !== S.filter) return false;
     return !q || [x.full_name, x.offer, x.platform, x.notes, x.source, x.phone, x.tg_username, x.cards.join(" ")].join(" ").toLowerCase().includes(q);
