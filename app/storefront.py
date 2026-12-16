@@ -765,5 +765,7 @@ def register(app):
     app.router.add_get("/public/contact", public_contact)
     app.router.add_post("/public/analytics", storefront_analytics.event)
     app.router.add_post("/public/lead-click", storefront_tracking.click)
+    app.router.add_post("/public/rko-postback", storefront_tracking.postback)
+    app.router.add_post(r"/api/storefront/{id:\d+}/tracking", storefront_tracking.configure)
     app.router.add_get("/api/storefront/analytics", storefront_analytics.report)
     app.router.add_get(r"/public/offers/{id:\d+}/logo", public_logo)
