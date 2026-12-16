@@ -535,7 +535,7 @@ function storefrontSheet(item) {
     <label>Банк / поставщик</label><input id="publicProvider" maxlength="100" placeholder="Название банка" value="${esc(item.provider || "")}">
     <label>Описание для клиента</label><textarea id="publicDescription" maxlength="4000" style="min-height:140px">${esc(item.description)}</textarea>
     <label>Преимущества (до 5, по одному на строку)</label><textarea id="publicBenefits" maxlength="704" placeholder="Только подтверждённые преимущества">${esc((item.benefits || []).join("\n"))}</textarea>
-    ${item.loan_check?'<div class="brand-panel"><h3>Требования к заёмщику и предложению МФО</h3><label for="loanBorrower">Требования кредитора (возраст, документы и др.)</label><textarea id="loanBorrower" maxlength="1000" placeholder="Только подтверждённые требования">'+esc(item.loan_check.borrower||"")+'</textarea><label for="loanNew">Статус клиента для предложения</label><select id="loanNew"><option value="unknown">Не указано / уточнить</option><option value="required">Только новый клиент</option><option value="not_required">Новые и повторные клиенты</option></select><label for="loanAmount">Минимальная сумма по ЦД, ₽</label><input id="loanAmount" type="number" min="0" max="1000000" step="1" placeholder="Не указано"><label for="loanDays">Минимальный срок займа по ЦД, дней</label><input id="loanDays" type="number" min="0" max="3650" step="1" placeholder="Не указано"><label for="loanOfferNotes">Другие условия предложения (например, точный срок)</label><textarea id="loanOfferNotes" maxlength="500" placeholder="Только подтверждённые условия ЦД">'+esc(item.loan_check.offer_notes||"")+'</textarea><div id="loanHint" class="lsub" role="status">Не путайте условия акции с тарифом кредитора. Если значения отсутствуют в ЦД, оставьте поля пустыми.</div><label style="display:flex;align-items:center;gap:8px"><input id="loanReviewed" type="checkbox"> Я сверил эти требования с актуальным оффером и условиями МФО</label></div>':""}
+    ${item.loan_check?'<div class="brand-panel"><h3>Требования к клиенту и предложению</h3><label for="loanBorrower">Требования поставщика (возраст, документы и др.)</label><textarea id="loanBorrower" maxlength="1000" placeholder="Только подтверждённые требования">'+esc(item.loan_check.borrower||"")+'</textarea><label for="loanNew">Статус клиента для предложения</label><select id="loanNew"><option value="unknown">Не указано / уточнить</option><option value="required">Только новый клиент</option><option value="not_required">Новые и повторные клиенты</option></select><label for="loanAccountRule">Наличие продуктов этого банка</label><select id="loanAccountRule"><option value="">Не указано / не применяется</option><option value="no_active_account">Нет действующего счёта</option><option value="no_active_card">Нет действующей карты</option><option value="never_account">Ранее не открывал счёт</option><option value="never_card">Ранее не оформлял карту</option></select><div id="loanOnly"><label for="loanAmount">Минимальная сумма по ЦД, ₽</label><input id="loanAmount" type="number" min="0" max="1000000" step="1" placeholder="Не указано"><label for="loanDays">Минимальный срок займа по ЦД, дней</label><input id="loanDays" type="number" min="0" max="3650" step="1" placeholder="Не указано"></div><label for="loanOfferNotes">Другие условия предложения (например, точный срок)</label><textarea id="loanOfferNotes" maxlength="500" placeholder="Только подтверждённые условия ЦД">'+esc(item.loan_check.offer_notes||"")+'</textarea><div id="loanHint" class="lsub" role="status">Не путайте условия партнёрского предложения с тарифом поставщика. Если значения отсутствуют в ЦД, оставьте поля пустыми.</div><label style="display:flex;align-items:center;gap:8px"><input id="loanReviewed" type="checkbox"> Я сверил требования с актуальным оффером и условиями поставщика</label></div>':""}
     <label>Важные условия и ограничения</label><textarea id="publicConditions" maxlength="2500" placeholder="Тарифы, требования, ограничения">${esc(item.conditions || "")}</textarea>
     <label for="publicSource">Официальный источник условий · только для владельца</label><input id="publicSource" type="url" maxlength="1024" placeholder="https://официальный-сайт/тарифы" value="${esc(item.source_url || "")}"><div class="lsub" id="publicSourceNote" style="white-space:normal">${item.source_checked?"Справка проверена: "+esc(item.source_checked):"Укажите страницу конкретного продукта, а не партнёрскую ставку."}</div><button class="btn ghost" id="openPublicSource" type="button" style="margin-top:8px">Открыть источник</button>
     <div class="brand-panel"><h3>04 · Логотип компании</h3><div class="lsub" id="publicLogoStatus" role="status">${item.logo_available?"Логотип сохранён в "+(item.custom_logo?"карточке витрины":"CRM")+".":"Ищем логотип компании автоматически…"}</div><label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="publicLogo" ${item.logo_available&&(item.show_logo||!item.published)?"checked":""} ${item.logo_available?"":"disabled"}> Показывать логотип на сайте</label><label for="publicLogoFile">Загрузить разрешённый логотип · PNG, JPEG, WebP до 300 КБ</label><input id="publicLogoFile" type="file" accept="image/png,image/jpeg,image/webp"><div class="lsub">Логотип подбирается автоматически. При необходимости можно заменить его файлом. Перед публикацией проверьте право использования.</div></div>
@@ -559,23 +559,25 @@ function storefrontSheet(item) {
       let verifiedRkoUrl=item.rko_url||"";
       function directLinkOK(){try{const u=new URL(val("publicClientUrl"));return u.protocol==="https:"&&!!u.hostname&&!u.username&&!u.password&&!(["rko-group.ru","www.rko-group.ru"].includes(u.hostname)&&/^\/(lk|api|spec)/i.test(u.pathname));}catch{return false;}}
       const preview=$("#publicPreview");
-      const loanRead=()=>item.loan_check?{new_customer:val("loanNew"),min_amount:Number(val("loanAmount")||0),min_days:Number(val("loanDays")||0),borrower:val("loanBorrower"),offer_notes:val("loanOfferNotes"),reviewed:$("#loanReviewed").checked}:null;
+      const loanRead=()=>item.loan_check?{new_customer:val("loanNew"),min_amount:Number(val("loanAmount")||0),min_days:Number(val("loanDays")||0),borrower:val("loanBorrower"),offer_notes:val("loanOfferNotes"),account_rule:val("loanAccountRule"),reviewed:$("#loanReviewed").checked}:null;
       function fillLoan(s){
         if(!item.loan_check||!s)return;
         let changed=false, current=loanRead();
-        for(const [key,id] of [["new_customer","loanNew"],["min_amount","loanAmount"],["min_days","loanDays"],["borrower","loanBorrower"],["offer_notes","loanOfferNotes"]]){
+        for(const [key,id] of [["new_customer","loanNew"],["min_amount","loanAmount"],["min_days","loanDays"],["borrower","loanBorrower"],["offer_notes","loanOfferNotes"],["account_rule","loanAccountRule"]]){
           if((!current[key]||current[key]==="unknown")&&s[key]&&s[key]!=="unknown"){$("#"+id).value=s[key];changed=true;}
         }
         if(changed)$("#loanReviewed").checked=false;
         $("#loanHint").textContent=changed?"Найдены требования в ЦД. Сверьте их перед публикацией.":"Новые однозначные требования не найдены; заполните только подтверждённые поля.";
       }
       if(item.loan_check){
+        $("#loanOnly").hidden=!item.is_loan;
+        $("#loanAccountRule").value=item.loan_check.account_rule||"";
         $("#loanNew").value=item.loan_check.new_customer||"unknown";
         $("#loanAmount").value=item.loan_check.min_amount||"";
         $("#loanDays").value=item.loan_check.min_days||"";
         $("#loanReviewed").checked=item.loan_check.reviewed===true;
         if(!item.loan_check.reviewed)fillLoan(item.loan_suggestion);
-        for(const id of ["loanNew","loanAmount","loanDays","loanBorrower","loanOfferNotes"])$("#"+id).addEventListener("input",()=>{$("#loanReviewed").checked=false;updatePreview();});
+        for(const id of ["loanNew","loanAmount","loanDays","loanBorrower","loanOfferNotes","loanAccountRule"])$("#"+id).addEventListener("input",()=>{$("#loanReviewed").checked=false;updatePreview();});
         $("#loanReviewed").addEventListener("change",updatePreview);
       }
       function updatePreview() {
@@ -589,7 +591,7 @@ function storefrontSheet(item) {
         $("#previewBenefits").hidden=!benefits.length;
         const loan=loanRead(), loanPreview=$("#previewLoan");
         loanPreview.hidden=!loan;
-        if(loan){const lines=["Требования к заёмщику и предложению"];if(loan.borrower)lines.push(loan.borrower);if(loan.new_customer==="required")lines.push("Предложение для новых клиентов");if(loan.min_amount)lines.push("Минимальная сумма по предложению: "+loan.min_amount.toLocaleString("ru-RU")+" ₽");if(loan.min_days)lines.push("Минимальный срок по предложению: "+loan.min_days+" дн.");if(loan.offer_notes)lines.push(loan.offer_notes);lines.push("Перед переходом клиент подтверждает, что ознакомился с условиями.");if(!loan.reviewed)lines.push("Черновик: требования ещё не подтверждены.");loanPreview.textContent=lines.join("\n");}
+        if(loan){const lines=["Требования к клиенту и предложению"];if(loan.borrower)lines.push(loan.borrower);if(loan.new_customer==="required")lines.push("Предложение для новых клиентов");const accountLabels={no_active_account:"Нет действующего счёта в этом банке",no_active_card:"Нет действующей карты этого банка",never_account:"Ранее не открывал счёт в этом банке",never_card:"Ранее не оформлял карту этого банка"};if(accountLabels[loan.account_rule])lines.push(accountLabels[loan.account_rule]);if(loan.min_amount)lines.push("Минимальная сумма по предложению: "+loan.min_amount.toLocaleString("ru-RU")+" ₽");if(loan.min_days)lines.push("Минимальный срок по предложению: "+loan.min_days+" дн.");if(loan.offer_notes)lines.push(loan.offer_notes);lines.push("Перед переходом клиент подтверждает, что ознакомился с условиями.");if(!loan.reviewed)lines.push("Черновик: требования ещё не подтверждены.");loanPreview.textContent=lines.join("\n");}
         $("#previewConditions").textContent=val("publicConditions");
         $("#previewTerms").hidden=!val("publicConditions");
         $("#previewRisk").hidden=!/мфо|микрозайм|за[её]м|займ|кредит/i.test(item.category+" "+val("publicTitle"))||/регистрац|рко|расч[её]тн/i.test(item.category);
@@ -599,7 +601,7 @@ function storefrontSheet(item) {
         $("#clientLinkHelp").textContent=directLinkOK()?(mode==="direct"?"Кнопка «Перейти к оформлению» ведёт на "+new URL(val("publicClientUrl")).hostname+".":"Ссылка сохранится. Сейчас выбрано обращение через менеджера."):"Вставьте действительную HTTPS-ссылку для клиента. Не ссылку на оффер в кабинете RKO.";
         $("#previewAction").classList.toggle("direct",mode==="direct");
         const issues=[];
-        if(loan&&!loan.reviewed)issues.push("проверка требований МФО");
+        if(loan&&!loan.reviewed)issues.push("проверка требований предложения");
         if(!val("publicSource")&&!verifiedRkoUrl)issues.push("источник условий");
         if(!val("publicTitle"))issues.push("название");
         if(!val("publicDescription"))issues.push("описание");
@@ -649,7 +651,7 @@ function storefrontSheet(item) {
         const source_url=val("publicSource"), client_url=val("publicClientUrl"), rko_url=val("publicRkoUrl");
         const show_logo = $("#publicLogo").checked, loan_check=loanRead();
         if(loan_check&&(!Number.isInteger(loan_check.min_amount)||!Number.isInteger(loan_check.min_days)||loan_check.min_amount<0||loan_check.min_amount>1000000||loan_check.min_days<0||loan_check.min_days>3650)){toast("Проверьте сумму и срок");return;}
-        if(published&&loan_check&&!loan_check.reviewed){toast("Сверьте требования МФО и отметьте проверку");return;}
+        if(published&&loan_check&&!loan_check.reviewed){toast("Сверьте требования предложения и отметьте проверку");return;}
         if (benefits.length > 5 || benefits.some(x=>x.length>140)) { toast("До 5 преимуществ по 140 символов"); return; }
         const mode = pick("publicMode")[0] === "По ссылке" ? "direct" : "assisted";
         if (published && !public_title) { toast("Добавь отдельное название для витрины"); $("#publicTitle").focus(); return; }

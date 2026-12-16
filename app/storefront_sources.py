@@ -13,6 +13,17 @@ import httpx
 CHECKED = "2026-12-16"
 PROFILES = (
     {
+        "provider": "MoneyMan", "public_title": "Онлайн-заём MoneyMan",
+        "identity": r"\b(?:money[ -]?man|мани[ -]?мен|манимен)\b",
+        "bank": r"\b(?:money[ -]?man|мани[ -]?мен|манимен)\b",
+        "required": "мфо|заем|займ|микрокредит",
+        "excluded": r"залог|авто|ипотек|бизнес|рефинанс|долгосроч|частями",
+        "description": "Потребительский заём с дистанционным оформлением и индивидуальными условиями.",
+        "benefits": ["Подача заявки онлайн", "Заявки принимаются круглосуточно", "Получение на карту при одобрении", "Получение через СБП при одобрении"],
+        "conditions": "Условия для новых и повторных клиентов различаются. Сумма, срок, ставка и полная стоимость определяются договором. Для первого займа льготные условия действуют только при выполнении правил акции. Перед подписанием проверьте ПСК, график платежей и дополнительные услуги. Оценивайте свои финансовые возможности и риски.",
+        "source_url": "https://moneyman.ru/",
+    },
+    {
         "provider": "Boostra", "public_title": "Онлайн-заём Boostra",
         "identity": r"\b(?:boostra|бустра)\b",
         "bank": r"\b(?:boostra|бустра)\b",
@@ -260,6 +271,11 @@ async def find_web_sources(title, provider):
 PUBLIC_LOAN_SITES = (
     (r"быстро[ -]?деньги|bistrodengi", "Быстроденьги", "https://bistrodengi.ru/online/"),
     (r"умные\s+наличные|smartcash", "Умные Наличные", "https://smartcash.ru/"),
+    (r"money[ -]?man|мани[ -]?мен|манимен", "MoneyMan", "https://moneyman.ru/"),
+    (r"миг[ -]?кредит|migcredit", "МигКредит", "https://migcredit.ru/zajmy-onlajn/"),
+    (r"турбо[ -]?займ|turbozaim", "Турбозайм", "https://turbozaim.ru/zaymy/get-loan-card/"),
+    (r"joy[ .-]?money|джой[ -]?мани", "Joymoney", "https://joy.money/how-to-take/"),
+
 )
 
 
@@ -331,7 +347,8 @@ def extract_official_features(markdown, name, category):
         return [], []
     brand=normalized(name).replace("-","").replace(" ","")
     compact=normalized(markdown).replace("-","").replace(" ","")
-    if len(brand)<4 or brand not in compact:
+    aliases = {"moneyman": ("манимен","манимен"), "joymoney": ("джоймани",)}
+    if len(brand)<4 or not any(a in compact for a in (brand,*aliases.get(brand,()))):
         return [], []
     is_loan=bool(re.search(r"мфо|заем|займ|микрокредит",normalized(category)))
     is_card=bool(re.search(r"карт",normalized(category)))
@@ -340,6 +357,8 @@ def extract_official_features(markdown, name, category):
     patterns = (
         (r"(?:оформ(?:ить|ление|ляется)|под(?:ать|ача)|заполн(?:ить|ение))[^.!?\n]{0,80}(?:заявк|заем|займ)[^.!?\n]{0,65}(?:онлайн|дистанционно)|(?:заявк[ауи]|заем|займ)[^.!?\n]{0,55}(?:онлайн|дистанционно)", "Подача заявки онлайн", is_loan),
         (r"(?:перевод|перечисл|получ)[^.!?\n]{0,75}(?:на (?:банковскую |именную )?карту)", "Получение на карту при одобрении и соблюдении условий", is_loan),
+        (r"(?:заявк[^.!?\n]{0,80}(?:круглосуточ|24/7)|круглосуточ[^.!?\n]{0,80}(?:заявк|оформлен))", "Круглосуточный приём заявок", is_loan),
+        (r"(?:получ|перевод|перечисл|выдач|поступ)[^.!?\n]{0,85}(?:через|по)\s+сбп", "Получение через СБП при одобрении", is_loan),
         (r"(?:выбир|выбор|выбрат)[^.!?\n]{0,65}категори[^.!?\n]{0,55}к[еэ]шб[еэ]к|категори[^.!?\n]{0,55}к[еэ]шб[еэ]к[^.!?\n]{0,55}(?:выбир|выбор)", "Выбор категорий кешбэка по условиям программы", is_card),
         (r"(?:управля|управление)[^.!?\n]{0,55}карт[^.!?\n]{0,55}(?:приложени|онлайн)", "Управление картой в приложении или онлайн", is_card),
     )
@@ -372,8 +391,9 @@ async def research_official_product(title, category, provider, reference=None):
     result={"web_sources":[{"url":url,"title":name+" · официальный сайт","description":""}],
             "web_status":"official_extracted" if benefits else "official_no_facts",
             "official_evidence":evidence}
+    result.update({"provider":name,"source_url":url})
     if benefits:
-        result.update({"provider":name,"source_url":url,"official_benefits":benefits})
+        result["official_benefits"]=benefits
     return result
 
 
@@ -413,6 +433,10 @@ def concise_card_copy(result, category):
         qualified=bool(re.search(r"\d|[%₽$€]|\bесли\b|\bпри\b|только|кроме|зависит|после",n))
         if loan and re.search(r"заявк.*онлайн|онлайн.*заявк|дистанционн.*оформ",n):
             add("Заявка онлайн",value,qualified)
+        elif loan and re.search(r"заявк.*круглосуточ|круглосуточ.*заявк",n):
+            add("Заявки 24/7",value,qualified)
+        elif loan and re.search(r"(?:получ|перевод|перечисл|выдач).*сбп",n):
+            add("Через СБП после одобрения",value,True)
         elif loan and re.search(r"(?:получ|перевод|перечисл|выдач).*на.*карт",n):
             add("На карту после одобрения",value,qualified)
         elif card and re.search(r"к[еэ]шб[еэ]к",n) and re.search(r"категори|рубл|покупк|программ",n):

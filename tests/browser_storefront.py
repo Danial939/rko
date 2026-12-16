@@ -201,6 +201,15 @@ def main():
                     check_no_overflow(page)
                     expect(page.locator(".offer")).to_have_count(1)
                     expect(page.locator(".offer")).to_contain_text("Тестовый заём")
+                    state["offers"] = [dict(OFFERS[0],is_loan=False,loan_check={"new_customer":"unknown","account_rule":"no_active_account","offer_notes":"Первая покупка по карте."})]
+                    page.goto(ORIGIN + "/storefront")
+                    expect(page.locator(".loan-check")).to_contain_text("Нет действующего счёта")
+                    expect(page.locator(".loan-check")).not_to_contain_text("условиями займа")
+                    expect(page.locator(".offer .cta")).to_have_attribute("aria-disabled","true")
+                    checks=page.locator(".loan-check input")
+                    expect(checks).to_have_count(3)
+                    for i in range(3): checks.nth(i).check()
+                    expect(page.locator(".offer .cta")).to_have_attribute("href","https://partner.test/card")
                     state["offers"] = OFFERS
                     page.goto(ORIGIN + "/storefront?utm_source=threads")
                     expect(page.locator(".offer")).to_have_count(3)

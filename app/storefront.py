@@ -176,9 +176,9 @@ async def admin_detail(request):
         card["source_url"] = suggestion.get("source_url", "")
         card["source_checked"] = suggestion.get("source_checked", "")
         card["mode"] = suggestion["recommended_mode"]
-    if storefront_loan.is_loan(offer.lead_type,offer.name):
-        card["loan_check"] = storefront_loan.stored(saved or {})
-        card["loan_suggestion"] = storefront_loan.suggest(crm_action=getattr(offer,"target_action",""))
+    card["is_loan"] = storefront_loan.is_loan(offer.lead_type,offer.name)
+    card["loan_check"] = storefront_loan.stored(saved or {})
+    card["loan_suggestion"] = storefront_loan.suggest(crm_action=getattr(offer,"target_action",""),loan=card["is_loan"])
     return web.json_response(card, headers={"Cache-Control": "no-store"})
 
 
@@ -362,10 +362,10 @@ async def suggest_card(request):
         result["notice"] = notice + result["notice"]
     from .storefront_sources import concise_card_copy
     result["customer_copy"] = concise_card_copy(result, offer.lead_type)
-    if storefront_loan.is_loan(offer.lead_type,offer.name):
-        result["loan_suggestion"] = storefront_loan.suggest(item,getattr(offer,"target_action",""))
-        if result.get("source_url")=="https://boostra.ru/" and result.get("provider")=="Boostra":
-            result["loan_suggestion"]["borrower"] = "Возраст от 18 лет, паспорт РФ, телефон и именная банковская карта."
+    is_loan = storefront_loan.is_loan(offer.lead_type,offer.name)
+    result["loan_suggestion"] = storefront_loan.suggest(item,getattr(offer,"target_action",""),loan=is_loan)
+    if is_loan and result.get("source_url")=="https://boostra.ru/" and result.get("provider")=="Boostra":
+        result["loan_suggestion"]["borrower"] = "Возраст от 18 лет, паспорт РФ, телефон и именная банковская карта."
     if include_logo and not card_logo(offer,saved):
         from .storefront_logos import suggest_logo
         from .storefront_sources import advertiser_name
@@ -539,8 +539,8 @@ async def admin_save(request):
         from .storefront_sources import PROFILES, CHECKED
         if any(source_url == p["source_url"] and description.strip() == p["description"] and all(fields[k] == p[k] for k in ("public_title","provider","benefits","conditions")) for p in PROFILES):
             source_checked = CHECKED
-    if published and storefront_loan.is_loan(getattr(offer,"lead_type",""),getattr(offer,"name","")) and not loan_check["reviewed"]:
-        return web.json_response({"error":"Сверьте требования МФО и отметьте проверку"},status=400)
+    if published and (storefront_loan.is_loan(getattr(offer,"lead_type",""),getattr(offer,"name","")) or "loan_check" in data) and not loan_check["reviewed"]:
+        return web.json_response({"error":"Сверьте требования предложения и отметьте проверку"},status=400)
     if published and not fields["public_title"]:
         return web.json_response({"error": "Для публикации нужно отдельное название для клиента"}, status=400)
     if published and not source_url and not rko_uuid:
@@ -621,7 +621,7 @@ async def public_offers(request):
             "description": p["description"], "mode": p["mode"], "url": url,
             "provider": fields["provider"], "benefits": fields["benefits"], "conditions": fields["conditions"],
             "logo_url": f"/public/offers/{o.id}/logo" if fields["show_logo"] and card_logo(o,p) else "",
-            **({"loan_check":storefront_loan.public(p)} if storefront_loan.is_loan(o.lead_type,o.name) else {})})
+            "is_loan":storefront_loan.is_loan(o.lead_type,o.name), "loan_check":storefront_loan.public(p)})
     return web.json_response(result, headers={"Cache-Control": "no-store"})
 
 async def preview_logo(request):

@@ -4,7 +4,7 @@ import re
 from .storefront_sources import plain
 
 LOAN = re.compile(r"мфо|микрозайм|микрокредит|займ|за[её]м", re.I)
-EMPTY = {"new_customer":"unknown","min_amount":0,"min_days":0,"borrower":"","offer_notes":"","reviewed":False}
+EMPTY = {"new_customer":"unknown","min_amount":0,"min_days":0,"borrower":"","offer_notes":"","account_rule":"","reviewed":False}
 
 def is_loan(category, title=""):
     return bool(LOAN.search(str(category or "")+" "+str(title or "")))
@@ -23,6 +23,8 @@ def validate(value):
         raise ValueError("Проверьте требования к заёмщику")
     if not isinstance(result["offer_notes"],str) or len(result["offer_notes"])>500:
         raise ValueError("Проверьте дополнительные условия предложения")
+    if result["account_rule"] not in ("","no_active_account","no_active_card","never_account","never_card"):
+        raise ValueError("Проверьте ограничение по продуктам банка")
     result["offer_notes"]=result["offer_notes"].strip()
     result["borrower"]=result["borrower"].strip()
     return result
@@ -58,7 +60,7 @@ def _action_texts(item, crm_action):
         out.append(plain(crm_action,4000))
     return out
 
-def suggest(item=None, crm_action=""):
+def suggest(item=None, crm_action="", loan=True):
     """Extract explicit minima only; conflicting alternatives require owner review."""
     texts=_action_texts(item,crm_action)
     result=EMPTY.copy()
@@ -66,6 +68,9 @@ def suggest(item=None, crm_action=""):
     days=set()
     exact_days=set()
     states=set()
+    account_rules=set()
+    account_periods=set()
+    action_notes=set()
     num=r"(\d{1,3}(?:[ \u00a0]\d{3})+|\d{1,7})"
     minimum=r"(?:от|не менее|минимум)\s*"
     for value in texts:
@@ -76,6 +81,24 @@ def suggest(item=None, crm_action=""):
             states.add("not_required")
         elif re.search(r"повторн(?:ый|ого|ому|ым|ые|ых)\s+клиент|действующ(?:ий|его|ие|их)\s+клиент",s):
             states.add("ambiguous")
+        # Explicit bank eligibility only, never infer from a generic new-client label.
+        if not loan:
+            for clause in re.split(r"[\n;.!?]",s):
+                if re.search(r"вознагражден|выплат|холд|сверк|срез|кроме|исключ|или|либо|не требуется",clause):
+                    continue
+                period=re.search(r"не\s+(?:имел|открывал|оформлял)\w*\s+(?:действующ\w+\s+|банковск\w+\s+|дебетов\w+\s+|расчетн\w+\s+){0,2}(счет\w*|карт\w*)\s+(?:в\s+банке\s+)?(?:в\s+течение\s+)?(?:последн\w+\s+|предыдущ\w+\s+)?(\d{1,3})\s*(дней|дня|день|месяцев|месяца|месяц|лет|года|год)\b",clause)
+                if period:
+                    obj="счёт" if period.group(1).startswith("счет") else "карту"
+                    account_periods.add("Не иметь "+obj+" этого банка за последние "+period.group(2)+" "+period.group(3)+".")
+                if re.search(r"\bактивация\s+карты\b|\bактивировать\s+карту\b",clause) and not re.search(r"\d|не\s+актив|без\s+актив",clause): action_notes.add("Активация карты предусмотрена условиями предложения.")
+                if re.search(r"\bперв(?:ая|ую)\s+покупк|\bперв(?:ая|ую)\s+оплат",clause) and not re.search(r"\d|не\s+соверш|без\s+покуп",clause): action_notes.add("По условиям предложения требуется первая покупка по карте.")
+                if re.search(r"\d|месяц|год|недел|дн(?:ей|я)|суток|кроме|исключ|или|либо|вознагражден|выплат",clause):
+                    continue
+                if re.search(r"не\s+(?:имел|открывал|оформлял)\w*\s+(?:ранее\s+)?(?:банковск\w+\s+|расчетн\w+\s+|дебетов\w+\s+)?счет",clause): account_rules.add("never_account")
+                elif re.search(r"(?:не\s+иметь|не\s+имеет|не\s+имеющий|нет|отсутствие)\s+(?:действующ\w+\s+|открыт\w+\s+|расчетн\w+\s+|банковск\w+\s+){0,3}счет",clause): account_rules.add("no_active_account")
+                if re.search(r"не\s+(?:имел|оформлял|получал)\w*\s+(?:ранее\s+)?(?:дебетов\w+\s+|банковск\w+\s+)?карт",clause): account_rules.add("never_card")
+                elif re.search(r"(?:не\s+иметь|не\s+имеет|не\s+имеющий|нет|отсутствие)\s+(?:действующ\w+\s+|дебетов\w+\s+|банковск\w+\s+){0,3}карт",clause): account_rules.add("no_active_card")
+            continue
         # Reject negatives and compensation language rather than guess.
         for clause in re.split(r"[\n;.!?]",s):
             if re.search(r"вознагражден|выплат|комисси|холд|сверк|погаш|удерж|не\s+должен|не\s+требуется",clause):
@@ -96,6 +119,10 @@ def suggest(item=None, crm_action=""):
                 n=int(m.group(1))
                 if 0<n<=3650: exact_days.add(n)
     if len(states)==1 and "ambiguous" not in states: result["new_customer"]=next(iter(states))
+    if len(account_rules)==1 and not account_periods: result["account_rule"]=next(iter(account_rules))
+    if not loan and len(texts)==1:
+        notes = (list(account_periods) if len(account_periods)==1 and not account_rules else [])+sorted(action_notes)
+        result["offer_notes"]=" ".join(notes)
     if len(amounts)==1: result["min_amount"]=next(iter(amounts))
     if len(days)==1 and not exact_days: result["min_days"]=next(iter(days))
     if len(exact_days)==1 and not days: result["offer_notes"]="Срок по предложению: "+str(next(iter(exact_days)))+" дн."
