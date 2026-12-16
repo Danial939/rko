@@ -163,6 +163,8 @@ label{font-size:13px;font-weight:550;line-height:1.4}.lcard,.ocard,.pnr,.note{bo
 .offer-advanced{margin:8px 0 12px;color:var(--mut);font-size:13px}.offer-advanced summary{cursor:pointer;min-height:44px;display:list-item;padding:12px 0}
 .offer-economics{display:flex;flex-direction:column;gap:4px;padding:10px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);font-size:12px;color:var(--mut)}.offer-economics strong{color:var(--txt);font-size:16px;font-weight:650;font-variant-numeric:tabular-nums}
 .unified-actions{display:grid;grid-template-columns:minmax(0,.7fr) minmax(0,1.3fr);gap:8px;margin-top:auto}.unified-actions .btn{width:100%;margin:0;min-width:0;padding:10px 8px;white-space:normal}.unified-offer{gap:9px}.offer-publish-box{margin:0 0 14px;padding:16px}.offer-publish-box .btn{width:100%}
+
+.field-heading{display:flex;align-items:baseline;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-top:8px}.field-heading label{margin:0}.inline-action{background:none;border:0;color:var(--blue);font:inherit;font-size:12px;padding:8px 0;min-height:44px;cursor:pointer;text-align:left}
 </style>
 </head>
 <body>
@@ -511,7 +513,7 @@ function storefrontSheet(item) {
     <div class="studio-editor"><section class="studio-fields" aria-label="Редактирование карточки"><h3>01 · Содержание</h3>
     <div class="infobox" style="margin:0 0 12px"><b>${esc(item.name)}</b><div>${esc(item.category)} · ${esc(item.platform||"")} · №${item.id}</div><div>Данные CRM уже привязаны к карточке. Повторно вводить их не нужно.</div></div>
     <div class="studio-tools"><button class="btn" id="publicSuggest">Заполнить из источников</button><button class="btn ghost" id="publicResearch">Найти условия</button></div><div class="infobox" id="publicSuggestNotice" role="status" hidden></div>
-    <label>Название на витрине</label><input id="publicTitle" maxlength="160" placeholder="Например: Дебетовая карта" value="${esc(item.public_title || "")}">
+    <div class="field-heading"><label for="publicTitle">Название на витрине</label><button type="button" class="inline-action" id="reuseOfferTitle">Взять название из CRM</button></div><input id="publicTitle" maxlength="160" placeholder="Например: Дебетовая карта" value="${esc(item.public_title || "")}">
     <label>Банк / поставщик</label><input id="publicProvider" maxlength="100" placeholder="Название банка" value="${esc(item.provider || "")}">
     <label>Описание для клиента</label><textarea id="publicDescription" maxlength="4000" style="min-height:140px">${esc(item.description)}</textarea>
     <label>Преимущества (до 5, по одному на строку)</label><textarea id="publicBenefits" maxlength="704" placeholder="Только подтверждённые преимущества">${esc((item.benefits || []).join("\n"))}</textarea>
@@ -519,6 +521,7 @@ function storefrontSheet(item) {
     <label for="publicSource">Официальный источник условий · только для владельца</label><input id="publicSource" type="url" maxlength="1024" placeholder="https://официальный-сайт/тарифы" value="${esc(item.source_url || "")}"><div class="lsub" id="publicSourceNote" style="white-space:normal">${item.source_checked?"Справка проверена: "+esc(item.source_checked):"Укажите страницу конкретного продукта, а не партнёрскую ставку."}</div><button class="btn ghost" id="openPublicSource" type="button" style="margin-top:8px">Открыть источник</button>
     <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="publicLogo" ${item.show_logo && item.logo_available ? "checked" : ""} ${item.logo_available ? "" : "disabled"}> Показывать логотип из CRM (если разрешено)</label>
     <label>Способ обращения</label>
+    <div class="lsub" style="white-space:normal">${item.direct_available?"Реферальная HTTPS-ссылка уже сохранена в оффере.":"В CRM пока нет действительной HTTPS-ссылки."} ${item.assisted_available?"Можно направить клиента к менеджеру.":""}</div>
     ${chipGroup("publicMode", ["По ссылке", "Через менеджера"], [item.mode === "direct" ? "По ссылке" : "Через менеджера"], false)}
     </section><section class="studio-preview-pane" aria-label="Клиентский вид">
       <div class="preview-controls"><h3>Предпросмотр на сайте</h3><button class="btn ghost" type="button" id="previewTheme">Светлая / тёмная</button></div>
@@ -561,6 +564,7 @@ function storefrontSheet(item) {
       for(const id of ["publicTitle","publicProvider","publicDescription","publicBenefits","publicConditions","publicSource","publicLogo"])$("#"+id).addEventListener("input",updatePreview);
       document.querySelector('.chips2[data-group="publicMode"]').addEventListener("pickchange",updatePreview);
       $("#previewTheme").onclick=()=>preview.dataset.previewTheme=preview.dataset.previewTheme==="dark"?"light":"dark";
+      $("#reuseOfferTitle").onclick=()=>{ $("#publicTitle").value=String(item.name||"").slice(0,160); $("#publicSuggestNotice").hidden=false; $("#publicSuggestNotice").textContent="Название перенесено в черновик. Уберите внутренние пометки перед публикацией."; updatePreview(); };
       $("#publicSource").addEventListener("input",()=>{$("#publicSourceNote").textContent="Ссылка указана вручную; проверьте соответствие условиям продукта.";});
       const openLink=url=>{if(tg&&tg.openLink)tg.openLink(url);else window.open(url,"_blank","noopener,noreferrer");};
       $("#openPublicSource").onclick=()=>{try{const u=new URL(val("publicSource"));if(u.protocol!=="https:"||u.username||u.password)throw Error();openLink(u.href);}catch{toast("Укажите действительную HTTPS-ссылку на источник");}};
