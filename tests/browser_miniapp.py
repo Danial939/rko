@@ -173,6 +173,7 @@ def main():
             publish=page.get_by_role("button",name="Добавить на витрину")
             publish.click()
             expect(page.locator("#sheetTitle")).to_contain_text("Тестовый оффер 12")
+            page.locator("#publicAdvanced summary").first.click()
             page.locator("#publicTitle").fill("Клиентское название")
             page.locator('[data-group="publicMode"] [data-pk="По ссылке"]').click()
             page.locator("#publicClientUrl").fill("https://example.test/customer12")
