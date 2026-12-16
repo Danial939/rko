@@ -128,6 +128,8 @@ def publication_issues(offer, card, ready):
         issues.append("Нет HTTPS-ссылки")
     if card.get("mode", "assisted") == "assisted" and not ready:
         issues.append("Клиентский бот недоступен")
+    if storefront_loan.is_loan(getattr(offer,"lead_type",""),getattr(offer,"name","")) and storefront_loan.participation_conflict(storefront_loan.stored(card)):
+        issues.append("Точный срок оффера несовместим с условиями участия")
     return issues
 
 
@@ -603,7 +605,7 @@ async def admin_save(request):
         loan_check = storefront_loan.validate(data.get("loan_check",storefront_loan.stored(previous)))
     except ValueError as exc:
         return web.json_response({"error":str(exc)},status=400)
-    if storefront_loan.is_loan(offer.lead_type,offer.name):
+    if storefront_loan.is_loan(getattr(offer,"lead_type",""),getattr(offer,"name","")):
         if published and storefront_loan.participation_conflict(loan_check):
             return web.json_response({"error":"Точный срок оффера несовместим с условиями участия (от 5 дней). Проверьте предложение."},status=400)
         loan_check=storefront_loan.participation(loan_check)
