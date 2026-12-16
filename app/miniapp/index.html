@@ -489,18 +489,21 @@ function clientInfo(pickedId) {
 }
 
 /* ---------- офферы ---------- */
+let storefrontOpenGeneration=0;
 async function openStorefrontForOffer(offer,button){
   if(!offer||offer.active===false)return;
+  const generation=++storefrontOpenGeneration;
   const previousDialog=$("#sheet").firstElementChild;
   const wasOpen=$("#ov").classList.contains("open");
   if(button)button.disabled=true;
   try{
     const item=await api("/api/storefront/"+offer.id);
-    if(button&&!button.isConnected)return;
+    if(generation!==storefrontOpenGeneration||(button&&!button.isConnected))return;
     if(wasOpen&&(!$("#ov").classList.contains("open")||$("#sheet").firstElementChild!==previousDialog))return;
     if(!wasOpen&&($("#ov").classList.contains("open")||S.tab!=="offers"))return;
+    if(button){button.disabled=false;button.focus({preventScroll:true});}
     storefrontSheet(item);
-  }catch(e){toast(e.message);}finally{if(button)button.disabled=false;}
+  }catch(e){if(generation===storefrontOpenGeneration)toast(e.message);}finally{if(button)button.disabled=false;}
 }
 
 function storefrontSheet(item) {
@@ -712,7 +715,7 @@ function renderOffers() {
       const advanced=document.createElement("details");advanced.className="offer-advanced";const summary=document.createElement("summary");summary.textContent="Дополнительные действия";advanced.append(summary,tools,reviewNote);tools.append(enrich,review,prepare);out.append(advanced);
       const filters=document.createElement("div");filters.className="studio-filters";
       const search=document.createElement("input");search.type="search";search.placeholder="Название, банк или партнёрка";search.id="oq";search.value=S.oq||"";search.setAttribute("aria-label","Поиск оффера");
-      const filter=document.createElement("select");filter.setAttribute("aria-label","Статус карточки");
+      const filter=document.createElement("select");filter.setAttribute("aria-label","Статус на витрине");
       for(const [value,label] of [["all","Все офферы"],["published","На витрине"],["unpublished","Не на витрине"],["attention","Условия требуют проверки"],["rko_review","RKO: требуют проверки"]]){const opt=document.createElement("option");opt.value=value;opt.textContent=label;filter.append(opt);}filter.value=S.publicFilter||"all";
       const category=document.createElement("select");category.setAttribute("aria-label","Категория карточки");
       for(const name of ["Все категории",...[...new Set(items.map(x=>x.category).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"ru"))]){const opt=document.createElement("option");opt.value=name;opt.textContent=name;category.append(opt);}category.value=S.publicCategory||"Все категории";if(!category.value)category.value="Все категории";
@@ -738,7 +741,7 @@ function renderOffers() {
           const economics=document.createElement("div");economics.className="offer-economics";const reward=document.createElement("span");reward.textContent="Вознаграждение: "+money(item.crm.partner_reward);const margin=document.createElement("strong");margin.textContent=money((item.crm.partner_reward||0)-(item.crm.client_payout||0))+" маржа";economics.append(reward,margin);row.append(head,meta,economics);
           const issues=[...(item.publication_issues||[])];if(!item.source_url)issues.push("Условия требуют источника");if(reviewStates.has(item.id))issues.push(reviewLabels[reviewStates.get(item.id)]||"Статус не подтверждён");
           if(issues.length){const info=document.createElement("div");info.className="lsub";info.textContent=issues.join(" · ");row.append(info);}
-          const actions=document.createElement("div");actions.className="unified-actions";const edit=document.createElement("button");edit.className="btn ghost";edit.textContent="Оффер";edit.setAttribute("aria-label","Редактировать оффер "+item.name);edit.onclick=()=>offerSheet(item.crm);
+          const actions=document.createElement("div");actions.className="unified-actions";const edit=document.createElement("button");edit.className="btn ghost";edit.textContent="Изменить";edit.setAttribute("aria-label","Редактировать оффер "+item.name);edit.onclick=()=>offerSheet(item.crm);
           const publish=document.createElement("button");publish.className="btn "+(item.published?"ghost":"");publish.textContent=item.published?"На витрине · изменить":"Добавить на витрину";publish.onclick=()=>openStorefrontForOffer(item.crm,publish);actions.append(edit,publish);row.append(actions);list.append(row);
         }
         if(pages>1){const prev=document.createElement("button");prev.className="btn ghost";prev.textContent="Назад";prev.disabled=pageNo===1;prev.onclick=()=>{pageNo--;renderList();};const count=document.createElement("span");count.className="lsub";count.textContent=pageNo+" / "+pages;const next=document.createElement("button");next.className="btn ghost";next.textContent="Далее";next.disabled=pageNo===pages;next.onclick=()=>{pageNo++;renderList();};pagination.append(prev,count,next);}
