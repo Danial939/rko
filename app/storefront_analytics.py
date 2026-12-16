@@ -22,7 +22,7 @@ async def init_analytics():
 
 
 async def event(request):
-    from .storefront import rows, safe_url
+    from .storefront import rows, effective_client_link
     from .client_bot import is_ready
     owner = settings.owner_telegram_id
     if not owner or request.content_length is None or request.content_length > 512:
@@ -50,7 +50,7 @@ async def event(request):
         if not row or not row["published"] or not offer or not offer.active:
             raise web.HTTPNotFound()
         if row["mode"] == "direct":
-            if not safe_url(offer.referral_url):
+            if not effective_client_link(offer,row):
                 raise web.HTTPNotFound()
         elif row["mode"] != "assisted" or not is_ready():
             raise web.HTTPNotFound()
