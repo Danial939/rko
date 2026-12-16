@@ -4,9 +4,24 @@ are inferred; confirm the actual campaign and current tariffs before publication
 """
 import re
 from copy import deepcopy
+from html.parser import HTMLParser
+from urllib.parse import urlsplit
+from uuid import UUID
+import os
+import httpx
 
 CHECKED = "2026-12-16"
 PROFILES = (
+    {
+        "provider": "Быстроденьги", "public_title": "Онлайн-заём Быстроденьги",
+        "identity": r"быстро[ -]?деньги|bistrodengi",
+        "bank": r"быстро[ -]?деньги|bistrodengi", "required": "",
+        "excluded": r"залог|авто|ипотек|бизнес",
+        "description": "Потребительский заём с дистанционной подачей заявки. После одобрения возможен перевод на банковскую карту.",
+        "benefits": ["Подача заявки онлайн", "Знакомство с индивидуальными условиями до подписания договора"],
+        "conditions": "Полная стоимость займа по сведениям официального сайта: 0–292% годовых. Конкретная ставка, сумма и срок зависят от договора. Оценивайте свои финансовые возможности и риски.",
+        "source_url": "https://bistrodengi.ru/online/",
+    },
     {
         "provider": "Т-Банк", "public_title": "Дебетовая карта Black",
         "identity": r"\b(?:black|бл[эе]к)\b",
@@ -79,3 +94,106 @@ def advertiser_name(item):
         return ""
     name = advertiser.get("title") or advertiser.get("name")
     return name.strip()[:100] if isinstance(name,str) else ""
+
+
+def rko_offer_uuid(value):
+    """Parse only the canonical partner cabinet route or a bare UUID; no URL fetching."""
+    if not isinstance(value, str) or len(value) > 1024:
+        return ""
+    value = value.strip()
+    try:
+        return str(UUID(value))
+    except ValueError:
+        pass
+    try:
+        u = urlsplit(value)
+        if u.scheme != "https" or u.hostname not in ("rko-group.ru", "www.rko-group.ru") or u.username or u.password or u.port not in (None, 443):
+            return ""
+        m = re.fullmatch(r"/lk/offer/([0-9a-fA-F-]{36})/?", u.path)
+        return str(UUID(m.group(1))) if m else ""
+    except ValueError:
+        return ""
+
+
+class PlainText(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.parts = []
+        self.skip = 0
+
+    def handle_starttag(self, tag, attrs):
+        if tag in ("script", "style", "template"):
+            self.skip += 1
+        elif tag in ("p","br","li","div","h1","h2","h3"):
+            self.parts.append("\n")
+
+    def handle_endtag(self, tag):
+        if tag in ("script", "style", "template"):
+            self.skip = max(0,self.skip-1)
+        elif tag in ("p","li","div","h1","h2","h3"):
+            self.parts.append("\n")
+
+    def handle_data(self, data):
+        if not self.skip:
+            self.parts.append(data)
+
+
+def plain(value, limit=4000):
+    if not isinstance(value,str):
+        return ""
+    p = PlainText()
+    try:
+        p.feed(value[:20000])
+    except ValueError:
+        return ""
+    return "\n".join(" ".join(line.split()) for line in "".join(p.parts).splitlines() if line.strip())[:limit]
+
+
+def rko_evidence(item):
+    """Only content fields of the official detail response; never compensation or target actions."""
+    return {"title":plain(item.get("title"),160),
+            "short_description":plain(item.get("short_description"),1200),
+            "description":plain(item.get("description"),4000)}
+
+
+INTERNAL = re.compile(r"вознагражден|выплат[аы]|партн[её]р|целев[а-я]+ действ|арбитраж|трафик|лид[а-я]*\b|ставк[аи] за|конверси|гарантир|без отказ|одобрим всем|https?://|@\w|паспорт[а-я]*\s*[:№]|\d{5,}",re.I)
+
+
+def rko_candidate(evidence):
+    """Conservative editable candidate; private evidence is not published automatically."""
+    value = evidence.get("short_description","")
+    if len(value)<20 or len(value)>500 or INTERNAL.search(value) or re.search(r"\d|[%₽]",value):
+        return ""
+    return value
+
+
+async def find_web_sources(title, provider):
+    """Optional live search. Only public catalogue product identity goes to Firecrawl."""
+    key = os.environ.get("FIRECRAWL_API_KEY","").strip()
+    if not key:
+        return [], "not_configured"
+    if not title or INTERNAL.search(title) or INTERNAL.search(provider):
+        return [], "identity_unavailable"
+    query = " ".join((provider,title,"официальный сайт условия тарифы"))[:260]
+    try:
+        async with httpx.AsyncClient(timeout=15,follow_redirects=False) as client:
+            response = await client.post("https://api.firecrawl.dev/v2/search",
+                headers={"Authorization":"Bearer "+key},json={"query":query,"limit":5,"sources":[{"type":"web"}]})
+            response.raise_for_status()
+            body = response.json()
+        data = body.get("data",{}) if isinstance(body,dict) else {}
+        entries = data.get("web",[]) if isinstance(data,dict) else []
+        results = []
+        for entry in entries[:5] if isinstance(entries,list) else []:
+            if not isinstance(entry,dict):
+                continue
+            url = entry.get("url","")
+            if not isinstance(url,str) or len(url)>1024:
+                continue
+            u = urlsplit(url)
+            if u.scheme!="https" or not u.hostname or u.username or u.password:
+                continue
+            results.append({"url":url,"title":plain(entry.get("title"),160),"description":plain(entry.get("description"),400)})
+        return results, "found" if results else "empty"
+    except (httpx.HTTPError,ValueError,TypeError):
+        return [], "unavailable"
