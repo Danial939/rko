@@ -62,21 +62,23 @@ def suggest(item=None, crm_action=""):
     minimum=r"(?:от|не менее|минимум)\s*"
     for value in texts:
         s=value.casefold().replace("ё","е")
-        if re.search(r"нов(?:ый|ого|ым|ые|ых)\s+клиент|перв(?:ый|ого|ом)\s+за[йе]м|ранее\s+не\s+(?:получал|оформлял|брал)",s):
+        if not re.search(r"не\s+(?:только\s+)?нов|не\s+перв",s) and re.search(r"нов(?:ый|ого|ым|ые|ых)\s+клиент|перв(?:ый|ого|ом)\s+за[йе]м|ранее\s+не\s+(?:получал|оформлял|брал)",s):
             states.add("required")
         if re.search(r"(?:новые и повторные|новых и повторных|новые и действующие|новых и действующих|повторные клиенты допускаются|не только новые клиенты)",s):
             states.add("not_required")
+        elif re.search(r"повторн(?:ый|ого|ым|ые|ых)\s+клиент|действующ(?:ий|его|ие|их)\s+клиент",s):
+            states.add("ambiguous")
         # Reject negatives and compensation language rather than guess.
         for clause in re.split(r"[\n;.!?]",s):
             if re.search(r"вознагражден|выплат|комисси|холд|сверк|погаш|удерж|не\s+должен|не\s+требуется",clause):
                 continue
-            for m in re.finditer(r"(?:сумм[ауы]\s+(?:за[йе]ма|микрозайма)|за[йе]м[ауы]?|микрозайм)\s*(?:[:—-]\s*)?"+minimum+num+r"\s*(?:руб(?:лей|ля)?\.?|₽|р\b)",clause):
+            for m in re.finditer(r"(?:сумм[ауы]\s+(?:за[йе]ма|микрозайма)|за[йе]м[ауы]?|микрозайм)\s*(?:на\s+сумму\s+)?(?:[:—-]\s*)?"+minimum+num+r"\s*(?:руб(?:лей|ля)?\.?|₽|р\b)",clause):
                 n=int(re.sub(r"\s","",m.group(1)))
                 if 0<n<=1000000: amounts.add(n)
             for m in re.finditer(r"(?:срок(?:ом)?\s+(?:за[йе]ма|микрозайма)|на\s+срок)\s*(?:[:—-]\s*)?"+minimum+r"(\d{1,4})\s*(?:дней|дня|день|суток)\b",clause):
                 n=int(m.group(1))
                 if 0<n<=3650: days.add(n)
-    if len(states)==1: result["new_customer"]=next(iter(states))
+    if len(states)==1 and "ambiguous" not in states: result["new_customer"]=next(iter(states))
     if len(amounts)==1: result["min_amount"]=next(iter(amounts))
     if len(days)==1: result["min_days"]=next(iter(days))
     return result
