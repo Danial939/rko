@@ -54,7 +54,7 @@ def main():
                         route.fulfill(content_type="application/json",body=json.dumps(card,ensure_ascii=False))
                     return
                 values = {"/api/client-requests":{"ready":True,"items":[request_item]}, "/api/leads":[], "/api/notes":[], "/api/offers":OFFERS,
-                          "/api/storefront":cards, "/api/storefront/analytics":ANALYTICS,
+                          "/api/storefront":cards, "/api/storefront/analytics":ANALYTICS, "/api/channel/stats":{"channel":"@bank1r","sources":[{"source":"threads","label":"Threads","invite_link":"https://t.me/+synthetic","clicks":10,"requests":3,"joined":2}]},
                           "/api/rko/drafts":[], "/api/storefront/1/suggest":{"public_title":"Расчётный счёт","description":"Описание из RKO","benefits":["Подача заявки онлайн"],"notice":"Проверьте условия","recommended_mode":"assisted","rko_url":"https://rko-group.ru/lk/offer/42257f58-a38d-4219-9bd6-efc8bee5e80a","rko_title":"Тестовый оффер 1","rko_evidence":{"short_description":"Описание из RKO","description":"Преимущества"},"web_status":"not_configured"}}
                 route.fulfill(status=200 if path in values else 404,content_type="application/json",
                               body=json.dumps(values.get(path,{"error":"Unknown test route"}),ensure_ascii=False))
@@ -77,6 +77,8 @@ def main():
             expect(page.locator("#oq")).to_be_focused()
             page.locator('[data-pane="traffic"]').click()
             expect(page.locator("#storefrontStats")).to_contain_text("Threads")
+            expect(page.locator("#storefrontStats")).to_contain_text("Telegram-канал @bank1r")
+            expect(page.locator("#storefrontStats")).to_contain_text("Переходы: 10 · Заявки: 3 · Вступили: 2")
             expect(page.locator("#crmOffers")).to_be_hidden()
             assert calls.count("/api/storefront/analytics")==1
             page.locator('[data-pane="crm"]').click()
