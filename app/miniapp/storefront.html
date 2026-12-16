@@ -193,25 +193,29 @@ function animateOffers(){
 function addLoanCheck(card,x,link){
   const cfg=x.loan_check;
   if(!cfg||typeof cfg!=="object")return;
+  const loan=x.is_loan===true||(x.is_loan===undefined&&kinds.loan.pattern.test(x.category+" "+x.name));
   const panel=node("section","loan-check");
-  panel.append(node("strong","","Требования к заёмщику и предложению"));
+  panel.append(node("strong","",loan?"Требования к заёмщику и предложению":"Требования к клиенту и предложению"));
   if(cfg.borrower)panel.append(node("p","",cfg.borrower));
   const terms=[];
-  if(cfg.new_customer==="required")terms.push("Предложение для новых клиентов (ранее не получали заём у указанного поставщика).");
+  if(cfg.new_customer==="required")terms.push("Предложение для новых клиентов. Проверьте критерии статуса нового клиента у поставщика.");
   else if(cfg.new_customer==="not_required")terms.push("Предложение доступно новым и повторным клиентам.");
   else terms.push("Условия для новых и повторных клиентов уточняйте у поставщика.");
-  if(cfg.min_amount>0)terms.push("Минимальная сумма по предложению: "+Number(cfg.min_amount).toLocaleString("ru-RU")+" ₽.");
-  if(cfg.min_days>0)terms.push("Минимальный срок по предложению: "+Number(cfg.min_days)+" дн.");
+  const accountLabels={no_active_account:"Нет действующего счёта в этом банке.",no_active_card:"Нет действующей карты этого банка.",never_account:"Ранее не открывали счёт в этом банке.",never_card:"Ранее не оформляли карту этого банка."};
+  if(accountLabels[cfg.account_rule])terms.push(accountLabels[cfg.account_rule]);
+  if(loan&&cfg.min_amount>0)terms.push("Минимальная сумма по предложению: "+Number(cfg.min_amount).toLocaleString("ru-RU")+" ₽.");
+  if(loan&&cfg.min_days>0)terms.push("Минимальный срок по предложению: "+Number(cfg.min_days)+" дн.");
   if(cfg.offer_notes)terms.push(cfg.offer_notes);
-  panel.append(node("p","",terms.join("\n")),node("p","","Это условия предложения, не минимальный тариф кредитора. Витрина может получить партнёрское вознаграждение. Не берите большую сумму или более длительный срок ради предложения."));
+  panel.append(node("p","",terms.join("\n")),node("p","",loan?"Это условия предложения, не минимальный тариф кредитора. Витрина может получить партнёрское вознаграждение. Не берите большую сумму или более длительный срок ради предложения.":"Это условия предложения, а не универсальные правила банка. Витрина может получить партнёрское вознаграждение. Оформляйте только нужный вам продукт."));
   const checks=[];
   function check(text){
     const label=node("label"),input=node("input");input.type="checkbox";
     label.append(input,node("span","",text));panel.append(label);checks.push(input);
   }
   if(cfg.new_customer==="required")check("Я новый клиент указанного поставщика.");
-  if(cfg.borrower||cfg.offer_notes||cfg.min_amount>0||cfg.min_days>0)check("Указанные требования подходят мне и моим планам. Если нет, я могу отказаться от перехода.");
-  check("Я ознакомился с указанными требованиями и условиями займа. До подписания проверю полную стоимость, срок, платежи и дополнительные услуги.");
+  if(accountLabels[cfg.account_rule])check("Я соответствую ограничению: "+accountLabels[cfg.account_rule]);
+  if(cfg.borrower||cfg.offer_notes||(loan&&(cfg.min_amount>0||cfg.min_days>0)))check("Указанные требования подходят мне и моим планам. Если нет, я могу отказаться от перехода.");
+  check(loan?"Я ознакомился с указанными требованиями и условиями займа. До подписания проверю полную стоимость, срок, платежи и дополнительные услуги.":"Я ознакомился с требованиями и проверю тарифы, комиссии и условия договора до оформления.");
   function sync(){
     const ready=checks.every(input=>input.checked);
     if(ready){link.href=destination(x);link.removeAttribute("aria-disabled");}
