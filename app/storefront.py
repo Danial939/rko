@@ -375,7 +375,10 @@ async def suggest_card(request):
         else:
             research = await research_official_product(evidence["title"],context,result["provider"],reference)
         # The full set of verified public facts stays on the server. Never pass raw RKO evidence to the gateway.
-        public_ai_facts=list(dict.fromkeys(research.pop("_public_ai_facts",[])+public_ai_facts))
+        live_facts=research.pop("_public_ai_facts",[])
+        # Prefer current official facts to static reference copy; never merge conflicting tariffs.
+        if live_facts:
+            public_ai_facts=list(dict.fromkeys(live_facts))
         result.update({k:v for k,v in research.items() if k not in ("official_benefits","provider","source_url")})
         if research.get("source_url") and research.get("provider") and not reference:
             result.update(provider=research["provider"],source_url=research["source_url"])
