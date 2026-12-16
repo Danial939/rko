@@ -181,13 +181,24 @@ def main():
                     page.locator(".empty").screenshot(path=str(out / f"consultation-{other}-{width}.png"))
                 if width == 390:
                     assert any(e.get("event") == "view" and e.get("source") == "storefront" for e in state["events"]), state["events"]
-                    state["offers"] = OFFERS + [dict(id=5,name="Тестовый заём",category="МФО",description="Тест",mode="direct",url="https://partner.test/loan")]
+                    state["offers"] = OFFERS + [dict(id=5,name="Тестовый заём",category="МФО",description="Тест",mode="direct",url="https://partner.test/loan",loan_check={"new_customer":"required","min_amount":3000,"min_days":7,"borrower":"Возраст от 18 лет"})]
                     page.goto(ORIGIN + "/storefront")
                     expect(page.locator(".offer")).to_have_count(4)
                     page.locator("[data-kind=loan]").click()
                     expect(page.locator(".offer .risk-note")).to_have_text("Оценивайте свои финансовые возможности и риски.")
                     expect(page.locator(".offer .risk-note")).to_be_visible()
+                    expect(page.locator(".offer .cta")).to_have_attribute("aria-disabled","true")
+                    assert page.locator(".offer .cta").get_attribute("href") is None
+                    checks=page.locator(".loan-check input")
+                    expect(checks).to_have_count(3)
+                    checks.nth(0).check()
+                    checks.nth(1).check()
+                    assert page.locator(".offer .cta").get_attribute("href") is None
+                    checks.nth(2).check()
                     expect(page.locator(".offer .cta")).to_have_attribute("href","https://partner.test/loan")
+                    checks.nth(0).uncheck()
+                    assert page.locator(".offer .cta").get_attribute("href") is None
+                    check_no_overflow(page)
                     expect(page.locator(".offer")).to_have_count(1)
                     expect(page.locator(".offer")).to_contain_text("Тестовый заём")
                     state["offers"] = OFFERS
