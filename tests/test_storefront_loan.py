@@ -14,6 +14,14 @@ class LoanEligibilityTests(unittest.TestCase):
         self.assertEqual(result,loan.EMPTY)
         self.assertEqual(loan.suggest(crm_action="Новый клиент; займ от 3000 руб; займ от 5000 руб")["min_amount"],0)
 
+    def test_common_and_exact_issuance(self):
+        result=loan.suggest(crm_action="Выдача займа новому клиенту на сумму от 3000 рублей сроком от 7 дней")
+        self.assertEqual((result["new_customer"],result["min_amount"],result["min_days"]),("required",3000,7))
+        exact=loan.suggest(crm_action="Займ на 7 дней")
+        self.assertEqual(exact["min_days"],0)
+        self.assertEqual(exact["offer_notes"],"Срок по предложению: 7 дн.")
+        self.assertEqual(loan.suggest(crm_action="Новый клиент; повторный клиент")["new_customer"],"unknown")
+
     def test_public_review_boundary(self):
         value=loan.suggest(crm_action="Новый клиент. Займ от 3000 рублей.")
         import json
