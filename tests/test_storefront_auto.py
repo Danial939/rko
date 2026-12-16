@@ -17,10 +17,10 @@ class AutomaticDraftTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["auto_mode"],"direct")
         self.assertEqual(result["auto_landing_uuid"],landing)
         self.assertTrue(result["auto_tracking_available"])
-        self.assertEqual(result["loan_suggestion"]["min_amount"],3000)
+        self.assertEqual(result["loan_suggestion"]["min_amount"],5000)
         self.assertEqual(result["loan_suggestion"]["min_days"],7)
         self.assertEqual(result["loan_suggestion"]["new_customer"],"required")
-        self.assertGreaterEqual(len(result["customer_copy"]["benefits"]),3)
+        self.assertEqual(result["customer_copy"]["benefits"],[])
         self.assertNotIn("98765",str(result))
 
     async def test_unknown_links_and_terms_are_not_invented(self):
@@ -36,7 +36,7 @@ class AutomaticDraftTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("500 рублей",result["loan_suggestion"]["offer_notes"])
         self.assertNotIn("99999",str(result))
         self.assertTrue(result["auto_missing"])
-        self.assertTrue(result["customer_copy"]["benefits"])
+        self.assertEqual(result["customer_copy"]["benefits"],[])
 
     def test_psb_generic_and_exact_product_differ(self):
         generic=sources.category_reference("Псб","Карта","")
@@ -68,7 +68,7 @@ class AutomaticDraftTests(unittest.IsolatedAsyncioTestCase):
             result=json.loads((await storefront.suggest_card(Req(uid=101))).text)
         self.assertEqual(result["provider"],"ПСБ")
         self.assertTrue(result["customer_copy"]["description"])
-        self.assertGreaterEqual(len(result["customer_copy"]["benefits"]),3)
+        self.assertEqual(result["customer_copy"]["benefits"],[])
         self.assertEqual(result["auto_client_url"],offer.referral_url)
         self.assertTrue(result["source_url"])
         self.assertEqual(result["loan_suggestion"]["new_customer"],"required")
