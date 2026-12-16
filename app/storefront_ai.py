@@ -256,7 +256,10 @@ def make_candidates(facts,local_facts=()):
         result.append({"id":len(result)+1,"kind":kind,"label":label,"fact":fact,"description":description_ok,"source":source})
         seen.add(fact.casefold())
     # Cap context cost; retain stronger categories first, and a mix of features.
-    by_priority={name:i for i,(name,_,_) in enumerate(FEATURES)}
+    # Rank concrete savings before routine or ancillary services. Detection
+    # order is intentionally separate from customer-value order.
+    priorities=("free_service","transfer","cashback","grace","free_issue","account_open","accounting","acquiring","repayment","installments","discount","fee_saving","inactive_fee","trial","tax","cash_management","business","bonus","delivery","registration","support","documents","withdrawal")
+    by_priority={name:i for i,name in enumerate(priorities)}
     # Prefer substantive complete facts over short generic headings; keep the description in context.
     result.sort(key=lambda c:(c["source"]!="rko", not material(c) if c["kind"]!="description" else False, by_priority.get(c["kind"],98 if c["kind"]=="other" else -1), not bool(QUALIFIER.search(c["fact"])), -len(c["fact"])))
     counts={}
