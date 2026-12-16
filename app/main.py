@@ -439,6 +439,46 @@ async def rko_offer(m:Message):
     except Exception as exc:
         await m.answer("Ошибка карточки: "+escape(type(exc).__name__))
 
+@router.message(Command("channel_links"))
+async def cmd_channel_links(m:Message):
+    if not settings.owner_telegram_id or m.from_user.id!=settings.owner_telegram_id or m.chat.type!="private":
+        return
+    from . import channel_attribution as channel
+    if not settings.client_bot_token or settings.client_bot_token==settings.bot_token:
+        await m.answer("Клиентский бот не настроен.")
+        return
+    try:
+        async with Bot(settings.client_bot_token) as client:
+            identity=await client.get_me()
+            if (identity.username or "").lower()!="clientrkobot":
+                raise ValueError("Настроен другой клиентский бот")
+            links=await channel.ensure_links(client,settings.owner_telegram_id)
+        lines=["Приглашения в @bank1r · заявки принимаете вручную."]
+        for source,row in links.items():
+            lines.append(channel.LABELS[source]+": "+row["invite_link"])
+            if settings.webapp_base.startswith("https://"):
+                lines.append("С учётом переходов: "+settings.webapp_base+"/go/channel/"+source)
+        await m.answer("\n\n".join(lines),parse_mode=None,disable_web_page_preview=True)
+    except ValueError as exc:
+        await m.answer(str(exc),parse_mode=None)
+    except Exception as exc:
+        logging.warning("Channel link creation unavailable: %s",type(exc).__name__)
+        await m.answer("Не удалось создать ссылки. Проверьте права @clientrkobot в канале и повторите /channel_links.")
+
+
+@router.message(Command("channel_stats"))
+async def cmd_channel_stats(m:Message):
+    if not settings.owner_telegram_id or m.from_user.id!=settings.owner_telegram_id or m.chat.type!="private":
+        return
+    from .channel_attribution import report
+    rows=await report(settings.owner_telegram_id)
+    lines=["@bank1r · статистика с начала учёта","Переходы по отслеживаемой ссылке / уникальные заявители / вступившие"]
+    for row in rows:
+        lines.append(f"{row['label']}: {row['clicks']} / {row['requests']} / {row['joined']}")
+    lines.append("Прямые Telegram-ссылки не учитывают переходы. Вступления — после наблюдаемой заявки; повторные заявки одного пользователя не суммируются.")
+    await m.answer("\n".join(lines),parse_mode=None)
+
+
 @router.message(Command("rko_check"))
 async def rko_check(m:Message):
     if not settings.owner_telegram_id or m.from_user.id != settings.owner_telegram_id or m.chat.type != "private": return
