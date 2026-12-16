@@ -711,6 +711,31 @@ function renderOffers() {
       note.className = "lsub";
       note.textContent = "Суммарные события, не уникальные люди и не подтверждённые банковские оформления. Источник определяется меткой ссылки.";
       out.append(note);
+      const channelBox=document.createElement("section");channelBox.style.cssText="margin-top:24px;padding-top:16px;border-top:1px solid var(--line)";
+      const channelTitle=document.createElement("h3");channelTitle.textContent="Telegram-канал @bank1r";
+      const channelNote=document.createElement("div");channelNote.className="lsub";channelNote.style.whiteSpace="normal";channelNote.textContent="Статистика с начала учёта. Переходы считаются только по отслеживаемой ссылке, заявки и вступления — по приглашениям бота.";
+      channelBox.append(channelTitle,channelNote);out.append(channelBox);
+      try{
+        const channel=await api("/api/channel/stats");
+        if(!channelBox.isConnected)return;
+        if(!Array.isArray(channel.sources))throw Error("Нет данных канала");
+        for(const item of channel.sources){
+          const row=document.createElement("div");row.style.cssText="padding:12px 0;border-bottom:1px solid var(--line)";
+          const name=document.createElement("strong");name.textContent=item.label;
+          const detail=document.createElement("div");detail.className="lsub";detail.style.whiteSpace="normal";detail.textContent="Переходы: "+item.clicks+" · Заявки: "+item.requests+" · Вступили: "+item.joined;
+          row.append(name,detail);
+          if(item.invite_link&&["threads","tiktok","instagram","telegram","vk","other","direct","storefront"].includes(item.source)){
+            for(const [label,url] of [["Копировать приглашение",item.invite_link],["Копировать ссылку с учётом переходов",new URL("/go/channel/"+item.source,location.origin).href]]){
+              const copy=document.createElement("button");copy.className="btn ghost";copy.style.marginTop="6px";copy.style.whiteSpace="normal";copy.textContent=label;
+              copy.onclick=async()=>{try{await navigator.clipboard.writeText(url);toast("Ссылка скопирована");}catch{sheet("Ссылка · "+item.label,`<input readonly value="${esc(url)}" style="width:100%">`,()=>{});}};
+              row.append(copy);
+            }
+          }
+          channelBox.append(row);
+        }
+        if(!channel.sources.some(x=>x.invite_link)){const setup=document.createElement("div");setup.className="infobox";setup.textContent="Добавьте @clientrkobot в администраторы канала с правом приглашать пользователей. В личном чате CRM-бота отправьте /channel_links. Заявки принимаются вручную.";channelBox.append(setup);}
+      }catch{const unavailable=document.createElement("div");unavailable.className="lsub";unavailable.textContent="Статистика канала пока недоступна.";channelBox.append(unavailable);}
+
     } catch(e) { out.textContent = e.message; }
     finally { setBusy(button,false); }
   };
