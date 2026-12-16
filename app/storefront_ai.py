@@ -19,12 +19,16 @@ QUALIFIER = re.compile(r"\d|[%₽$€]|\b(?:если|при|только|кро�
 # Ordered by usefulness, not by convenience of application.
 FEATURES = (
     ("cashback",r"к[еэ]шб[еэ]к|возврат\s+части\s+(?:сумм|покуп)","Кешбэк по условиям программы"),
-    ("free_service",r"бесплатн.{0,65}(?:обслужив|выпуск)|(?:обслужив|выпуск).{0,65}(?:бесплатн|0\s*₽|0\s*руб)","Бесплатное обслуживание по условиям тарифа"),
+    ("free_service",r"(?:бесплатн|0\s*₽|0\s*руб).{0,65}обслужив|обслужив.{0,65}(?:бесплатн|0\s*₽|0\s*руб)","Бесплатное обслуживание по условиям тарифа"),
+    ("free_issue",r"(?:бесплатн|0\s*₽|0\s*руб).{0,65}выпуск|выпуск.{0,65}(?:бесплатн|0\s*₽|0\s*руб)","Бесплатный выпуск по условиям тарифа"),
+    ("discount",r"скидк\w+\s+(?:до|на|при|за|в)|экономия\s+на\s+","Скидки по условиям программы"),
+    ("balance",r"процент\w*\s+на\s+остаток|доход\s+на\s+остаток","Доход на остаток по условиям тарифа"),
     ("grace",r"льготн\w+\s+период|беспроцентн\w+\s+период","Льготный период по условиям договора"),
     ("transfer",r"(?:перевод|платеж).{0,65}(?:бесплат|без комисс|0\s*₽)|(?:бесплат|без комисс).{0,65}(?:перевод|платеж)","Переводы или платежи без комиссии по условиям тарифа"),
     ("withdrawal",r"(?:снят|сним|выдач).{0,60}наличн","Снятие наличных по условиям тарифа"),
     ("bonus",r"бонус\w*\s+(?:за|при|в\s+виде)|балл\w*\s+за\s+покуп","Бонусы за покупки по правилам программы"),
-    ("business",r"эквайринг|бухгалтер\w*|интеграци\w*\s+с\s+1с|выставл\w*\s+счет","Сервисы для бизнеса по условиям банка"),
+    ("business",r"эквайринг|бухгалтер\w*|интеграци\w*\s+с\s+1с|выставл\w*\s+счет|электронн\w+\s+подпис|сервис\w*\s+для\s+бизнес","Сервисы для бизнеса по условиям банка"),
+    ("service_fee",r"(?:комисси|стоимость|тариф|обслужив).{0,70}(?:руб|₽|бесплат|без\s+комисси)|(?:руб|₽|бесплат).{0,70}(?:комисси|тариф|обслужив)","Стоимость по условиям тарифа"),
     ("delivery",r"доставк|доставим|доставляет|курьером","Доставка по условиям банка"),
     ("registration",r"регистрац\w*\s+(?:ип|ооо|бизнес)|зарегистрир\w*\s+(?:ип|ооо|бизнес)","Регистрация бизнеса по условиям сервиса"),
     ("account",r"(?:открыт|открыва|открыть|открытие).{0,45}(?:счет|рко)","Открытие счёта по условиям банка"),
@@ -51,6 +55,10 @@ def public_line(value):
 def kinds(line):
     n=line.casefold().replace("ё","е")
     return [row for row in FEATURES if re.search(row[1],n,re.I)]
+
+# A broad category catches real product facts beyond the known patterns, while
+# still excluding generic headings and unrelated page text.
+OTHER = re.compile(r"(?:лимит|комисси|пополн|рассрочк|оплат|страхован|счет|карт|покупк|перевод|документ|заявк|за[йе]м|кредит).{0,90}(?:руб|₽|%|без\s+комисси|бесплат|онлайн|в\s+день|в\s+месяц|за\s+день)|(?:руб|₽|%|бесплат|без\s+комисси).{0,90}(?:лимит|комисси|пополн|рассрочк|оплат|страхован|счет|карт|покупк|перевод|документ|заявк|за[йе]м|кредит)",re.I)
 
 def official_facts(markdown):
     """Collect complete, bounded public phrases, not arbitrary search snippets.
@@ -79,9 +87,9 @@ def official_facts(markdown):
         if i+1<len(raw) and len(line)+len(raw[i+1])+2<=320 and re.match(r"^(?:при\s|если\s|только\s|для\s+новых|условие\s|при\s+условии)",raw[i+1],re.I):
             line+=". "+raw[i+1]
         safe=public_line(line)
-        if safe and (kinds(safe) or DESCRIPTIVE.search(safe)) and safe not in candidates:
+        if safe and (kinds(safe) or DESCRIPTIVE.search(safe) or OTHER.search(safe)) and safe not in candidates:
             candidates.append(safe)
-        if len(candidates)>=60:
+        if len(candidates)>=100:
             break
     return candidates
 
@@ -100,7 +108,8 @@ def make_candidates(facts):
             continue
         matched=kinds(fact)
         desc=bool(DESCRIPTIVE.search(fact))
-        if not matched and not desc:
+        other=bool(OTHER.search(fact))
+        if not matched and not desc and not other:
             continue
         # Do not advertise standalone loan-rate/credit-cost amounts. Such terms
         # require a verified complete cost disclosure, not a marketing bullet.
@@ -116,12 +125,17 @@ def make_candidates(facts):
         if len(fact)>140:
             if not matched or matched[0][0] not in ("cashback","grace","delivery","registration","account","online"):
                 continue
-        kind=matched[0][0] if matched else "description"
-        result.append({"id":len(result)+1,"kind":kind,"label":label,"fact":fact,"description":desc})
+        kind=matched[0][0] if matched else ("other" if other else "description")
+        # A description is a complete descriptive sentence, not a financial claim.
+        description_ok=desc and kind=="description" and not QUALIFIER.search(fact) and len(fact)<=220 and len(fact.split())>=5
+        if kind=="description" and not description_ok:
+            continue
+        result.append({"id":len(result)+1,"kind":kind,"label":label,"fact":fact,"description":description_ok})
         seen.add(fact.casefold())
     # Cap context cost; retain stronger categories first, and a mix of features.
     by_priority={name:i for i,(name,_,_) in enumerate(FEATURES)}
-    result.sort(key=lambda c:(by_priority.get(c["kind"],99),len(c["fact"])))
+    # Prefer substantive complete facts over short generic headings; keep the description in context.
+    result.sort(key=lambda c:(by_priority.get(c["kind"],98 if c["kind"]=="other" else -1), not bool(QUALIFIER.search(c["fact"])), -len(c["fact"])))
     counts={}
     out=[]
     for c in result:
@@ -129,7 +143,7 @@ def make_candidates(facts):
             continue
         counts[c["kind"]]=counts.get(c["kind"],0)+1
         out.append(c)
-        if len(out)>=28:
+        if len(out)>=22:
             break
     return out
 
@@ -164,6 +178,9 @@ def build_copy(choice,candidates,base):
         fact=lookup[choice["description_id"]]["fact"]
         if len(fact)<=220 and not QUALIFIER.search(fact) and lookup[choice["description_id"]]["kind"]=="description":
             description=fact
+    # A neutral template is less informative than a verified complete benefit.
+    # When no separate public description is available, use a short factual
+    # product introduction and leave all material conditions in the bullets.
     if not description:
         return None
     conditions=str(base.get("conditions") or "").strip()
@@ -178,8 +195,8 @@ def build_copy(choice,candidates,base):
     if len(conditions)>2500:
         return None
     labels=[c["label"] for c in selected]
-    # Do not remove additional verified base benefits if AI supplied fewer than
-    # four; local fallback is used only when no valid selection was returned.
+    # The validated selection replaces the benefit list. The original conditions
+    # always remain. No unverified extra items are appended just to fill space.
     return {"description":description[:220],"benefits":labels,"conditions":conditions,"limited":False}
 
 async def _select(candidates):
