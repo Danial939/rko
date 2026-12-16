@@ -328,6 +328,14 @@ async def suggest_card(request):
             if explicit:
                 return web.json_response({"error":"Не удалось получить карточку RKO Group"},status=503)
             notice = "Каталог RKO недоступен. "
+    if automatic and explicit and item:
+        from .storefront_sources import normalized, advertiser_name
+        bound = ident in mappings or saved.get("rko_uuid")==ident or rko_offer_uuid(getattr(offer,"partner_url",""))==ident
+        if not bound and normalized(offer.name)!=normalized(item.get("title")):
+            incoming=find_reference(str(item.get("title") or ""),offer.lead_type,advertiser_name(item))
+            existing=find_reference(offer.name,offer.lead_type,advertiser_name(item))
+            if not incoming or not existing or incoming["source_url"]!=existing["source_url"]:
+                return web.json_response({"error":"Ссылка относится к другому названию. Используйте «Добавить по ссылке RKO» в списке офферов, чтобы найти или создать правильную карточку."},status=409)
     result = sourced_suggestion(offer,item)
     if item:
         evidence = rko_evidence(item)
@@ -408,9 +416,11 @@ async def from_link(request):
         return web.json_response({"error":"Найдено несколько карточек CRM с этой привязкой. Откройте нужную карточку."},status=409)
     if matches:
         oid=matches[0].id
+        if any(x!=ident for x in mapped.get(oid,[])) or saved.get(oid,{}).get("rko_uuid") not in (None,"",ident):
+            return web.json_response({"error":"Привязки RKO конфликтуют; карточка не изменена"},status=409)
     else:
         cat=item.get("category") or {}
-        oid,_=await db.import_rko_offer(owner,ident,{"name":plain(item["title"],160),"lead_type":plain(cat.get("title"),80) if isinstance(cat,dict) else "Прочее","target_action":"; ".join(_action_texts(item,""))[:4000]})
+        oid,_=await db.import_rko_offer(owner,ident,{"name":plain(item["title"],160),"lead_type":(plain(cat.get("title"),80) or "Прочее") if isinstance(cat,dict) else "Прочее","target_action":"; ".join(_action_texts(item,""))[:4000]})
         offer=await db.get_offer(owner,oid)
         if not offer:
             return web.json_response({"error":"Привязанный оффер удалён. Требуется восстановить привязку."},status=409)
