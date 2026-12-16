@@ -371,6 +371,8 @@ async def suggest_card(request):
         else:
             research = await research_official_product(evidence["title"],context,result["provider"],reference)
         result.update({k:v for k,v in research.items() if k not in ("official_benefits","provider","source_url")})
+        if research.get("source_url") and research.get("provider") and not reference:
+            result.update(provider=research["provider"],source_url=research["source_url"])
         if research.get("official_benefits"):
             result["benefits"] = list(dict.fromkeys([*result["benefits"],*research["official_benefits"]]))[:5]
             result["provider"] = research["provider"]
@@ -418,7 +420,22 @@ async def from_link(request):
     data=await request.json()
     ident=rko_offer_uuid(data.get("rko_url","")) if isinstance(data,dict) else ""
     if not ident:
-        return web.json_response({"error":"Вставьте ссылку на оффер RKO Group"},status=400)
+        from urllib.parse import urlsplit
+        short=client_link(data.get("rko_url","")) if isinstance(data,dict) else ""
+        if short:
+            u=urlsplit(short)
+            if u.hostname in ("rko-group.ru","www.rko-group.ru") and u.path.startswith("/s/"):
+                saved=await rows(owner)
+                mapped=await mapped_rko_uuids(owner)
+                found=[o for o in await db.list_offers(owner) if o.active and o.platform=="RKO Group" and effective_client_link(o,saved.get(o.id,{}))==short]
+                if len(found)==1:
+                    oid=found[0].id
+                    ids=mapped.get(oid,[])
+                    if len(ids)>1:
+                        return web.json_response({"error":"Найдены конфликтующие привязки RKO"},status=409)
+                    known=saved.get(oid,{}).get("rko_uuid") or (ids[0] if ids else rko_offer_uuid(found[0].partner_url))
+                    return web.json_response({"id":oid,"rko_url":"https://rko-group.ru/lk/offer/"+known if known else ""},headers={"Cache-Control":"no-store"})
+        return web.json_response({"error":"Вставьте ссылку на карточку оффера RKO Group; короткая ссылка подходит, если она уже сохранена в CRM"},status=400)
     try:
         item=await offer_detail(ident)
     except CatalogError:
