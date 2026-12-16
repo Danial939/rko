@@ -13,6 +13,10 @@ class Settings(BaseSettings):
     tokenfast_api_key: str = ""
     tokenfast_base_url: str = "https://tokenfast.click/v1"
     tokenfast_model: str = "qwen3.8-flash"
+    # Separate provider for PUBLIC product-card editorial tasks only.
+    xerosharc_api_key: str = ""
+    xerosharc_model: str = "gpt-6.1-sol"
+    xerosharc_protocol: str = "chat_completions"
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     @property
