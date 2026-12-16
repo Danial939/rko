@@ -7,13 +7,14 @@ from urllib.parse import quote
 
 from aiogram import Bot, Dispatcher, Router, F
 from aiogram.filters import CommandStart
-from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton
+from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton, ChatJoinRequest, ChatMemberUpdated
 from sqlalchemy import text, select
 from .models import Lead, OfferTemplate
 
 from . import database as db
 from .config import settings
 from .storefront_analytics import normalize_source
+from . import channel_attribution
 
 router = Router()
 log = logging.getLogger(__name__)
@@ -27,6 +28,7 @@ def is_ready():
 
 
 async def init_intake():
+    await channel_attribution.init_channel()
     async with db.engine.begin() as conn:
         await conn.execute(text("""CREATE TABLE IF NOT EXISTS client_intake (
             telegram_id BIGINT PRIMARY KEY, username VARCHAR(80),
@@ -74,6 +76,32 @@ def consent_keyboard(key, source):
         text="Отправить обращение", callback_data=f"intake:{key}:{source}")]])
 
 
+async def offer_channel(message, source):
+    try:
+        url=await channel_attribution.subscription_url(settings.owner_telegram_id,source)
+        if url:
+            await message.answer("Подпишитесь на наш Telegram-канал, если хотите получать обновления и новые предложения. Подписка добровольная.",
+                reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="Подать заявку в канал",url=url)]]))
+    except Exception as exc:
+        log.warning("Channel invitation unavailable: %s",type(exc).__name__)
+
+
+@router.chat_join_request()
+async def on_channel_request(event: ChatJoinRequest):
+    if settings.owner_telegram_id and event.chat.type=="channel" and event.invite_link:
+        await channel_attribution.record_join_request(settings.owner_telegram_id,event.chat.id,event.from_user.id,event.invite_link.invite_link)
+
+
+@router.chat_member()
+async def on_channel_member(event: ChatMemberUpdated):
+    if not settings.owner_telegram_id or event.chat.type!="channel":
+        return
+    old,new=event.old_chat_member,event.new_chat_member
+    if old.status in ("left","kicked") and new.status in ("member","administrator","creator"):
+        await channel_attribution.record_joined(settings.owner_telegram_id,event.chat.id,new.user.id,
+            event.invite_link.invite_link if event.invite_link else None)
+
+
 @router.message(CommandStart(), F.chat.type == "private")
 async def start(message: Message):
     source = (message.text or "").partition(" ")[2].strip()
@@ -89,6 +117,7 @@ async def start(message: Message):
             "Если отправите обращение, менеджер получит ваш Telegram-контакт и выбранный продукт. "
             "Оформление не происходит автоматически, а условия уточняются до принятия решения.",
             reply_markup=consent_keyboard(key, channel))
+        await offer_channel(message,channel)
         return
     source = normalize_source(source)
     await message.answer(
@@ -98,6 +127,7 @@ async def start(message: Message):
             [InlineKeyboardButton(text=label, callback_data=f"intake:{key}:{source}")]
             for key, label in PRODUCTS.items()
         ]))
+    await offer_channel(message,source)
 
 
 async def record_request(callback, owner_id, key, source, offer_id, product_name):
@@ -151,6 +181,7 @@ async def intake(callback: CallbackQuery, owner_bot: Bot, owner_id: int, manager
     await callback.answer("Обращение принято" if created else "Обращение уже принято")
     await callback.message.answer("Спасибо! Теперь можно обсудить условия с менеджером.",
         reply_markup=manager_keyboard(manager_username))
+    await offer_channel(callback.message,source)
     if created:
         try:
             user = callback.from_user
@@ -283,7 +314,7 @@ async def run_client_bot(owner_bot):
         dispatcher.include_router(router)
         _ready = True
         log.info("Client intake ready: @%s", BOT_USERNAME)
-        await dispatcher.start_polling(client, handle_signals=False, handle_as_tasks=False, close_bot_session=False)
+        await dispatcher.start_polling(client, allowed_updates=dispatcher.resolve_used_update_types(), handle_signals=False, handle_as_tasks=False, close_bot_session=False)
     except asyncio.CancelledError:
         raise
     except Exception as exc:
