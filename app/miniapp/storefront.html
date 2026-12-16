@@ -77,6 +77,31 @@ html[data-theme=dark]{color-scheme:dark;--bg:#101012;--surface:#1b1b1e;--card:#2
 .offer .offer-head{min-height:64px}.offer-icon{width:64px;height:64px;border-radius:16px;background:#fff;color:#1d1d1f;border:1px solid #dedee3}.offer-icon img{width:52px;height:52px;inset:5px;object-fit:contain}
 .offer .benefits{list-style:none;padding:0;display:grid;gap:8px;margin:0}.offer .benefits li{position:relative;padding-left:22px;font-size:14px;line-height:1.45;color:var(--ink)}.offer .benefits li:before{content:"";position:absolute;left:2px;top:5px;width:10px;height:6px;border-left:1.7px solid var(--accent);border-bottom:1.7px solid var(--accent);transform:rotate(-45deg)}
  .loan-check{border:1px solid currentColor;border-radius:12px;padding:12px;display:grid;gap:8px;font-size:13px;line-height:1.45;white-space:pre-line}.loan-check p{margin:0}.loan-check label{display:flex;align-items:flex-start;gap:9px;cursor:pointer}.loan-check input{flex:0 0 auto;margin-top:3px;accent-color:currentColor}.cta[aria-disabled="true"]{opacity:.55;cursor:not-allowed}
+
+/* Compact catalogue; the detailed confirmation is a separate accessible dialog. */
+.grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));align-items:start}
+.offer{max-width:100%;padding:22px;gap:12px;border:1px solid var(--line);border-radius:22px;min-height:0;box-shadow:none}
+.offer:hover{transform:none;box-shadow:none;border-color:var(--muted)}
+.offer .offer-head{min-height:44px;gap:11px}.offer .offer-icon{width:46px;height:46px;border-radius:12px;font-size:21px}.offer .offer-icon img{width:36px;height:36px;inset:4px}
+.offer h3{font-size:21px;letter-spacing:-.04em;line-height:1.23}.offer>p{font-size:14px;line-height:1.45;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.offer .benefits{gap:5px}.offer .benefits li{font-size:13px;line-height:1.4;padding-left:17px}.offer .benefits li:before{width:8px;height:5px;left:1px;top:5px}
+.offer-facts{display:flex;flex-wrap:wrap;gap:6px;padding-top:2px}.offer-fact{background:var(--bg);border-radius:8px;padding:5px 9px;font-size:12px;font-weight:650;line-height:1.35;overflow-wrap:anywhere;max-width:100%}
+.offer-requirement-hint{font-size:12px;color:var(--muted)}.offer .risk-note{font-size:11px;line-height:1.4;font-weight:500;min-height:0;padding:0;border:0;color:var(--muted)}
+.offer .cta{font-size:14px;margin-top:3px;min-height:44px;border-radius:12px}
+.offer-dialog{width:min(540px,calc(100% - 28px));max-width:none;max-height:min(86dvh,780px);margin:auto;padding:0;border:1px solid var(--line);border-radius:24px;background:var(--card);color:var(--ink);font:inherit;box-shadow:var(--shadow);overflow:hidden}
+.offer-dialog::backdrop{background:rgba(0,0,0,.55);backdrop-filter:blur(5px)}
+.offer-dialog-shell{display:flex;flex-direction:column;max-height:min(86dvh,780px);min-height:0}
+.offer-dialog-head{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:22px 24px 16px;border-bottom:1px solid var(--line)}
+.offer-dialog-heading{min-width:0}.offer-dialog-head h3{font-size:24px;line-height:1.2;overflow-wrap:anywhere}.offer-dialog-head .category{margin-bottom:5px}
+.offer-dialog-close{display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:50%;background:var(--bg);font-size:26px;line-height:1}
+.offer-dialog-body{min-height:0;overflow:auto;overscroll-behavior:contain;padding:18px 24px;display:grid;gap:18px}
+.dialog-section{display:grid;gap:8px}.dialog-section h4{margin:0;font-size:15px;letter-spacing:-.02em}.dialog-section p,.dialog-requirements{font-size:14px;line-height:1.5;white-space:pre-line;overflow-wrap:anywhere;color:var(--muted)}
+.dialog-requirements{margin:0;padding-left:19px;display:grid;gap:5px}.dialog-risk,.dialog-muted{font-size:12px;line-height:1.5;color:var(--muted)}
+.offer-dialog-footer{padding:16px 24px 22px;border-top:1px solid var(--line);display:grid;gap:14px}
+.offer-confirmations{display:grid;gap:8px}.offer-confirmations label{display:flex;align-items:flex-start;gap:10px;font-size:13px;line-height:1.45;cursor:pointer}.offer-confirmations input{width:18px;height:18px;flex:none;accent-color:var(--button);margin:1px 0 0}
+.dialog-cta{display:block;text-align:center;padding:12px 16px;min-height:44px;background:var(--button);color:#fff;border-radius:12px;font-size:14px;font-weight:650}.dialog-cta[aria-disabled=true]{opacity:.5;cursor:not-allowed}
+@media(min-width:851px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}.grid:has(>.offer:only-child){grid-template-columns:minmax(0,440px)}.grid:has(>.offer:nth-child(2):last-child){grid-template-columns:repeat(2,minmax(0,440px))}}
+@media(max-width:580px){.grid{grid-template-columns:1fr}.offer{padding:18px}.offer-dialog{border-radius:20px;max-height:90dvh}.offer-dialog-shell{max-height:90dvh}.offer-dialog-head,.offer-dialog-body,.offer-dialog-footer{padding-left:17px;padding-right:17px}.offer-dialog-head h3{font-size:21px}}
 </style></head><body>
 <a class="skip-link" href="#catalogue">К предложениям</a>
 <header class="nav-shell"><nav class="wrap nav" aria-label="Основная навигация">
@@ -121,7 +146,7 @@ html[data-theme=dark]{color-scheme:dark;--bg:#101012;--surface:#1b1b1e;--card:#2
 <details><summary>Можно ли получить помощь с выбором?</summary><p>Да, для предложений с консультацией можно обратиться к менеджеру через Telegram, чтобы обсудить условия и порядок оформления.</p></details>
 </div></section>
 <section class="about" id="about"><h2>Понятные условия.<br>Осознанный выбор.</h2><div class="about-copy"><p>Bondarev Finance — сервис подбора финансовых продуктов для жизни и бизнеса. Выбирайте подходящие предложения, оформляйте самостоятельно или обращайтесь за помощью к менеджеру.</p><p>Обсудите непонятные условия до оформления. Не передавайте банковские реквизиты и коды подтверждения через витрину.</p><div id="consultation" hidden><a class="primary" id="consultationLink" target="_blank" rel="noopener noreferrer">Связаться с менеджером ↗</a></div></div></section>
-</main><footer class="footer"><div class="wrap"><div class="footer-top"><a class="brand" href="#" aria-label="Bondarev Finance — главная"><span class="brand-mark" aria-hidden="true"><svg width="25" height="25" viewBox="0 0 34 32" fill="none"><path d="M6 24V8h5.2c3.1 0 4.7 1.6 4.7 4 0 2-1.3 3.4-3.1 4 2.4.4 3.9 1.8 3.9 4.1 0 2.5-1.8 3.9-5.3 3.9H6M6 16h5.3M21 24V8h7M21 16h5.6" stroke="currentColor" stroke-width="2.15" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="wordmark">Bondarev <span class="brand-finance">Finance</span></span></a><a class="text-link" href="#">Наверх ↑</a></div><p>Bondarev Finance — информационный сервис, не являющийся банком. Некоторые предложения носят рекламный характер. Для оценки работы каталога учитываются суммарные просмотры и нажатия по источникам, без идентификаторов посетителей. Наличие карточки не гарантирует одобрение.</p></div></footer>
+</main><footer class="footer"><div class="wrap"><div class="footer-top"><a class="brand" href="#" aria-label="Bondarev Finance — главная"><span class="brand-mark" aria-hidden="true"><svg width="25" height="25" viewBox="0 0 34 32" fill="none"><path d="M6 24V8h5.2c3.1 0 4.7 1.6 4.7 4 0 2-1.3 3.4-3.1 4 2.4.4 3.9 1.8 3.9 4.1 0 2.5-1.8 3.9-5.3 3.9H6M6 16h5.3M21 24V8h7M21 16h5.6" stroke="currentColor" stroke-width="2.15" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="wordmark">Bondarev <span class="brand-finance">Finance</span></span></a><a class="text-link" href="#">Наверх ↑</a></div><p>Bondarev Finance — информационный сервис, не являющийся банком. Некоторые предложения носят рекламный характер. Сервис может получать комиссию за оформление. Для аналитики учитываются просмотры и переходы; при оформлении сохраняются случайный идентификатор перехода, предложение и источник. Наличие карточки не гарантирует одобрение.</p></div></footer>
 <script>
 "use strict";
 const query=document.getElementById("query"),filters=document.getElementById("filters"),catalog=document.getElementById("catalog"),count=document.getElementById("count"),root=document.documentElement,theme=document.getElementById("theme"),media=matchMedia("(prefers-color-scheme: dark)");
@@ -193,40 +218,58 @@ function animateOffers(){
   },{threshold:0.08});
   catalog.querySelectorAll(".offer").forEach(card=>offerObserver.observe(card));
 }
-function addLoanCheck(card,x,link){
-  const cfg=x.loan_check;
-  if(!cfg||typeof cfg!=="object")return;
-  const loan=x.is_loan===true||(x.is_loan===undefined&&kinds.loan.pattern.test(x.category+" "+x.name));
-  const panel=node("section","loan-check");
-  panel.append(node("strong","",loan?"Требования к заёмщику и предложению":"Требования к клиенту и предложению"));
-  if(cfg.borrower)panel.append(node("p","",cfg.borrower));
-  const terms=[];
-  if(cfg.new_customer==="required")terms.push("Предложение для новых клиентов. Проверьте критерии статуса нового клиента у поставщика.");
-  else if(cfg.new_customer==="not_required")terms.push("Предложение доступно новым и повторным клиентам.");
-  else terms.push("Условия для новых и повторных клиентов уточняйте у поставщика.");
-  const accountLabels={no_active_account:"Нет действующего счёта в этом банке.",no_active_card:"Нет действующей карты этого банка.",never_account:"Ранее не открывали счёт в этом банке.",never_card:"Ранее не оформляли карту этого банка."};
-  if(accountLabels[cfg.account_rule])terms.push(accountLabels[cfg.account_rule]);
-  if(loan&&cfg.min_amount>0)terms.push("Минимальная сумма по предложению: "+Number(cfg.min_amount).toLocaleString("ru-RU")+" ₽.");
-  if(loan&&cfg.min_days>0)terms.push("Минимальный срок по предложению: "+Number(cfg.min_days)+" дн.");
-  if(cfg.offer_notes)terms.push(cfg.offer_notes);
-  panel.append(node("p","",terms.join("\n")),node("p","",loan?"Это условия предложения, не минимальный тариф кредитора. Витрина может получить партнёрское вознаграждение. Не берите большую сумму или более длительный срок ради предложения.":"Это условия предложения, а не универсальные правила банка. Витрина может получить партнёрское вознаграждение. Оформляйте только нужный вам продукт."));
-  const checks=[];
-  function check(text){
-    const label=node("label"),input=node("input");input.type="checkbox";
-    label.append(input,node("span","",text));panel.append(label);checks.push(input);
+function offerRequirements(x){
+  const cfg=x.loan_check||{}, loan=x.is_loan===true||(x.is_loan===undefined&&kinds.loan.pattern.test(x.category+" "+x.name));
+  const accountLabels={no_active_account:"Нет действующего счёта в банке",no_active_card:"Нет действующей карты банка",never_account:"Ранее не открывали счёт в банке",never_card:"Ранее не оформляли карту банка"};
+  const facts=[],notes=[];
+  if(cfg.new_customer==="required")facts.push("Новый клиент");
+  if(accountLabels[cfg.account_rule])facts.push(accountLabels[cfg.account_rule]);
+  if(loan&&cfg.min_amount>0)facts.push("Сумма предложения: от "+Number(cfg.min_amount).toLocaleString("ru-RU")+" ₽");
+  if(loan&&cfg.min_days>0)facts.push("Срок предложения: от "+Number(cfg.min_days)+" дн.");
+  if(cfg.borrower)notes.push(cfg.borrower);
+  if(cfg.offer_notes)for(const value of cfg.offer_notes.split(/[;\n]+/)){
+    const s=value.trim();
+    if(!s||(/^(?:выдача|получение)\s+за[йёе]ма?\s+новому клиенту[.]?$/i.test(s)&&cfg.new_customer==="required"))continue;
+    if(!facts.includes(s)&&!notes.includes(s))notes.push(s);
   }
-  if(cfg.new_customer==="required")check("Я новый клиент указанного поставщика.");
-  if(accountLabels[cfg.account_rule])check("Я соответствую ограничению: "+accountLabels[cfg.account_rule]);
-  if(cfg.borrower||cfg.offer_notes||(loan&&(cfg.min_amount>0||cfg.min_days>0)))check("Указанные требования подходят мне и моим планам. Если нет, я могу отказаться от перехода.");
-  check(loan?"Я ознакомился с указанными требованиями и условиями займа. До подписания проверю полную стоимость, срок, платежи и дополнительные услуги.":"Я ознакомился с требованиями и проверю тарифы, комиссии и условия договора до оформления.");
-  function sync(){
-    const ready=checks.every(input=>input.checked);
-    if(ready){link.href=destination(x);link.removeAttribute("aria-disabled");}
-    else{link.removeAttribute("href");link.setAttribute("aria-disabled","true");}
-  }
-  checks.forEach(input=>input.addEventListener("change",sync));sync();card.append(panel);
+  return {cfg,loan,facts,notes,account:accountLabels[cfg.account_rule]||""};
 }
-function draw(){if(!loaded)return;if(offerObserver){offerObserver.disconnect();offerObserver=null;}const q=query.value.trim().toLocaleLowerCase("ru");const list=items.filter(x=>(!category||x.category===category)&&kindMatches(x,kind)&&[x.name,x.category,x.provider,x.description,...(Array.isArray(x.benefits)?x.benefits:[])].join(" ").toLocaleLowerCase("ru").includes(q));catalog.replaceChildren();count.textContent="Предложений: "+list.length;if(!list.length){const el=empty(items.length?"Ничего не найдено":"Новые предложения скоро появятся",items.length?"Попробуйте другой запрос или категорию.":"Каталог пополняется. Возвращайтесь за обновлениями.");if(items.length){const b=node("button","","Показать все");b.onclick=()=>{query.value="";category="";kind="";categories();draw();};el.append(b);}else if(consultationAvailable){const link=node("a","consultation-action","Обсудить продукт в Telegram");const arrow=document.createElementNS("http://www.w3.org/2000/svg","svg");arrow.setAttribute("viewBox","0 0 24 24");arrow.setAttribute("aria-hidden","true");const line=document.createElementNS("http://www.w3.org/2000/svg","path");line.setAttribute("d","M7 17 17 7M7 7h10v10");arrow.append(line);link.append(arrow);link.href=consultationLink();link.target="_blank";link.rel="noopener noreferrer";el.append(link);}catalog.append(el);return;}for(const x of list){const card=node("article","offer");const icon=node("div","offer-icon",Array.from(x.name.trim())[0]?.toUpperCase()||"Ф");icon.setAttribute("aria-hidden","true");if(x.logo_url===("/public/offers/"+x.id+"/logo")){const image=node("img");image.alt="";image.width=52;image.height=52;image.loading="lazy";image.decoding="async";image.onload=()=>image.classList.add("is-loaded");image.onerror=()=>image.remove();icon.append(image);image.src=x.logo_url; }const head=node("div","offer-head"),meta=node("div","offer-meta");if(x.provider)meta.append(node("div","provider",x.provider));meta.append(node("div","category",x.category||"Финансовый продукт"));head.append(icon,meta);card.append(head,node("h3","",x.name),node("p","",x.description));if(Array.isArray(x.benefits)&&x.benefits.length){const ul=node("ul","benefits");for(const value of x.benefits.slice(0,5))if(typeof value==="string")ul.append(node("li","",value));card.append(ul);}if(x.conditions){const detail=node("details","terms");if(x.loan_check)detail.open=true;detail.append(node("summary","","Условия и ограничения"),node("p","",x.conditions));card.append(detail);}const risk=/мфо|микрозайм|за[её]м|займ|кредит/i.test(x.category+" "+x.name)&&!/регистрац|рко|расч[её]тн/i.test(x.category);if(risk)card.append(node("div","risk-note","Оценивайте свои финансовые возможности и риски."));const link=node("a","cta "+(x.mode==="direct"?"cta-direct":"cta-assisted"),x.mode==="assisted"?"Обсудить с менеджером ↗":"Перейти к оформлению ↗");link.href=destination(x);addLoanCheck(card,x,link);link.addEventListener("click",e=>{if(link.getAttribute("aria-disabled")==="true"){e.preventDefault();return;}if(x.mode==="direct"){e.preventDefault();if(link.dataset.busy)return;reportEvent("click",x.id);recordHandoff(x,link);}else reportEvent("click",x.id);});link.target=x.mode==="direct"?"_self":"_blank";link.rel="noopener noreferrer sponsored";card.append(link,node("small","",x.mode==="assisted"?"Переход в Telegram":"При переходе сохраняется анонимный номер, оффер и источник трафика. Заявка не отправляется автоматически."));catalog.append(card);}animateOffers();}
+function riskProduct(x){return /мфо|микрозайм|за[её]м|займ|кредит/i.test(x.category+" "+x.name)&&!/регистрац|рко|расч[её]тн/i.test(x.category);}
+function addCompactRequirements(card,x){
+  const {facts,notes}=offerRequirements(x);
+  if(facts.length){const box=node("div","offer-facts");for(const value of facts.slice(0,4))box.append(node("span","offer-fact",value));card.append(box);}
+  if(notes.length&&!facts.length){card.append(node("div","offer-requirement-hint","Есть требования к участию"));}
+}
+function openOffer(x,trigger){
+  const existing=document.getElementById("offerDialog");if(existing)existing.close();
+  const {cfg,loan,facts,notes,account}=offerRequirements(x);
+  const dialog=node("dialog","offer-dialog");dialog.id="offerDialog";dialog.setAttribute("aria-labelledby","offerDialogTitle");
+  const shell=node("div","offer-dialog-shell"),head=node("header","offer-dialog-head");
+  const title=node("h3","",x.name);title.id="offerDialogTitle";
+  const close=node("button","offer-dialog-close","×");close.type="button";close.setAttribute("aria-label","Закрыть");close.onclick=()=>dialog.close();
+  const heading=node("div","offer-dialog-heading");heading.append(node("div","category",x.provider||x.category),title);head.append(heading,close);
+  const body=node("div","offer-dialog-body");
+  if(facts.length||notes.length){const section=node("section","dialog-section");section.append(node("h4","","Требования к клиенту"));const ul=node("ul","dialog-requirements");for(const s of [...facts,...notes])ul.append(node("li","",s));section.append(ul);body.append(section);}
+  if(x.conditions){const section=node("section","dialog-section");section.append(node("h4","","Условия и ограничения"),node("p","",x.conditions));body.append(section);}
+  if(riskProduct(x))body.append(node("p","dialog-risk","Оценивайте свои финансовые возможности и риски."));
+  if(loan&&(cfg.min_amount>0||cfg.min_days>0))body.append(node("p","dialog-muted","Сумма и срок выше относятся к предложению, а не к минимальному тарифу МФО. Выбирайте заём по своим потребностям."));
+  const foot=node("footer","offer-dialog-footer"),checks=node("div","offer-confirmations");
+  const inputs=[];
+  function check(text){const label=node("label"),input=node("input");input.type="checkbox";label.append(input,node("span","",text));checks.append(label);inputs.push(input);}
+  if(cfg.new_customer==="required")check("Я новый клиент компании");
+  if(account)check("Я соответствую условию: "+account.toLocaleLowerCase("ru"));
+  check("Я ознакомился с условиями"+((facts.length||notes.length)?" и соответствую требованиям":""));
+  const link=node("a","dialog-cta",x.mode==="assisted"?"Обсудить с менеджером ↗":"Перейти к оформлению ↗");
+  link.rel="noopener noreferrer sponsored";link.target=x.mode==="direct"?"_self":"_blank";
+  function sync(){if(inputs.every(i=>i.checked)){link.href=destination(x);link.removeAttribute("aria-disabled");link.tabIndex=0;}else{link.removeAttribute("href");link.setAttribute("aria-disabled","true");link.tabIndex=-1;}}
+  inputs.forEach(i=>i.addEventListener("change",sync));sync();
+  link.addEventListener("click",e=>{if(link.getAttribute("aria-disabled")==="true"){e.preventDefault();return;}if(x.mode==="direct"){e.preventDefault();if(link.dataset.busy)return;reportEvent("click",x.id);recordHandoff(x,link);}else{reportEvent("click",x.id);dialog.close();}});
+  foot.append(checks,link);shell.append(head,body,foot);dialog.append(shell);document.body.append(dialog);
+  dialog.addEventListener("close",()=>{dialog.remove();if(trigger.isConnected)trigger.focus({preventScroll:true});},{once:true});
+  dialog.addEventListener("click",e=>{if(e.target===dialog)dialog.close();});
+  dialog.showModal();close.focus();
+}
+function draw(){if(!loaded)return;if(offerObserver){offerObserver.disconnect();offerObserver=null;}const q=query.value.trim().toLocaleLowerCase("ru");const list=items.filter(x=>(!category||x.category===category)&&kindMatches(x,kind)&&[x.name,x.category,x.provider,x.description,...(Array.isArray(x.benefits)?x.benefits:[])].join(" ").toLocaleLowerCase("ru").includes(q));catalog.replaceChildren();count.textContent="Предложений: "+list.length;if(!list.length){const el=empty(items.length?"Ничего не найдено":"Новые предложения скоро появятся",items.length?"Попробуйте другой запрос или категорию.":"Каталог пополняется. Возвращайтесь за обновлениями.");if(items.length){const b=node("button","","Показать все");b.onclick=()=>{query.value="";category="";kind="";categories();draw();};el.append(b);}else if(consultationAvailable){const link=node("a","consultation-action","Обсудить продукт в Telegram");const arrow=document.createElementNS("http://www.w3.org/2000/svg","svg");arrow.setAttribute("viewBox","0 0 24 24");arrow.setAttribute("aria-hidden","true");const line=document.createElementNS("http://www.w3.org/2000/svg","path");line.setAttribute("d","M7 17 17 7M7 7h10v10");arrow.append(line);link.append(arrow);link.href=consultationLink();link.target="_blank";link.rel="noopener noreferrer";el.append(link);}catalog.append(el);return;}for(const x of list){const card=node("article","offer");const icon=node("div","offer-icon",Array.from((x.provider||x.name).trim())[0]?.toUpperCase()||"Ф");icon.setAttribute("aria-hidden","true");if(x.logo_url===("/public/offers/"+x.id+"/logo")){const image=node("img");image.alt="";image.width=52;image.height=52;image.loading="lazy";image.decoding="async";image.onload=()=>image.classList.add("is-loaded");image.onerror=()=>image.remove();icon.append(image);image.src=x.logo_url; }const head=node("div","offer-head"),meta=node("div","offer-meta");if(x.provider)meta.append(node("div","provider",x.provider));meta.append(node("div","category",x.category||"Финансовый продукт"));head.append(icon,meta);card.append(head,node("h3","",x.name),node("p","",x.description));if(Array.isArray(x.benefits)&&x.benefits.length){const ul=node("ul","benefits");for(const value of x.benefits.slice(0,4))if(typeof value==="string")ul.append(node("li","",value));card.append(ul);}addCompactRequirements(card,x);if(riskProduct(x))card.append(node("div","risk-note","Оценивайте свои финансовые возможности и риски."));const action=node("button","cta "+(x.mode==="direct"?"cta-direct":"cta-assisted"),x.mode==="assisted"?"Подробнее ↗":"Перейти к оформлению ↗");action.type="button";action.onclick=()=>openOffer(x,action);card.append(action);catalog.append(card);}animateOffers();}
 query.addEventListener("input",draw);document.getElementById("searchButton").onclick=()=>{document.getElementById("catalogue").scrollIntoView();query.focus({preventScroll:true});};document.querySelectorAll("[data-kind]").forEach(b=>b.onclick=()=>{kind=b.dataset.kind;category="";query.value="";categories();draw();document.getElementById("catalogue").scrollIntoView();});
 async function load(){try{const r=await fetch("/public/offers",{cache:"no-store",credentials:"omit"});if(!r.ok)throw Error();const data=await r.json();if(!Array.isArray(data))throw Error();items=data.filter(x=>x&&["direct","assisted"].includes(x.mode)&&typeof x.name==="string"&&typeof x.description==="string"&&https(x.url)).map(x=>({...x,category:typeof x.category==="string"?x.category:"",url:https(x.url)}));loaded=true;categories();draw();}catch{const el=empty("Каталог временно недоступен","Не удалось загрузить предложения.");const b=node("button","","Повторить");b.onclick=load;el.append(b);catalog.replaceChildren(el);}}
 reportEvent("view");load();loadContact();
