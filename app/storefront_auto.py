@@ -214,9 +214,16 @@ async def prepare(result,item,offer,saved,public_ai_facts=None):
     result["customer_copy"]=enrich_copy(result,item,product_context(offer,item))
     from .storefront_ai import enhance, rko_product_facts
     local_facts=rko_product_facts(result.get("rko_evidence")) if item else []
-    result["customer_copy"],result["ai_status"]=await enhance(result["customer_copy"],public_ai_facts or [],local_facts)
+    import asyncio
     result["loan_suggestion"]=eligibility(result,item,loan)
-    url,landing,tracking=await resolve_client_link(item,effective_client_link(offer,saved))
+    existing=effective_client_link(offer,saved)
+    async def referral():
+        try:
+            return await asyncio.wait_for(resolve_client_link(item,existing),timeout=15)
+        except asyncio.TimeoutError:
+            return existing,"",False
+    (result["customer_copy"],result["ai_status"]),(url,landing,tracking)=await asyncio.gather(
+        enhance(result["customer_copy"],public_ai_facts or [],local_facts),referral())
     result["auto_client_url"]=url
     result["auto_landing_uuid"]=landing
     result["auto_tracking_available"]=tracking
