@@ -5,7 +5,7 @@ in the public card. Unknowns remain unknown and are visible to the owner.
 """
 import re
 from uuid import UUID
-from .storefront_sources import plain, normalized, INTERNAL, concise_card_copy, eligible_public_excerpt
+from .storefront_sources import plain, normalized, INTERNAL, concise_card_copy, eligible_public_excerpt, bank_identity
 
 def action_excerpt(item, loan=False):
     from .storefront_loan import _action_texts
@@ -39,19 +39,22 @@ def action_excerpt(item, loan=False):
 def enrich_copy(result, item, category):
     evidence=result.get("rko_evidence") or {}
     # Use short labelled facts and full short public sentences rather than raw search snippets.
-    candidates=list(result.get("benefits") or [])
+    candidates=[]
+    fallback=list(result.get("benefits") or [])
     for raw in (evidence.get("short_description","")+"\n"+evidence.get("description","")).splitlines():
         # Keep source sentences intact, don't strip numeric conditions.
         for value in re.split(r"(?<=[.!?])\s+",raw):
             value=" ".join(value.split()).strip(" •–—-")
             n=normalized(value)
-            if not 12<=len(value)<=140 or INTERNAL.search(value):
+            if not 8<=len(value)<=140 or INTERNAL.search(value):
                 continue
             if re.search(r"гарантир|без отказ|одобрен[ие]\s+\d|мгновен|лучший|самый|до\s+\d+\s*(?:секунд|минут)",n):
                 continue
             if re.search(r"заявк.*онлайн|онлайн.*заявк|дистанционн.*оформ|круглосуточ|(?:получ|перевод|перечисл|выдач).*карт|сбп|кешб|кэшб|доставк|обслужив|льготн.*период|(?:открытие|открыть).*онлайн|интернет.банк|мобильн.*приложен|регистрац.*онлайн",n):
                 if value not in candidates:
                     candidates.append(value)
+    # Explicit RKO product facts take priority over generic bank service options.
+    candidates=list(dict.fromkeys(candidates+fallback))
     copy=concise_card_copy({**result,"benefits":candidates},category)
     if copy and not copy.get("limited"):
         # Prefer specific facts over generic restatements; retain qualifications in conditions.
@@ -70,6 +73,9 @@ def enrich_copy(result, item, category):
         desc=" ".join(str(result.get("description") or "").split())
         copy={"description":desc[:220] if len(desc)<=220 else "", "benefits":supported[:4],
               "conditions":str(result.get("conditions") or ""), "limited":not bool(supported)}
+    # Preserve a neutral product description even when no selling points are supported.
+    if not copy.get("description"):
+        copy["description"]=" ".join(str(result.get("description") or "").split())[:220]
     return copy
 
 def eligibility(result,item,is_loan):
@@ -138,11 +144,74 @@ async def resolve_client_link(item, existing):
         matches.append((url,ident,tracked))
     return matches[0] if len(matches)==1 else (existing,"",False)
 
+def product_context(offer,item):
+    category=item.get("category") if isinstance(item,dict) else None
+    title=item.get("title","") if isinstance(item,dict) else ""
+    return " ".join(dict.fromkeys(x for x in (str(offer.lead_type or ""),plain(category.get("title"),80) if isinstance(category,dict) else "",plain(title,160)) if x))
+
+async def match_by_referral(offer, saved, catalog, complete):
+    """Match an old manually named CRM record only through the exact short link.
+    No scraping redirects, no guess by bank alone; bounded lookups."""
+    import asyncio
+    from urllib.parse import urlsplit
+    from .storefront import effective_client_link
+    from .rko_group import offer_detail, CatalogError
+    existing=effective_client_link(offer,saved)
+    if not existing or not complete:
+        return None
+    u=urlsplit(existing)
+    if u.hostname not in ("rko-group.ru","www.rko-group.ru") or not u.path.startswith("/s/"):
+        return None
+    bank=bank_identity(offer.name)
+    if not bank:
+        return None
+    candidates=[]
+    for row in catalog:
+        if not isinstance(row,dict) or row.get("state")!="open":
+            continue
+        category=row.get("category") or {}
+        title=str(row.get("title") or "")
+        advertiser=row.get("advertiser") or {}
+        other=bank_identity(title,advertiser.get("title","") if isinstance(advertiser,dict) else "")
+        if not other or other[1]!=bank[1]:
+            continue
+        ctx=normalized(title+" "+str(category.get("title","") if isinstance(category,dict) else ""))
+        old=normalized(offer.lead_type)
+        if "карт" in old and "карт" not in ctx:
+            continue
+        if "рко" in old and not re.search(r"рко|расчетн",ctx):
+            continue
+        if "дебет" in old and "кредит" in ctx:
+            continue
+        if "кредит" in old and "дебет" in ctx:
+            continue
+        try: ident=str(UUID(str(row.get("uuid"))))
+        except (ValueError,TypeError): continue
+        candidates.append(ident)
+    if not 1<=len(candidates)<=5:
+        return None
+    async def verify(ident):
+        try:
+            item=await offer_detail(ident)
+            if not isinstance(item,dict) or item.get("state")!="open" or str(item.get("uuid"))!=ident:
+                return None
+            url,landing,_=await resolve_client_link(item,existing)
+            return item if url==existing and landing else None
+        except CatalogError:
+            return None
+    try:
+        # Keep the optional fallback bounded; don't leave the editor stuck.
+        results=await asyncio.wait_for(asyncio.gather(*(verify(i) for i in candidates)),timeout=12)
+    except asyncio.TimeoutError:
+        return None
+    matches=[x for x in results if x]
+    return matches[0] if len(matches)==1 else None
+
 async def prepare(result,item,offer,saved):
     from .storefront import effective_client_link
     from .storefront_loan import is_loan
     loan=is_loan(offer.lead_type,offer.name)
-    result["customer_copy"]=enrich_copy(result,item,offer.lead_type)
+    result["customer_copy"]=enrich_copy(result,item,product_context(offer,item))
     result["loan_suggestion"]=eligibility(result,item,loan)
     url,landing,tracking=await resolve_client_link(item,effective_client_link(offer,saved))
     result["auto_client_url"]=url
@@ -150,6 +219,7 @@ async def prepare(result,item,offer,saved):
     result["auto_tracking_available"]=tracking
     result["auto_mode"]="direct" if url else "assisted"
     missing=[]
+    if not item and getattr(offer,"platform","")=="RKO Group": missing.append("точный оффер RKO не сопоставлен; ЦД из CRM не подтверждены актуальным API")
     check=result["loan_suggestion"]
     if check["new_customer"]=="unknown": missing.append("статус нового клиента не указан однозначно")
     if loan and not check["min_amount"]: missing.append("минимальная сумма по ЦД не подтверждена")
