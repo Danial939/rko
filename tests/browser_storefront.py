@@ -34,6 +34,20 @@ def check_no_overflow(page):
     )
 
 
+def check_card_alignment(page):
+    # Compare rendered geometry, not just CSS declarations.
+    rows = page.locator(".offer").evaluate_all("""cards => cards.map(card => {
+        const rect=card.getBoundingClientRect(), cta=card.querySelector(".cta").getBoundingClientRect();
+        return {top:rect.top,height:rect.height,width:rect.width,bottom:cta.bottom,buttonHeight:cta.height};
+    })""")
+    for i, a in enumerate(rows):
+        assert a["buttonHeight"] >= 44, ("Small CTA",a)
+        for b in rows[i+1:]:
+            if abs(a["top"]-b["top"]) < 2:
+                assert abs(a["height"]-b["height"]) < 2, ("Unequal card height",a,b)
+                assert abs(a["width"]-b["width"]) < 2, ("Unequal card width",a,b)
+                assert abs(a["bottom"]-b["bottom"]) < 2, ("CTA baseline",a,b)
+
 def main():
     out = ROOT / "browser-checks"
     out.mkdir(exist_ok=True)
@@ -75,6 +89,7 @@ def main():
                 expect(page.locator(".offer")).to_have_count(3)
                 expect(page.locator("[data-kind=loan]")).to_be_visible()
                 expect(page.locator("#count")).to_have_text("Предложений: 3")
+                check_card_alignment(page)
                 expect(page.locator("h1")).to_contain_text("Ваши финансы.")
                 expect(page.locator(".bank-model")).to_have_count(3)
                 for selector, name in ((".bank-sber","СБЕР"),(".bank-alfa","Альфа-Банк"),(".bank-t","PLATINUM")):
@@ -153,6 +168,7 @@ def main():
                 page.evaluate("scrollTo(0,0)")
                 if width in (390, 1440):
                     page.screenshot(path=str(out / f"{theme}-{width}.png"), full_page=True)
+                check_card_alignment(page)
                 page.locator("#theme").click()
                 other = "dark" if theme == "light" else "light"
                 expect(page.locator("html")).to_have_attribute("data-theme", other)
@@ -160,6 +176,26 @@ def main():
                 expect(page.locator("html")).to_have_attribute("data-theme", other)
                 expect(page.locator(".offer")).to_have_count(3)
                 check_no_overflow(page)
+                check_card_alignment(page)
+                # Reproduce real two-MFO layout with different text lengths.
+                state["offers"] = [
+                    dict(id=5,name="Boostra",provider="Boostra",category="МФО",description="Онлайн-заявка.",benefits=["Заявка онлайн","На карту после одобрения"],mode="direct",url="https://partner.test/loan",loan_check={"new_customer":"required","min_amount":4000,"min_days":5}),
+                    dict(id=6,name="MoneyMan",provider="MoneyMan",category="МФО",description="Потребительский заём. Сумма, срок и стоимость зависят от индивидуальных условий договора.",benefits=["Заявка онлайн","Поддержка 24/7","На карту после одобрения"],mode="direct",url="https://partner.test/loan2",loan_check={"new_customer":"required","min_amount":4000,"min_days":5})
+                ]
+                page.goto(ORIGIN + "/storefront")
+                expect(page.locator(".offer")).to_have_count(2)
+                check_card_alignment(page)
+                check_no_overflow(page)
+                page.locator(".offer .cta").first.click()
+                expect(page.locator("#offerDialog")).not_to_contain_text("Сумма и срок выше относятся")
+                expect(page.locator("#offerDialog")).to_contain_text("Сумма предложения")
+                expect(page.locator("#offerDialog")).to_contain_text("Оценивайте свои финансовые возможности и риски.")
+                page.keyboard.press("Escape")
+                if width in (390,1440):
+                    page.locator("#catalogue").screenshot(path=str(out / f"aligned-catalogue-{other}-{width}.png"))
+                state["offers"] = OFFERS
+                page.goto(ORIGIN + "/storefront")
+                expect(page.locator(".offer")).to_have_count(3)
                 if width == 390:
                     state["fail"] = True
                     page.reload()
