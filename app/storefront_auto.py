@@ -54,6 +54,8 @@ def enrich_copy(result, item, category):
                     candidates.append(value)
     copy=concise_card_copy({**result,"benefits":candidates},category)
     if copy and not copy.get("limited"):
+        # Prefer specific facts over generic restatements; retain qualifications in conditions.
+        copy["benefits"]=list(dict.fromkeys(copy["benefits"]))[:4]
         return copy
     # For categories without a dedicated shortening rule, keep only short non-numerical
     # supported sentences. No false claims just to fill a minimum number of bullets.
@@ -74,6 +76,16 @@ def eligibility(result,item,is_loan):
     from .storefront_loan import validate
     check=validate(result.get("loan_suggestion") or {})
     extra=action_excerpt(item,is_loan)
+    # Structured values already render as concise facts; do not repeat them in notes.
+    if extra:
+        kept=[]
+        for part in re.split(r"[;\n]+",extra):
+            value=part.strip()
+            n=normalized(value).strip(".")
+            if check["new_customer"]=="required" and re.fullmatch(r"(?:только )?нов(?:ый|ого|ому) клиент[ау]?|(?:выдача|получение) за[йе]ма новому клиенту",n):
+                continue
+            if value: kept.append(value)
+        extra=";\n".join(kept)
     if extra:
         current=check["offer_notes"]
         if not current:
