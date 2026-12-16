@@ -169,6 +169,11 @@ label{font-size:13px;font-weight:550;line-height:1.4}.lcard,.ocard,.pnr,.note{bo
 .research-panel{border:1px solid var(--line);border-radius:16px;background:var(--card2);padding:14px;margin:12px 0 18px}.research-panel label:first-child{margin-top:0}.research-evidence{margin:12px 0;border-top:1px solid var(--line);padding-top:10px;font-size:13px}.research-evidence summary{cursor:pointer;color:var(--txt);font-weight:550}.research-evidence p{white-space:pre-wrap;overflow-wrap:anywhere;max-height:240px;overflow:auto;color:var(--mut);margin:8px 0}.research-result{width:100%;margin:8px 0;text-align:left;overflow-wrap:anywhere;white-space:normal}.research-panel .lsub{white-space:normal}
 
 .destination-panel{border:1px solid var(--line);border-radius:16px;padding:14px;margin:12px 0 18px;background:var(--card2)}.destination-panel h3{margin:0 0 8px;color:var(--txt)}.client-preview .client-action{border:1px solid var(--pc-accent);padding:11px 16px;border-radius:99px;justify-content:center;text-align:center;line-height:1.35;min-height:44px}.client-preview .client-action.direct{background:#0071e3;color:#fff;border-color:#0071e3}.client-risk{font-size:13px;font-weight:600;line-height:1.5;border-top:1px solid #8885;padding-top:12px;color:var(--pc-ink)}
+
+/* Compact product facts with deliberate spacing and a quieter image treatment. */
+.client-preview .client-head{min-height:64px}.client-preview .client-icon{width:64px;height:64px;border-radius:16px;background:#fff}.client-preview[data-preview-theme=dark] .client-icon{background:#2b2b2e}.client-preview .client-icon img{width:52px;height:52px;object-fit:contain}
+.client-preview #previewBenefits{padding:0;list-style:none;display:grid;gap:8px}.client-preview #previewBenefits[hidden]{display:none}.client-preview #previewBenefits li{position:relative;padding-left:22px;font-size:14px;line-height:1.45;color:var(--pc-ink)}.client-preview #previewBenefits li:before{content:"";position:absolute;left:2px;top:5px;width:10px;height:6px;border-left:1.7px solid var(--pc-accent);border-bottom:1.7px solid var(--pc-accent);transform:rotate(-45deg)}
+#publicConcise{flex:1;min-width:180px}.research-panel #publicConcise:disabled{opacity:.55}
 </style>
 </head>
 <body>
@@ -516,7 +521,7 @@ function storefrontSheet(item) {
   sheet("Карточка · "+item.name, `
     <div class="studio-editor"><section class="studio-fields" aria-label="Редактирование карточки"><h3>01 · Данные продукта</h3>
     <div class="infobox" style="margin:0 0 12px"><b>${esc(item.name)}</b><div>${esc(item.category)} · ${esc(item.platform||"")} · №${item.id}</div><div>Данные CRM уже привязаны к карточке. Повторно вводить их не нужно.</div></div>
-    <div class="research-panel"><label for="publicRkoUrl">Ссылка на оффер в RKO Group</label><input id="publicRkoUrl" type="text" maxlength="1024" placeholder="https://rko-group.ru/lk/offer/…" value="${esc(item.rko_url||"")}"><div class="studio-tools"><button class="btn" id="publicSuggest">Заполнить из источников</button><button class="btn ghost" id="publicResearch">Найти условия</button></div><div class="lsub" style="white-space:normal">Вставьте ссылку из партнёрского кабинета. Она нужна для получения информации и не будет видна клиенту.</div><div class="infobox" id="publicSuggestNotice" role="status" aria-live="polite" hidden></div><div id="publicSourceEvidence" hidden></div></div>
+    <div class="research-panel"><label for="publicRkoUrl">Ссылка на оффер в RKO Group</label><input id="publicRkoUrl" type="text" maxlength="1024" placeholder="https://rko-group.ru/lk/offer/…" value="${esc(item.rko_url||"")}"><div class="studio-tools"><button class="btn" id="publicSuggest">Заполнить из источников</button><button class="btn ghost" id="publicResearch">Найти условия</button><button class="btn ghost" id="publicConcise" disabled>Выделить главное для клиента</button></div><div class="lsub" style="white-space:normal">Вставьте ссылку из партнёрского кабинета. Она нужна для получения информации и не будет видна клиенту.</div><div class="infobox" id="publicSuggestNotice" role="status" aria-live="polite" hidden></div><div id="publicSourceEvidence" hidden></div></div>
     <div class="destination-panel"><h3>02 · Как клиент оформит продукт</h3>
     <label for="publicClientUrl">Реферальная ссылка для клиента</label><input id="publicClientUrl" type="url" maxlength="2048" placeholder="Вставьте ссылку для оформления https://…" value="${esc(item.client_url||item.crm_client_url||"")}">
     <div id="clientLinkHelp" class="lsub" role="status" style="white-space:normal">Это отдельная ссылка для кнопки на сайте.</div>
@@ -544,6 +549,9 @@ function storefrontSheet(item) {
     () => {
       const modeNow=()=>pick("publicMode")[0]==="По ссылке"?"direct":"assisted";
       let logoData="";
+      let conciseSuggestion=null;
+      let conciseSnapshot="";
+      const copySnapshot=()=>JSON.stringify([val("publicRkoUrl"),val("publicTitle"),val("publicProvider"),val("publicDescription"),val("publicBenefits"),val("publicConditions"),val("publicSource")]);
       let verifiedRkoUrl=item.rko_url||"";
       function directLinkOK(){try{const u=new URL(val("publicClientUrl"));return u.protocol==="https:"&&!!u.hostname&&!u.username&&!u.password&&!(["rko-group.ru","www.rko-group.ru"].includes(u.hostname)&&/^\/(lk|api|spec)/i.test(u.pathname));}catch{return false;}}
       const preview=$("#publicPreview");
@@ -578,7 +586,7 @@ function storefrontSheet(item) {
       $("#publicClientUrl").addEventListener("change",()=>{if(directLinkOK()&&modeNow()!=="direct"){document.querySelector('[data-group="publicMode"] [data-pk="По ссылке"]').click();}});
       $("#previewTheme").onclick=()=>preview.dataset.previewTheme=preview.dataset.previewTheme==="dark"?"light":"dark";
       $("#reuseOfferTitle").onclick=()=>{ $("#publicTitle").value=String(item.name||"").slice(0,160); $("#publicSuggestNotice").hidden=false; $("#publicSuggestNotice").textContent="Название перенесено в черновик. Уберите внутренние пометки перед публикацией."; updatePreview(); };
-      $("#publicRkoUrl").addEventListener("input",()=>{verifiedRkoUrl="";updatePreview();});
+      $("#publicRkoUrl").addEventListener("input",()=>{verifiedRkoUrl="";conciseSuggestion=null;$("#publicConcise").disabled=true;updatePreview();});
       $("#publicSource").addEventListener("input",()=>{$("#publicSourceNote").textContent="Ссылка указана вручную; проверьте соответствие условиям продукта.";});
       const openLink=url=>{if(tg&&tg.openLink)tg.openLink(url);else window.open(url,"_blank","noopener,noreferrer");};
       $("#openPublicSource").onclick=()=>{try{const u=new URL(val("publicSource"));if(u.protocol!=="https:"||u.username||u.password)throw Error();openLink(u.href);}catch{toast("Укажите действительную HTTPS-ссылку на источник");}};
@@ -611,8 +619,21 @@ function storefrontSheet(item) {
         } catch(e) { toast(e.message); }
         finally { buttons.forEach(b => b.disabled = false); }
       }
+      $("#publicConcise").onclick=()=>{
+        if(!conciseSuggestion||conciseSnapshot!==copySnapshot()){toast("Сначала обновите сведения из источников");return;}
+        const candidate=conciseSuggestion;
+        confirmDo("Заменить описание и преимущества коротким вариантом? Важные условия сохранятся. Карточка не будет опубликована.",()=>{
+          if(!$("#publicConcise")?.isConnected||conciseSnapshot!==copySnapshot())return;
+          $("#publicDescription").value=candidate.description;
+          $("#publicBenefits").value=candidate.benefits.join("\n");
+          $("#publicConditions").value=candidate.conditions;
+          conciseSnapshot=copySnapshot();updatePreview();
+          $("#publicSuggestNotice").hidden=false;$("#publicSuggestNotice").textContent="Короткий вариант готов. Проверьте преимущества и условия перед публикацией.";
+        });
+      };
       $("#publicSuggest").onclick=async()=>{
         const button=$("#publicSuggest");button.disabled=true;
+        conciseSuggestion=null;$("#publicConcise").disabled=true;
         const fieldMap=[["publicTitle","public_title"],["publicProvider","provider"],["publicDescription","description"],["publicConditions","conditions"],["publicSource","source_url"]];
         const snapshot=()=>JSON.stringify([...fieldMap.map(x=>val(x[0])),val("publicBenefits"),val("publicRkoUrl")]);
         const before=snapshot(), note=$("#publicSuggestNotice"), evidence=$("#publicSourceEvidence");
@@ -648,7 +669,8 @@ function storefrontSheet(item) {
             if(Array.isArray(suggested.benefits)&&suggested.benefits.length)$("#publicBenefits").value=suggested.benefits.join("\n");
             $("#publicSourceNote").textContent=suggested.source_checked?"Справка проверена: "+suggested.source_checked+". Подтвердите текущий тариф.":"Сверьте описание с источником.";
             updatePreview();
-            note.textContent="Предпросмотр обновлён. Проверьте условия и клиентскую ссылку. "+searchNote;
+            conciseSuggestion=suggested.customer_copy||null;conciseSnapshot=copySnapshot();$("#publicConcise").disabled=!conciseSuggestion;
+            note.textContent="Предпросмотр обновлён. "+(conciseSuggestion?"Нажмите «Выделить главное для клиента» для короткой версии. ":"Не найдено достаточно подтверждённых преимуществ для короткой версии. ")+searchNote;
           };
           confirmDo("Применить предложенное заполнение для "+(suggested.rko_title||item.name)+"? Проверьте, что это тот же продукт. Текст пока не опубликован.",apply);
         }catch(e){if(button.isConnected)note.textContent=e.message;}finally{button.disabled=false;button.textContent="Заполнить из источников";}
