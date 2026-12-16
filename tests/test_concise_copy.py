@@ -29,6 +29,14 @@ class ConciseCopyTests(unittest.TestCase):
         self.assertIn("МФО-партнёр",result["description"])
         self.assertIsNone(find_reference("Boostra под залог авто","МФО","Boostra"))
 
+    def test_moneyman_has_four_concrete_verified_benefits(self):
+        ref=find_reference("MoneyMan","МФО","MoneyMan")
+        self.assertEqual(ref["source_url"],"https://moneyman.ru/")
+        result=concise_card_copy(ref,"МФО")
+        self.assertEqual(result["benefits"],["Заявка онлайн","Заявки 24/7","На карту после одобрения","Через СБП после одобрения"])
+        self.assertIn("ПСК",result["conditions"])
+        self.assertIsNone(find_reference("MoneyMan под залог авто","МФО","MoneyMan"))
+
     def test_limited_copy_when_rko_has_only_description(self):
         result=concise_card_copy({"rko_evidence":{"short_description":"Онлайн-сервис микрозаймов Example"},"conditions":"Проверьте договор."},"МФО")
         self.assertTrue(result["limited"])
