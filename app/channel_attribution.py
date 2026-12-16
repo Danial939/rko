@@ -1,5 +1,6 @@
 """Opt-in channel subscription links and owner-only attribution for @bank1r."""
 import asyncio
+import re
 from urllib.parse import urlsplit
 from sqlalchemy import text
 from aiohttp import web
@@ -32,8 +33,8 @@ def valid_invite(value):
     try:
         u=urlsplit(value)
         return bool(u.scheme=="https" and u.hostname=="t.me" and not u.username and not u.password
-            and u.port is None and (u.path.startswith("/+") or u.path.startswith("/joinchat/"))
-            and not u.query and not u.fragment and len(u.path)>3)
+            and u.port is None and re.fullmatch(r"/(?:\+|joinchat/)[A-Za-z0-9_-]{1,128}",u.path)
+            and not u.query and not u.fragment)
     except ValueError:
         return False
 
@@ -136,3 +137,26 @@ async def redirect(request):
 
 async def owner_report(request):
     return web.json_response({"channel":CHANNEL,"sources":await report(request["uid"])},headers={"Cache-Control":"no-store"})
+
+async def public_status(request):
+    owner=settings.owner_telegram_id
+    source=request.query.get("source","storefront")
+    ready=bool(owner and source in SOURCES and await subscription_url(owner,source))
+    return web.json_response({"available":ready},headers={"Cache-Control":"no-store"})
+
+
+async def owner_setup(request):
+    from aiogram import Bot
+    if not settings.client_bot_token or settings.client_bot_token==settings.bot_token:
+        return web.json_response({"error":"Клиентский бот не настроен"},status=409)
+    try:
+        async with Bot(settings.client_bot_token) as bot:
+            identity=await bot.get_me()
+            if (identity.username or "").lower()!="clientrkobot":
+                raise ValueError("Настроен другой клиентский бот")
+            await ensure_links(bot,request["uid"])
+        return await owner_report(request)
+    except ValueError as exc:
+        return web.json_response({"error":str(exc)},status=409)
+    except Exception:
+        return web.json_response({"error":"Проверьте права @clientrkobot в @bank1r и повторите настройку"},status=503)
