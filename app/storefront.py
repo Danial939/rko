@@ -22,6 +22,7 @@ CARD_COLUMNS = {
     "source_checked": "TEXT NOT NULL DEFAULT ''",
     "client_url": "TEXT NOT NULL DEFAULT ''",
     "rko_uuid": "TEXT NOT NULL DEFAULT ''",
+    "public_logo_data": "TEXT NOT NULL DEFAULT ''",
 }
 
 
@@ -112,7 +113,7 @@ def effective_client_link(offer, card):
 
 async def rows(owner):
     async with db.Session() as session:
-        result = await session.execute(text("SELECT offer_id, description, mode, published, public_title, provider, benefits_json, conditions, show_logo, source_url, source_checked, client_url, rko_uuid FROM storefront_offers WHERE owner_id=:owner"), {"owner": owner})
+        result = await session.execute(text("SELECT offer_id, description, mode, published, public_title, provider, benefits_json, conditions, show_logo, source_url, source_checked, client_url, rko_uuid, public_logo_data FROM storefront_offers WHERE owner_id=:owner"), {"owner": owner})
         return {r.offer_id: dict(r._mapping) for r in result}
 
 def publication_issues(offer, card, ready):
@@ -129,12 +130,16 @@ def publication_issues(offer, card, ready):
     return issues
 
 
+def card_logo(offer, row):
+    return safe_raster(row.get("public_logo_data","")) or safe_raster(getattr(offer,"logo_data",""))
+
+
 def admin_card(offer, saved):
     ready = client_bot.is_ready()
     row = saved or {}
     return {"id": offer.id, "name": offer.name, "platform": offer.platform, "category": offer.lead_type,
         "source_url": row.get("source_url", ""), "source_checked": row.get("source_checked", ""),
-        "assisted_available": ready, "logo_available": safe_raster(getattr(offer, "logo_data", "")) is not None,
+        "assisted_available": ready, "logo_available": card_logo(offer,row) is not None, "custom_logo": bool(safe_raster(row.get("public_logo_data",""))),
         "has_card": bool(saved), "direct_available": bool(effective_client_link(offer, row)),
         "client_url": row.get("client_url", ""), "crm_client_url": client_link(getattr(offer, "referral_url", "")),
         "rko_url": "https://rko-group.ru/lk/offer/"+row["rko_uuid"] if row.get("rko_uuid") else "",
@@ -479,6 +484,9 @@ async def admin_save(request):
     # Explicit public fields only; never derive public claims from private payout or target-action text.
     previous = (await rows(owner)).get(oid, {})
     old = card_fields(previous)
+    public_logo_data = data.get("public_logo_data", previous.get("public_logo_data",""))
+    if not isinstance(public_logo_data,str) or (public_logo_data and not safe_raster(public_logo_data)):
+        return web.json_response({"error":"Логотип должен быть PNG, JPEG или WebP до 300 КБ"},status=400)
     from .storefront_sources import rko_offer_uuid
     raw_client_url = data.get("client_url", previous.get("client_url", ""))
     if not isinstance(raw_client_url,str) or (raw_client_url and not client_link(raw_client_url)):
@@ -536,15 +544,15 @@ async def admin_save(request):
                 return web.json_response({"error": "Оффер RKO Group не активен"}, status=409)
 
     async with db.engine.begin() as conn:
-        await conn.execute(text("""INSERT INTO storefront_offers (owner_id, offer_id, description, mode, published, public_title, provider, benefits_json, conditions, show_logo, source_url, source_checked, client_url, rko_uuid)
-            VALUES (:owner, :oid, :description, :mode, :published, :public_title, :provider, :benefits_json, :conditions, :show_logo, :source_url, :source_checked, :client_url, :rko_uuid)
+        await conn.execute(text("""INSERT INTO storefront_offers (owner_id, offer_id, description, mode, published, public_title, provider, benefits_json, conditions, show_logo, source_url, source_checked, client_url, rko_uuid, public_logo_data)
+            VALUES (:owner, :oid, :description, :mode, :published, :public_title, :provider, :benefits_json, :conditions, :show_logo, :source_url, :source_checked, :client_url, :rko_uuid, :public_logo_data)
             ON CONFLICT (owner_id, offer_id) DO UPDATE SET description=excluded.description,
             mode=excluded.mode, published=excluded.published, public_title=excluded.public_title, provider=excluded.provider,
             benefits_json=excluded.benefits_json, conditions=excluded.conditions, show_logo=excluded.show_logo,
-            source_url=excluded.source_url, source_checked=excluded.source_checked, client_url=excluded.client_url, rko_uuid=excluded.rko_uuid"""),
+            source_url=excluded.source_url, source_checked=excluded.source_checked, client_url=excluded.client_url, rko_uuid=excluded.rko_uuid, public_logo_data=excluded.public_logo_data"""),
             dict(owner=owner, oid=oid, description=description.strip(), mode=mode, published=published,
                  public_title=fields["public_title"], provider=fields["provider"], benefits_json=json.dumps(fields["benefits"], ensure_ascii=False),
-                 conditions=fields["conditions"], show_logo=fields["show_logo"], source_url=source_url, source_checked=source_checked, client_url=client_url, rko_uuid=rko_uuid))
+                 conditions=fields["conditions"], show_logo=fields["show_logo"], source_url=source_url, source_checked=source_checked, client_url=client_url, rko_uuid=rko_uuid, public_logo_data=public_logo_data))
     return web.json_response({"ok": True})
 
 async def public_font(request):
@@ -590,12 +598,13 @@ async def public_offers(request):
         result.append({"id": o.id, "name": fields["public_title"] or o.name, "category": o.lead_type,
             "description": p["description"], "mode": p["mode"], "url": url,
             "provider": fields["provider"], "benefits": fields["benefits"], "conditions": fields["conditions"],
-            "logo_url": f"/public/offers/{o.id}/logo" if fields["show_logo"] and safe_raster(getattr(o, "logo_data", "")) else ""})
+            "logo_url": f"/public/offers/{o.id}/logo" if fields["show_logo"] and card_logo(o,p) else ""})
     return web.json_response(result, headers={"Cache-Control": "no-store"})
 
 async def preview_logo(request):
     offer = await db.get_offer(request["uid"], int(request.match_info["id"]))
-    image = safe_raster(getattr(offer, "logo_data", "")) if offer and offer.active else None
+    row = (await rows(request["uid"])).get(offer.id,{}) if offer and offer.active else {}
+    image = card_logo(offer,row) if offer and offer.active else None
     if not image:
         raise web.HTTPNotFound()
     raw, mime = image
@@ -613,7 +622,7 @@ async def public_logo(request):
     offer = await db.get_offer(owner, oid)
     if not offer or not offer.active or (row["mode"] == "direct" and not effective_client_link(offer,row)):
         raise web.HTTPNotFound()
-    image = safe_raster(getattr(offer, "logo_data", ""))
+    image = card_logo(offer,row)
     if not image:
         raise web.HTTPNotFound()
     raw, mime = image
