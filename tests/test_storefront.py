@@ -87,7 +87,11 @@ class StorefrontTests(unittest.IsolatedAsyncioTestCase):
             response = await storefront.public_offers(None)
         data = json.loads(response.text)
         self.assertEqual([x["id"] for x in data], [1])
-        self.assertEqual(set(data[0]), {"id", "name", "category", "description", "mode", "url", "provider", "benefits", "conditions", "logo_url"})
+        self.assertEqual(set(data[0]), {"id", "name", "category", "description", "mode", "url", "provider", "benefits", "conditions", "logo_url", "is_loan", "loan_check"})
+        self.assertFalse(data[0]["is_loan"])
+        self.assertEqual(data[0]["loan_check"]["account_rule"],"")
+        self.assertNotIn("reviewed",data[0]["loan_check"])
+        self.assertNotIn("partner_reward",data[0]["loan_check"])
         self.assertEqual(response.headers["Cache-Control"], "no-store")
 
 
