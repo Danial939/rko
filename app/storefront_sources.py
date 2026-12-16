@@ -434,6 +434,8 @@ def extract_official_features(markdown, name, category):
         (r"(?:выбир|выбор|выбрат)[^.!?\n]{0,65}категори[^.!?\n]{0,55}к[еэ]шб[еэ]к|категори[^.!?\n]{0,55}к[еэ]шб[еэ]к[^.!?\n]{0,55}(?:выбир|выбор)", "Выбор категорий кешбэка по условиям программы", is_card),
         (r"(?:управля|управление)[^.!?\n]{0,55}карт[^.!?\n]{0,55}(?:приложени|онлайн)", "Управление картой в приложении или онлайн", is_card),
         (r"(?:заявк|оформ(?:ить|ление)|заказ)[^.!?\n]{0,70}(?:онлайн|на сайте)|онлайн[^.!?\n]{0,55}(?:заявк|оформлен)", "Подача заявки онлайн", is_card),
+        (r"(?:доставк|доставим|доставляется)[^.!?\n]{0,55}(?:карт|курьер|город|дом)|(?:карт)[^.!?\n]{0,55}доставк", "Доставка карты по условиям банка", is_card),
+        (r"бесплатн[^.!?\n]{0,40}обслужив|обслужив[^.!?\n]{0,40}бесплатн", "Бесплатное обслуживание при выполнении условий", is_card),
         (r"(?:открыть|открытие)[^.!?\n]{0,80}(?:счет|рко)[^.!?\n]{0,50}онлайн|(?:счет|рко)[^.!?\n]{0,60}онлайн", "Открытие счёта онлайн при соблюдении условий", is_rko),
         (r"(?:управля|управление|контрол)[^.!?\n]{0,75}(?:счет|финанс)[^.!?\n]{0,60}(?:интернет.банк|онлайн|приложени)", "Управление счётом в интернет-банке", is_rko),
     )
@@ -441,27 +443,76 @@ def extract_official_features(markdown, name, category):
     # Reject navigation, links and numerical/conditional offers as sources of automatic claims.
     for raw in markdown.splitlines():
         line=re.sub(r"[*_#\x60]","",raw).strip(" \t-•")
-        if not 12<=len(line)<=240 or "[" in line or "http" in line or "|" in line:
+        if not 8<=len(line)<=140 or "[" in line or "http" in line or "|" in line:
             continue
-        if INTERNAL.search(line) or re.search(r"\d|[%₽$€]|бесплат|без процент|без отказ|первый за[её]м|только для|до \d",line,re.I):
+        if INTERNAL.search(line) or re.search(r"без отказ|гарантир|не\s+(?:предостав|доступ|возмож|начисл|включ|явля|осуществ|получ)|недоступ|исключ|не\s+бесплат",line,re.I):
             continue
         for pattern,claim,enabled in patterns:
             if enabled and claim not in benefits and re.search(pattern,normalized(line)):
                 benefits.append(claim)
                 evidence.append(line[:180])
-        if len(benefits)>=3:
+        if len(benefits)>=4:
             break
-    return benefits[:3],evidence[:3]
+    return benefits[:4],evidence[:4]
 
+
+def named_bank_source(title, category, provider, links):
+    """Select a uniquely matching product page on a reviewed official bank host.
+    Search snippets are discovery only. Exact named-product words must survive
+    in the result title and in the subsequently fetched page."""
+    bank=bank_identity(title,provider)
+    if not bank:
+        return "", "", []
+    pattern,name,debit,rko=bank
+    context=normalized(f"{title} {category}")
+    label=re.sub(pattern," ",normalized(title))
+    tokens=re.findall(r"[a-zа-я0-9]+",label)
+    generic=re.compile(r"^(?:дебетов\w*|кредитн\w*|банковск\w*|карт\w*|банк|счет\w*|расчетн\w*|рко|для|бизнес\w*|ип|ооо|оформлен\w*|онлайн|выдач\w*|открыти\w*)$")
+    words=list(dict.fromkeys(t for t in tokens if len(t)>=3 and not generic.fullmatch(t)))
+    if not words or len(words)>5 or any(t.isdigit() for t in words):
+        return "", "", []
+    domain=urlsplit(debit).hostname.removeprefix("www.")
+    matches=set()
+    for entry in links:
+        try:
+            u=urlsplit(entry["url"])
+            if u.scheme!="https" or not u.hostname or u.hostname.removeprefix("www.")!=domain or u.username or u.password or u.port not in (443,None) or u.query or u.fragment:
+                continue
+            path=u.path.casefold()
+            if re.search(r"/(?:help|faq|blog|news|article|articles|promo|promotion|press|rules)(?:/|$)",path):
+                continue
+            if re.search(r"карт",context):
+                if not re.search(r"card|kart",path) or ("дебет" in context and re.search(r"credit|kredit",path)) or ("кредит" in context and re.search(r"debit|debet",path)):
+                    continue
+            elif re.search(r"рко|расчетн",context):
+                if not re.search(r"business|rko|cashservice|raschetn",path):
+                    continue
+            elif re.search(r"регистрац",context):
+                if not re.search(r"registration|registr|business",path):
+                    continue
+            else:
+                continue
+            result_title=normalized(entry.get("title",""))
+            if not all(re.search(r"(?<!\w)"+re.escape(w)+r"(?!\w)",result_title) for w in words):
+                continue
+            matches.add(urlunsplit((u.scheme,u.netloc,u.path.rstrip("/") or "/","","")))
+        except (ValueError,TypeError,KeyError):
+            continue
+    return (next(iter(matches)),name,words) if len(matches)==1 else ("","",[])
 
 async def research_official_product(title, category, provider, reference=None):
     url,name=official_product_page(title,category,provider,reference)
+    words=[]
     if not url:
         links,status=await find_web_sources(title,provider)
-        return {"web_sources":links,"web_status":status}
+        url,name,words=named_bank_source(title,category,provider,links)
+        if not url:
+            return {"web_sources":links,"web_status":status}
     markdown,status=await fetch_official_text(url)
     if status!="found":
         return {"web_sources":[{"url":url,"title":name+" · официальный сайт","description":""}],"web_status":status}
+    if words and not all(re.search(r"(?<!\w)"+re.escape(w)+r"(?!\w)",normalized(markdown)) for w in words):
+        return {"web_sources":[{"url":url,"title":name+" · официальный сайт","description":""}],"web_status":"official_no_facts"}
     benefits,evidence=extract_official_features(markdown,name,category)
     result={"web_sources":[{"url":url,"title":name+" · официальный сайт","description":""}],
             "web_status":"official_extracted" if benefits else "official_no_facts",
