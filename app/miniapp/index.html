@@ -524,7 +524,7 @@ function storefrontSheet(item) {
   sheet("Карточка · "+item.name, `
     <div class="studio-editor"><section class="studio-fields" aria-label="Редактирование карточки"><h3>01 · Данные продукта</h3>
     <div class="infobox" style="margin:0 0 12px"><b>${esc(item.name)}</b><div>${esc(item.category)} · ${esc(item.platform||"")} · №${item.id}</div><div>Данные CRM уже привязаны к карточке. Повторно вводить их не нужно.</div></div>
-    <div class="research-panel"><label for="publicRkoUrl">Ссылка на оффер в RKO Group</label><input id="publicRkoUrl" type="text" maxlength="1024" placeholder="https://rko-group.ru/lk/offer/…" value="${esc(item.rko_url||"")}"><div class="studio-tools"><button class="btn" id="publicSuggest">Заполнить из источников</button><button class="btn ghost" id="publicResearch">Найти условия</button><button class="btn ghost" id="publicConcise" disabled>Выделить главное для клиента</button></div><div class="lsub" style="white-space:normal">Вставьте ссылку из партнёрского кабинета. Она нужна для получения информации и не будет видна клиенту.</div><div class="infobox" id="publicSuggestNotice" role="status" aria-live="polite" hidden></div><div id="publicSourceEvidence" hidden></div></div>
+    <div class="research-panel"><label for="publicRkoUrl">Ссылка на оффер в RKO Group</label><input id="publicRkoUrl" type="text" maxlength="1024" placeholder="https://rko-group.ru/lk/offer/…" value="${esc(item.rko_url||"")}"><div class="studio-tools"><button class="btn" id="publicSuggest">Заполнить из источников</button><button class="btn ghost" id="publicResearch">Найти условия</button><button class="btn ghost" id="publicConcise">Выделить главное для клиента</button></div><div class="lsub" style="white-space:normal">Вставьте ссылку из партнёрского кабинета. Она нужна для получения информации и не будет видна клиенту.</div><div class="infobox" id="publicSuggestNotice" role="status" aria-live="polite" hidden></div><div id="publicSourceEvidence" hidden></div></div>
     <div class="destination-panel"><h3>02 · Как клиент оформит продукт</h3>
     <label for="publicClientUrl">Реферальная ссылка для клиента</label><input id="publicClientUrl" type="url" maxlength="2048" placeholder="Вставьте ссылку для оформления https://…" value="${esc(item.client_url||item.crm_client_url||"")}">
     <div id="clientLinkHelp" class="lsub" role="status" style="white-space:normal">Это отдельная ссылка для кнопки на сайте.</div>
@@ -589,7 +589,7 @@ function storefrontSheet(item) {
       $("#publicClientUrl").addEventListener("change",()=>{if(directLinkOK()&&modeNow()!=="direct"){document.querySelector('[data-group="publicMode"] [data-pk="По ссылке"]').click();}});
       $("#previewTheme").onclick=()=>preview.dataset.previewTheme=preview.dataset.previewTheme==="dark"?"light":"dark";
       $("#reuseOfferTitle").onclick=()=>{ $("#publicTitle").value=String(item.name||"").slice(0,160); $("#publicSuggestNotice").hidden=false; $("#publicSuggestNotice").textContent="Название перенесено в черновик. Уберите внутренние пометки перед публикацией."; updatePreview(); };
-      $("#publicRkoUrl").addEventListener("input",()=>{verifiedRkoUrl="";conciseSuggestion=null;$("#publicConcise").disabled=true;updatePreview();});
+      $("#publicRkoUrl").addEventListener("input",()=>{verifiedRkoUrl="";conciseSuggestion=null;conciseSnapshot="";updatePreview();});
       $("#publicSource").addEventListener("input",()=>{$("#publicSourceNote").textContent="Ссылка указана вручную; проверьте соответствие условиям продукта.";});
       const openLink=url=>{if(tg&&tg.openLink)tg.openLink(url);else window.open(url,"_blank","noopener,noreferrer");};
       $("#openPublicSource").onclick=()=>{try{const u=new URL(val("publicSource"));if(u.protocol!=="https:"||u.username||u.password)throw Error();openLink(u.href);}catch{toast("Укажите действительную HTTPS-ссылку на источник");}};
@@ -632,15 +632,15 @@ function storefrontSheet(item) {
         finally { buttons.forEach(b => b.disabled = false); }
       }
       $("#publicConcise").onclick=()=>{
-        if(!conciseSuggestion||conciseSnapshot!==copySnapshot()){toast("Сначала обновите сведения из источников");return;}
+        if(!conciseSuggestion||conciseSnapshot!==copySnapshot()){const note=$("#publicSuggestNotice");note.hidden=false;note.textContent=conciseSnapshot===copySnapshot()?"Короткую версию пока нельзя подготовить: в источниках нет достаточных подтверждённых сведений. Откройте найденный официальный сайт и добавьте проверенные преимущества вручную.":"Сначала нажмите «Заполнить из источников», чтобы обновить сведения для выбранного продукта.";return;}
         const candidate=conciseSuggestion;
         confirmDo("Заменить описание и преимущества коротким вариантом? Важные условия сохранятся. Карточка не будет опубликована.",()=>{
           if(!$("#publicConcise")?.isConnected||conciseSnapshot!==copySnapshot())return;
           $("#publicDescription").value=candidate.description;
-          $("#publicBenefits").value=candidate.benefits.join("\n");
-          $("#publicConditions").value=candidate.conditions;
+          if(!candidate.limited)$("#publicBenefits").value=candidate.benefits.join("\n");
+          $("#publicConditions").value=candidate.conditions||val("publicConditions");
           conciseSnapshot=copySnapshot();updatePreview();
-          $("#publicSuggestNotice").hidden=false;$("#publicSuggestNotice").textContent="Короткий вариант готов. Проверьте преимущества и условия перед публикацией.";
+          $("#publicSuggestNotice").hidden=false;$("#publicSuggestNotice").textContent=candidate.limited?"Короткое описание готово. Подтверждённых преимуществ пока нет; уже введённые условия и преимущества сохранены.":"Короткий вариант готов. Проверьте преимущества и условия перед публикацией.";
         });
       };
       $("#publicSuggest").onclick=async()=>{
@@ -681,11 +681,11 @@ function storefrontSheet(item) {
             if(Array.isArray(suggested.benefits)&&suggested.benefits.length)$("#publicBenefits").value=suggested.benefits.join("\n");
             $("#publicSourceNote").textContent=suggested.source_checked?"Справка проверена: "+suggested.source_checked+". Подтвердите текущий тариф.":"Сверьте описание с источником.";
             updatePreview();
-            conciseSuggestion=suggested.customer_copy||null;conciseSnapshot=copySnapshot();$("#publicConcise").disabled=!conciseSuggestion;
-            note.textContent="Предпросмотр обновлён. "+(conciseSuggestion?"Нажмите «Выделить главное для клиента» для короткой версии. ":"Не найдено достаточно подтверждённых преимуществ для короткой версии. ")+searchNote;
+            conciseSuggestion=suggested.customer_copy||null;conciseSnapshot=copySnapshot();$("#publicConcise").disabled=false;
+            note.textContent="Предпросмотр обновлён. "+(conciseSuggestion?(conciseSuggestion.limited?"Можно сократить описание, но дополнительных преимуществ пока нет. ":"Нажмите «Выделить главное для клиента» для короткой версии. "):"Нужны дополнительные подтверждённые сведения; кнопка сокращения покажет, что проверить. ")+searchNote;
           };
           confirmDo("Применить предложенное заполнение для "+(suggested.rko_title||item.name)+"? Проверьте, что это тот же продукт. Текст пока не опубликован.",apply);
-        }catch(e){if(button.isConnected)note.textContent=e.message;}finally{button.disabled=false;button.textContent="Заполнить из источников";}
+        }catch(e){if(button.isConnected)note.textContent=e.message;}finally{button.disabled=false;button.textContent="Заполнить из источников";if(button.isConnected)$("#publicConcise").disabled=false;}
       };
       $("#publicSave").onclick = () => item.published?confirmDo("Скрыть карточку с сайта?",()=>save(false)):save(false);
       $("#publicPublish").onclick = () => confirmDo("Условия и способ обращения проверены, публикация разрешена партнёром?", () => save(true));
