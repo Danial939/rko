@@ -79,14 +79,18 @@ def official_facts(markdown):
         raw.append(value)
     candidates=[]
     for i,line in enumerate(raw):
+        end=i
         # A heading such as "До 10%" needs its adjacent named benefit.
         if len(line)<=35 and re.fullmatch(r"(?:до\s+|от\s+)?[\d\s.,]+(?:%|₽|руб\.?|дн(?:ей|я))",line,re.I) and i+1<len(raw) and kinds(raw[i+1]):
             line=line+" — "+raw[i+1]
+            end=i+1
         elif i and len(line)<100 and kinds(line) and re.fullmatch(r"(?:до\s+|от\s+)?[\d\s.,]+(?:%|₽|руб\.?|дн(?:ей|я))",raw[i-1],re.I):
             continue
         # Include adjacent qualification if it belongs to a standalone heading.
-        if i+1<len(raw) and len(line)+len(raw[i+1])+2<=320 and re.match(r"^(?:при\s|если\s|только\s|для\s+новых|условие\s|при\s+условии)",raw[i+1],re.I):
-            line+=". "+raw[i+1]
+        if end+1<len(raw) and re.match(r"^(?:при\s|если\s|только\s|для\s+новых|условие\s|при\s+условии)",raw[end+1],re.I):
+            if len(line)+len(raw[end+1])+2>320:
+                continue
+            line+=". "+raw[end+1]
         safe=public_line(line)
         if safe and (kinds(safe) or DESCRIPTIVE.search(safe) or OTHER.search(safe)) and safe not in candidates:
             candidates.append(safe)
@@ -114,7 +118,10 @@ def rko_product_facts(evidence):
             continue
         # Treat complete lines/sentences as a unit, retain the accompanying
         # restriction. Avoid split headings and whole mixed private paragraphs.
-        for value in raw[:5000].splitlines():
+        lines=[clean(x) for x in raw[:5000].splitlines() if clean(x)]
+        for i,value in enumerate(lines):
+            if i+1<len(lines) and re.match(r"^(?:при\s|если\s|только\s|для\s+новых)",lines[i+1],re.I):
+                value+=". "+lines[i+1]
             value=public_line(value)
             if not value or RKO_PRIVATE.search(value):
                 continue
@@ -157,8 +164,14 @@ def make_candidates(facts,local_facts=()):
             if not matched or matched[0][0] not in ("cashback","grace","delivery","registration","account","online"):
                 continue
         kind=matched[0][0] if matched else ("other" if other else "description")
+        if kind=="loan_card" and not re.search(r"после\s+одобрен|при\s+одобрен",label,re.I):
+            label=(label+" после одобрения") if len(label)+18<=140 else "Получение средств после одобрения"
+        if kind=="free_service" and not QUALIFIER.search(label):
+            label=label+" по условиям тарифа" if len(label)+19<=140 else "Бесплатное обслуживание по условиям тарифа"
+        if kind=="free_issue" and not QUALIFIER.search(label):
+            label=label+" по условиям тарифа" if len(label)+19<=140 else "Бесплатный выпуск по условиям тарифа"
         # A description is a complete descriptive sentence, not a financial claim.
-        description_ok=desc and kind=="description" and not QUALIFIER.search(fact) and len(fact)<=220 and len(fact.split())>=5
+        description_ok=source=="public" and desc and not QUALIFIER.search(fact) and len(fact)<=220 and len(fact.split())>=5
         if kind=="description" and not description_ok:
             continue
         result.append({"id":len(result)+1,"kind":kind,"label":label,"fact":fact,"description":description_ok,"source":source})
@@ -205,15 +218,23 @@ def build_copy(choice,candidates,base):
     lookup={c["id"]:c for c in candidates}
     selected=[lookup[i] for i in choice["benefit_ids"]]
     description=clean(base.get("description",""))
+    previous=description
     if choice["description_id"] is not None:
         fact=lookup[choice["description_id"]]["fact"]
-        if len(fact)<=220 and not QUALIFIER.search(fact) and lookup[choice["description_id"]]["kind"]=="description":
+        if lookup[choice["description_id"]]["description"] and len(fact)<=220 and not QUALIFIER.search(fact):
             description=fact
     # A neutral template is less informative than a verified complete benefit.
     # When no separate public description is available, use a short factual
     # product introduction and leave all material conditions in the bullets.
     if not description:
         return None
+    # Build a compact product-specific introduction from the selected feature
+    # classes, without making up a number or removing an intermediary notice.
+    if description==previous and re.search(r"банковская карта для покупок|дебетовая карта для повседневных|изучите условия выпуска",description,re.I):
+        facets={"cashback":"кешбэком по правилам программы","free_service":"условиями бесплатного обслуживания","free_issue":"условиями бесплатного выпуска","transfer":"переводами по тарифу","delivery":"доставкой по условиям банка","app":"управлением в приложении","discount":"скидками по правилам программы"}
+        terms=[facets[c["kind"]] for c in selected if c["kind"] in facets][:2]
+        if terms:
+            description="Карта для ежедневных покупок с "+" и ".join(terms)+"."
     conditions=str(base.get("conditions") or "").strip()
     details=[]
     for c in selected:
@@ -228,7 +249,8 @@ def build_copy(choice,candidates,base):
     labels=[c["label"] for c in selected]
     # The validated selection replaces the benefit list. The original conditions
     # always remain. No unverified extra items are appended just to fill space.
-    return {"description":description[:220],"benefits":labels,"conditions":conditions,"limited":False}
+    return {"description":description[:220],"benefits":labels,"conditions":conditions,"limited":False,
+            "evidence":[{"source":c["source"],"text":c["fact"]} for c in selected]}
 
 def model_candidates(candidates):
     """External prompt cannot contain the text or figures of local RKO facts."""
