@@ -111,6 +111,9 @@ def main():
                 expect(page.locator("#publicClientUrl")).to_be_visible()
 
                 page.locator("#publicRkoUrl").fill("https://rko-group.ru/lk/offer/42257f58-a38d-4219-9bd6-efc8bee5e80a")
+                expect(page.locator("#publicConcise")).to_be_enabled()
+                page.locator("#publicConcise").click()
+                expect(page.locator("#publicSuggestNotice")).to_contain_text("Сначала нажмите")
                 page.locator("#publicSuggest").click()
                 expect(page.locator("#publicDescription")).to_have_value("Описание из RKO")
                 expect(page.locator("#previewBenefits")).to_contain_text("Подача заявки онлайн")
