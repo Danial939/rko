@@ -21,6 +21,7 @@ def main():
             page = browser.new_page(viewport={"width":width,"height":800}, has_touch=width<500)
             errors = []
             calls = []
+            cards = [dict(x, public_title="Заём", provider="Тестовый банк", source_url="https://example.test/terms") for x in CARDS]
             request_item = dict(request_id="synthetic", telegram_id=1234, username="test_user", display_name="Test Client", source="threads", product_name="РКО", offer_id=1, status="new", lead_id=None, created_at="2026-01-01 10:00:00")
             page.on("pageerror", lambda e: errors.append(str(e)))
             page.route("https://telegram.org/**", lambda route: route.fulfill(content_type="application/javascript",body="window.Telegram={WebApp:{ready(){},expand(){},initData:'synthetic',showConfirm(m,cb){cb(true)}}};"))
@@ -43,8 +44,17 @@ def main():
                 if path == "/api/storefront/review-rko":
                     route.fulfill(content_type="application/json",body='{"items":[{"id":1,"status":"inactive"}],"complete":true,"scanned":2}')
                     return
+                if path.startswith("/api/storefront/") and path.rsplit("/",1)[-1].isdigit():
+                    oid = int(path.rsplit("/",1)[-1])
+                    card = next(x for x in cards if x["id"] == oid)
+                    if route.request.method == "PUT":
+                        card.update(route.request.post_data_json)
+                        route.fulfill(content_type="application/json",body='{"ok":true}')
+                    else:
+                        route.fulfill(content_type="application/json",body=json.dumps(card,ensure_ascii=False))
+                    return
                 values = {"/api/client-requests":{"ready":True,"items":[request_item]}, "/api/leads":[], "/api/notes":[], "/api/offers":OFFERS,
-                          "/api/storefront":CARDS, "/api/storefront/analytics":ANALYTICS,
+                          "/api/storefront":cards, "/api/storefront/analytics":ANALYTICS,
                           "/api/rko/drafts":[], "/api/storefront/1/suggest":{"public_title":"Расчётный счёт","description":"Описание","notice":"Проверьте условия","recommended_mode":"assisted"}}
                 route.fulfill(status=200 if path in values else 404,content_type="application/json",
                               body=json.dumps(values.get(path,{"error":"Unknown test route"}),ensure_ascii=False))
@@ -52,48 +62,45 @@ def main():
             page.goto(ORIGIN+"/")
             page.locator('[data-tab="offers"]').click()
             expect(page.locator("#crmOffers")).to_be_visible()
-            expect(page.locator("#cardsPane")).to_be_hidden()
+            expect(page.locator('[data-pane="cards"]')).to_have_count(0)
             expect(page.locator("#trafficPane")).to_be_hidden()
             expect(page.locator("#rkoQuery")).to_be_hidden()
-            expect(page.locator("#crmOffers .ocard")).to_have_count(12)
-            page.locator("#crmNext").click()
-            expect(page.locator("#crmOffers .ocard").first).to_contain_text("Тестовый оффер 13")
-            page.locator("#crmPrev").click()
+            expect(page.locator(".studio-stat").first).to_contain_text("24")
+            expect(page.locator(".studio-card")).to_have_count(12)
+            expect(page.locator(".studio-card").first).to_contain_text("Тестовый оффер 1")
+            expect(page.locator(".studio-card").first).not_to_contain_text("Заём")
+            page.locator(".studio-pagination").get_by_role("button",name="Далее").click()
+            expect(page.locator(".studio-card").first).to_contain_text("Тестовый оффер 13")
+            page.locator(".studio-pagination").get_by_role("button",name="Назад").click()
             page.locator("#oq").fill("оффер 12")
-            expect(page.locator("#crmOffers .ocard")).to_have_count(1)
+            expect(page.locator(".studio-card")).to_have_count(1)
             expect(page.locator("#oq")).to_be_focused()
             page.locator('[data-pane="traffic"]').click()
             expect(page.locator("#storefrontStats")).to_contain_text("Threads")
             expect(page.locator("#crmOffers")).to_be_hidden()
-            expect(page.locator("#cardsPane")).to_be_hidden()
             assert calls.count("/api/storefront/analytics")==1
-            page.locator('[data-pane="cards"]').click()
-            expect(page.locator(".studio-stat").nth(1)).to_contain_text("24")
-            expect(page.locator(".studio-card")).to_have_count(12)
-            expect(page.locator(".studio-card").first).to_contain_text("Тестовый оффер 1")
-            page.locator(".studio-pagination").get_by_role("button",name="Далее").click()
-            expect(page.locator(".studio-card").first).to_contain_text("Тестовый оффер 13")
-            page.locator(".studio-pagination").get_by_role("button",name="Назад").click()
-            page.get_by_label("Поиск по карточкам").fill("Тестовый оффер 24")
-            expect(page.locator(".studio-card")).to_have_count(1)
-            page.get_by_label("Поиск по карточкам").fill("")
+            page.locator('[data-pane="crm"]').click()
+            expect(page.locator("#oq")).to_have_value("оффер 12")
+            page.locator("#oq").fill("")
             page.locator("#uiTheme").click()
             expect(page.locator("html")).to_have_attribute("data-ui-theme","light")
             page.locator("#uiTheme").click()
             expect(page.locator("html")).to_have_attribute("data-ui-theme","dark")
-            expect(page.locator("#trafficPane")).to_be_hidden()
             assert calls.count("/api/storefront")==1
+            page.get_by_text("Дополнительные действия",exact=True).click()
             page.get_by_role("button",name="Проверить актуальность RKO").click()
             expect(page.locator("#storefrontList")).to_contain_text("Активны в RKO: 0 из 1")
-            page.get_by_label("Статус карточки").select_option("rko_review")
+            page.get_by_label("Статус на витрине").select_option("rko_review")
             expect(page.locator("#storefrontList")).to_contain_text("Закрыт в RKO")
-            expect(page.get_by_role("button",name="Настроить карточку")).to_have_count(1)
-            page.get_by_label("Статус карточки").select_option("all")
-            edit=page.get_by_role("button",name="Настроить карточку").first
+            expect(page.get_by_role("button",name="Добавить на витрину")).to_have_count(1)
+            page.get_by_label("Статус на витрине").select_option("all")
+            edit=page.get_by_role("button",name="Добавить на витрину").first
             for _ in range(3):
                 edit.click()
                 expect(page.get_by_role("dialog")).to_be_visible()
                 expect(page.locator("#sx")).to_be_focused()
+                expect(page.locator("#sheetTitle")).to_contain_text("Тестовый оффер 1")
+                expect(page.locator("#publicTitle")).to_have_value("Заём")
                 assert page.locator("#view").evaluate("(el)=>el.inert")
                 page.locator("#publicTitle").fill("Новая карточка")
                 expect(page.locator("#previewTitle")).to_have_text("Новая карточка")
@@ -122,11 +129,21 @@ def main():
                 page.screenshot(path=str(directory/f"studio-catalog-{width}.png"),full_page=True)
             page.locator('[data-pane="rko"]').click()
             expect(page.locator("#rkoQuery")).to_be_visible()
-            expect(page.locator("#cardsPane")).to_be_hidden()
+            expect(page.locator("#crmOffers")).to_be_hidden()
             page.locator("#rkoDrafts").click()
             expect(page.locator("#rkoResults")).to_contain_text("Черновиков пока нет")
             page.locator('[data-pane="crm"]').click()
-            expect(page.locator("#oq")).to_have_value("оффер 12")
+            expect(page.locator("#oq")).to_have_value("")
+            page.locator("#oq").fill("оффер 12")
+            publish=page.get_by_role("button",name="Добавить на витрину")
+            publish.click()
+            expect(page.locator("#sheetTitle")).to_contain_text("Тестовый оффер 12")
+            page.locator("#publicTitle").fill("Клиентское название")
+            page.locator("#publicPublish").click()
+            expect(page.get_by_role("dialog")).to_be_hidden()
+            expect(page.get_by_role("button",name="На витрине · изменить")).to_be_visible()
+            assert cards[11]["published"] is True and cards[11]["public_title"] == "Клиентское название"
+            assert cards[0]["published"] is False
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth+1")
             page.locator('[data-tab="leads"]').click()
             expect(page.locator("#title")).to_have_text("Лиды")
