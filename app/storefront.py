@@ -373,8 +373,15 @@ async def suggest_card(request):
             benefits = rko_benefit_candidates(evidence)
             if benefits:
                 result["benefits"] = benefits
+        # Exact offer content is authoritative for card preparation. Supplemental
+        # search is only useful when that content lacks enough material facts.
+        from .storefront_ai import rko_product_facts, make_candidates, material, compatible_product
+        local_facts=[f for f in rko_product_facts(evidence) if compatible_product(f,context)]
+        local_kinds={x["kind"] for x in make_candidates([],local_facts) if material(x)}
         # A category page contains several products. Do not mix their promotional terms.
-        if reference and reference.get("category_reference"):
+        if len(local_kinds)>=4:
+            research={"web_sources":[],"web_status":"rko_sufficient"}
+        elif reference and reference.get("category_reference"):
             research={"web_sources":[{"url":reference["source_url"],"title":reference["provider"]+" · официальный сайт","description":""}],"web_status":"official_category"}
         else:
             research = await research_official_product(evidence["title"],context,result["provider"],reference)
@@ -415,6 +422,7 @@ async def suggest_card(request):
         if is_loan and result.get("source_url")=="https://moneyman.ru/" and result.get("provider")=="MoneyMan":
             result["loan_suggestion"]["borrower"] = "Гражданство РФ, паспорт РФ, возраст от 18 до 70 лет (для обычного потребительского займа; уточните возраст на дату погашения по правилам МФО)."
         result = await prepare(result,item,offer,saved,public_ai_facts=public_ai_facts)
+        logging.getLogger(__name__).info("Card generation: exact_rko=%s source_facts=%d benefits=%d ai=%s",bool(item),result.get("product_evidence_count",0),len(result["customer_copy"].get("benefits",[])),result.get("ai_status","unknown"))
     if include_logo and not card_logo(offer,saved):
         from .storefront_logos import suggest_logo
         from .storefront_sources import advertiser_name
