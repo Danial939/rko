@@ -128,7 +128,7 @@ def publication_issues(offer, card, ready):
         issues.append("Нет HTTPS-ссылки")
     if card.get("mode", "assisted") == "assisted" and not ready:
         issues.append("Клиентский бот недоступен")
-    if storefront_loan.is_loan(getattr(offer,"lead_type",""),getattr(offer,"name","")) and storefront_loan.participation_conflict(storefront_loan.stored(card)):
+    if storefront_loan.is_loan(getattr(offer,"lead_type",""),getattr(offer,"name","")) and storefront_loan.participation_conflict(storefront_loan.merge_explicit_crm_minima(storefront_loan.stored(card),getattr(offer,"target_action",""))):
         issues.append("Точный срок оффера несовместим с условиями участия")
     return issues
 
@@ -181,6 +181,8 @@ async def admin_detail(request):
     card["is_loan"] = storefront_loan.is_loan(offer.lead_type,offer.name)
     card["loan_check"] = storefront_loan.participation(storefront_loan.stored(saved or {}),card["is_loan"])
     card["loan_suggestion"] = storefront_loan.participation(storefront_loan.suggest(crm_action=getattr(offer,"target_action",""),loan=card["is_loan"]),card["is_loan"])
+    if card["is_loan"]:
+        card["loan_check"]=storefront_loan.participation(storefront_loan.merge_explicit_crm_minima(card["loan_check"],getattr(offer,"target_action","")))
     return web.json_response(card, headers={"Cache-Control": "no-store"})
 
 
@@ -606,6 +608,7 @@ async def admin_save(request):
     except ValueError as exc:
         return web.json_response({"error":str(exc)},status=400)
     if storefront_loan.is_loan(getattr(offer,"lead_type",""),getattr(offer,"name","")):
+        loan_check=storefront_loan.merge_explicit_crm_minima(loan_check,getattr(offer,"target_action",""))
         if published and storefront_loan.participation_conflict(loan_check):
             return web.json_response({"error":"Точный срок оффера несовместим с условиями участия (от 5 дней). Проверьте предложение."},status=400)
         loan_check=storefront_loan.participation(loan_check)
@@ -722,7 +725,7 @@ async def public_offers(request):
         if not url:
             continue
         is_loan=storefront_loan.is_loan(o.lead_type,o.name)
-        if is_loan and storefront_loan.participation_conflict(storefront_loan.stored(p)):
+        if is_loan and storefront_loan.participation_conflict(storefront_loan.merge_explicit_crm_minima(storefront_loan.stored(p),getattr(o,"target_action",""))):
             continue
         fields = card_fields(p)
         from .storefront_ai import visible_benefits
@@ -731,7 +734,7 @@ async def public_offers(request):
             "description": p["description"], "mode": p["mode"], "url": url,
             "provider": fields["provider"], "benefits": fields["benefits"], "conditions": fields["conditions"],
             "logo_url": f"/public/offers/{o.id}/logo" if fields["show_logo"] and card_logo(o,p) else "",
-            "is_loan":is_loan, "loan_check":storefront_loan.participation_public(p,is_loan), "contact_available":client_bot.is_ready()})
+            "is_loan":is_loan, "loan_check":storefront_loan.participation_public(p,is_loan,getattr(o,"target_action","")), "contact_available":client_bot.is_ready()})
     return web.json_response(result, headers={"Cache-Control": "no-store"})
 
 async def preview_logo(request):
