@@ -54,6 +54,8 @@ def main():
                         route.fulfill(content_type="font/ttf", body=FONT)
                     elif path == "/storefront-icon.svg":
                         route.fulfill(content_type="image/svg+xml", body=FAVICON)
+                    elif path.startswith("/public/channel"):
+                        route.fulfill(content_type="application/json", body='{"available":true}')
                     elif path == "/public/contact":
                         route.fulfill(content_type="application/json", body='{"consultation_available":true}')
                     elif path == "/public/analytics":
@@ -192,6 +194,7 @@ def main():
                     expect(page.locator(".offer")).to_contain_text("Тестовый заём")
                     state["offers"] = OFFERS
                     page.goto(ORIGIN + "/storefront?utm_source=threads")
+                    expect(page.locator("#channelInvite")).to_have_attribute("href","/go/channel/threads")
                     expect(page.locator(".offer")).to_have_count(3)
                     expect(page.locator(".offer").nth(1).locator(".cta")).to_have_attribute("href", "https://t.me/clientrkobot?start=offer_2_threads")
                     expect(page.locator(".offer").first.locator(".cta")).to_have_attribute("href", "https://partner.test/card")
