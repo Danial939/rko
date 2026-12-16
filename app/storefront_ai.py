@@ -339,7 +339,8 @@ async def choose(candidates):
 
 async def enhance(base,public_facts,local_facts=()):
     """AI ranks substantive facts only. Never fill unused space with routine features."""
-    fallback=substantial_base(base)
+    base=substantial_base(base)
+    fallback=base
     all_candidates=make_candidates(public_facts,local_facts)
     candidates=[c for c in all_candidates if c["description"] or material(c)]
     # A descriptive candidate with a routine feature can be used in the
@@ -363,5 +364,5 @@ async def enhance(base,public_facts,local_facts=()):
     chosen,status=await choose(candidates)
     if not chosen:
         return fallback,status
-    copy=build_copy(chosen,candidates,fallback)
+    copy=build_copy(chosen,candidates,base)
     return (copy,status) if copy else (fallback,"invalid_response")
