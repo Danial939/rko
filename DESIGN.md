@@ -62,7 +62,7 @@ Neutral white, pearl-grey and near-black surfaces. One action blue for links and
 Use Manrope across all storefront headings, body copy, navigation and controls; use the system-native stack only as a fallback. Use a single strong page headline, compact headings for product cards and readable condition text. Keep hierarchy through scale and weight rather than decorations. Improve tight tracking where necessary; avoid clipping Russian text or long bank names.
 
 ## Layout
-Source: app/miniapp/storefront.html. Current desktop width is 1180px, with 64px combined side gutter; breakpoints 850px and 580px. Product cards use three, two or one columns. Keep existing brand and visual identity during refinement. Prioritize a fast route to the catalogue, clear search and category filters. Test widths 320, 390, 768, 1024 and 1440px; ensure keyboard navigation and 44px touch targets. Do not add gratuitous sections.
+Source: app/miniapp/storefront.html. Current desktop width is 1180px, with 64px combined side gutter; breakpoints 850px and 580px. Product cards use three, two or one columns. Cards within desktop/tablet grids have equal height and aligned primary actions; mobile cards use natural height. One or two desktop cards are centered, with a maximum width of 440px each. Keep existing brand and visual identity during refinement. Prioritize a fast route to the catalogue, clear search and category filters. Test widths 320, 390, 768, 1024 and 1440px; ensure keyboard navigation and 44px touch targets. Do not add gratuitous sections.
 
 ## Elevation & Depth
 Keep the product illustration as the visual focal point. Reduce UI chrome shadows rather than adding nested decorative containers. Motion is brief and purposeful, with reduced-motion support. No continuous ambient animation.
@@ -72,7 +72,7 @@ Preserve the rounded BF mark, compact pill actions, and the current soft hero an
 
 ## Components
 - Navigation: BF identity, concise section links, icon-only search and theme controls with accessible names.
-- Product card: provider, optional approved raster bank logo, public name, factual description, verified benefits, expandable terms and a clearly labeled action.
+- Product card: provider, optional approved raster bank logo, public name, factual description, verified benefits, compact offer-specific requirements and a clearly labeled action. Full conditions and confirmation are in a separate dialog.
 - Catalogue: search, pressed-state category filters, loading/error/empty states, real published records only.
 - Private Mini App: task-first, compact editor and inquiry list. Do not apply a marketing layout to CRM forms.
 - Public cards must never expose partner reward, private notes, customer data or unapproved claims.
