@@ -350,6 +350,10 @@ async def suggest_card(request):
             if not verified and (not incoming or not existing or incoming["source_url"]!=existing["source_url"]):
                 return web.json_response({"error":"Ссылка относится к другому названию. Используйте «Добавить по ссылке RKO» в списке офферов, чтобы найти или создать правильную карточку."},status=409)
     result = sourced_suggestion(offer,item)
+    from .storefront_ai import reference_facts
+    from .storefront_auto import product_context
+    public_reference=find_reference(str(item.get("title") or "") if item else offer.name,product_context(offer,item),result["provider"]) or category_reference(str(item.get("title") or "") if item else offer.name,product_context(offer,item),result["provider"])
+    public_ai_facts=reference_facts(public_reference)
     if item:
         evidence = rko_evidence(item)
         result["rko_evidence"] = evidence
@@ -370,6 +374,11 @@ async def suggest_card(request):
             research={"web_sources":[{"url":reference["source_url"],"title":reference["provider"]+" · официальный сайт","description":""}],"web_status":"official_category"}
         else:
             research = await research_official_product(evidence["title"],context,result["provider"],reference)
+        # The full set of verified public facts stays on the server. Never pass raw RKO evidence to the gateway.
+        live_facts=research.pop("_public_ai_facts",[])
+        # Prefer current official facts to static reference copy; never merge conflicting tariffs.
+        if live_facts:
+            public_ai_facts=list(dict.fromkeys(live_facts))
         result.update({k:v for k,v in research.items() if k not in ("official_benefits","provider","source_url")})
         if research.get("source_url") and research.get("provider") and not reference:
             result.update(provider=research["provider"],source_url=research["source_url"])
@@ -401,7 +410,7 @@ async def suggest_card(request):
         from .storefront_auto import prepare
         if is_loan and result.get("source_url")=="https://moneyman.ru/" and result.get("provider")=="MoneyMan":
             result["loan_suggestion"]["borrower"] = "Гражданство РФ, паспорт РФ, возраст от 18 до 70 лет (для обычного потребительского займа; уточните возраст на дату погашения по правилам МФО)."
-        result = await prepare(result,item,offer,saved)
+        result = await prepare(result,item,offer,saved,public_ai_facts=public_ai_facts)
     if include_logo and not card_logo(offer,saved):
         from .storefront_logos import suggest_logo
         from .storefront_sources import advertiser_name

@@ -207,13 +207,23 @@ async def match_by_referral(offer, saved, catalog, complete):
     matches=[x for x in results if x]
     return matches[0] if len(matches)==1 else None
 
-async def prepare(result,item,offer,saved):
+async def prepare(result,item,offer,saved,public_ai_facts=None):
     from .storefront import effective_client_link
     from .storefront_loan import is_loan
     loan=is_loan(offer.lead_type,offer.name)
     result["customer_copy"]=enrich_copy(result,item,product_context(offer,item))
+    from .storefront_ai import enhance, rko_product_facts
+    local_facts=rko_product_facts(result.get("rko_evidence")) if item else []
+    import asyncio
     result["loan_suggestion"]=eligibility(result,item,loan)
-    url,landing,tracking=await resolve_client_link(item,effective_client_link(offer,saved))
+    existing=effective_client_link(offer,saved)
+    async def referral():
+        try:
+            return await asyncio.wait_for(resolve_client_link(item,existing),timeout=15)
+        except asyncio.TimeoutError:
+            return existing,"",False
+    (result["customer_copy"],result["ai_status"]),(url,landing,tracking)=await asyncio.gather(
+        enhance(result["customer_copy"],public_ai_facts or [],local_facts),referral())
     result["auto_client_url"]=url
     result["auto_landing_uuid"]=landing
     result["auto_tracking_available"]=tracking
