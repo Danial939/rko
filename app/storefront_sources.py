@@ -513,10 +513,12 @@ async def research_official_product(title, category, provider, reference=None):
         return {"web_sources":[{"url":url,"title":name+" · официальный сайт","description":""}],"web_status":status}
     if words and not all(re.search(r"(?<!\w)"+re.escape(w)+r"(?!\w)",normalized(markdown)) for w in words):
         return {"web_sources":[{"url":url,"title":name+" · официальный сайт","description":""}],"web_status":"official_no_facts"}
+    from .storefront_ai import official_facts
     benefits,evidence=extract_official_features(markdown,name,category)
     result={"web_sources":[{"url":url,"title":name+" · официальный сайт","description":""}],
             "web_status":"official_extracted" if benefits else "official_no_facts",
-            "official_evidence":evidence}
+            "official_evidence":evidence,
+            "_public_ai_facts":official_facts(markdown)}
     result.update({"provider":name,"source_url":url})
     if benefits:
         result["official_benefits"]=benefits
