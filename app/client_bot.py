@@ -112,7 +112,7 @@ async def published_offer(key):
     if publication["mode"]=="direct" and not effective_client_link(offer,publication):
         return None
     loan=storefront_loan.is_loan(offer.lead_type,offer.name)
-    if loan and storefront_loan.participation_conflict(storefront_loan.stored(publication)):
+    if loan and storefront_loan.participation_conflict(storefront_loan.merge_explicit_crm_minima(storefront_loan.stored(publication),getattr(offer,"target_action",""))):
         return None
     fields=card_fields(publication)
     from .storefront_ai import visible_benefits
@@ -120,7 +120,7 @@ async def published_offer(key):
     result=SimpleNamespace(id=offer.id,name=fields["public_title"] or offer.name,
         provider=fields["provider"],description=publication.get("description",""),
         benefits=fields["benefits"],conditions=fields["conditions"],loan=loan,
-        check=storefront_loan.participation_public(publication,loan))
+        check=storefront_loan.participation_public(publication,loan,getattr(offer,"target_action","")))
     # Bind the confirmation to the exact current public terms. A stale button
     # requires re-reading the changed offer rather than registering agreement.
     snapshot={k:v for k,v in vars(result).items()}
