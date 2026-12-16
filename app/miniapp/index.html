@@ -332,7 +332,7 @@ function leadCard(x) {
     <div class="lmid">
       <div class="lname">${esc(x.full_name || "Без имени")} <span class="tag" style="margin-left:4px">${esc(x.offer)}</span></div>
       <div class="lsub">${esc(x.platform)}${x.cards.length ? " · банки: " + esc(x.cards.join(", ")) : ""}</div>
-      <div class="ltags"><span class="pill ${statusCls(x.status)}">${esc(x.status)}</span>${x.source ? `<span class="tag">${esc(x.source)}</span>` : ""}<span class="due ${d.c}">${esc(d.t)}</span></div>
+      <div class="ltags"><span class="pill ${statusCls(x.status)}">${esc(x.status)}</span>${x.source ? `<span class="tag">${esc(({storefront:"Витрина",threads:"Threads",tiktok:"TikTok",instagram:"Instagram",telegram:"Telegram",vk:"VK",direct:"Без метки",other:"Другой"})[x.source]||x.source)}</span>` : ""}<span class="due ${d.c}">${esc(d.t)}</span></div>
       ${x.notes ? `<div class="lnote">📝 ${esc(x.notes)}</div>` : ""}
       ${keys ? `<div class="lkeys">${esc(keys)}</div>` : ""}
     </div>
@@ -606,9 +606,9 @@ function storefrontSheet(item, autoStart=false) {
         $("#previewTerms").hidden=true;
         $("#previewRisk").hidden=!/мфо|микрозайм|за[её]м|займ|кредит/i.test(item.category+" "+val("publicTitle"))||/регистрац|рко|расч[её]тн/i.test(item.category);
         const mode=modeNow();
-        $("#previewAction").textContent=mode==="direct"?"Перейти к оформлению ↗":"Подробнее ↗";
+        $("#previewAction").textContent=mode==="direct"&&!item.assisted_available?"Перейти к оформлению ↗":"Подробнее ↗";
         $("#previewRoute").textContent="";$("#previewRoute").hidden=true;
-        $("#clientLinkHelp").textContent=directLinkOK()?(mode==="direct"?"Кнопка «Перейти к оформлению» ведёт на "+new URL(val("publicClientUrl")).hostname+".":"Ссылка сохранится. Сейчас выбрано обращение через менеджера."):"Вставьте действительную HTTPS-ссылку для клиента. Не ссылку на оффер в кабинете RKO.";
+        $("#clientLinkHelp").textContent=directLinkOK()?(mode==="direct"?(item.assisted_available?"Основной переход — в Telegram к менеджеру. Самостоятельное оформление: ":"Кнопка оформления ведёт на ")+new URL(val("publicClientUrl")).hostname+".":"Ссылка сохранится. Сейчас выбрано обращение через менеджера."):"Вставьте действительную HTTPS-ссылку для клиента. Не ссылку на оффер в кабинете RKO.";
         $("#previewAction").classList.toggle("direct",mode==="direct");
         const issues=[];
         if(loan&&!loan.reviewed)issues.push("подтвердить готовую карточку при публикации");
