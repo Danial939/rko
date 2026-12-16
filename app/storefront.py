@@ -292,6 +292,7 @@ async def suggest_card(request):
         return web.json_response({"error": "Активный оффер не найден"}, status=404)
     explicit = ""
     include_logo = False
+    automatic = False
     if getattr(request, "method", "GET") == "POST":
         try:
             body = await request.json()
@@ -300,6 +301,7 @@ async def suggest_card(request):
         if not isinstance(body,dict) or not isinstance(body.get("rko_url",""),str):
             return web.json_response({"error":"Укажите ссылку RKO Group"},status=400)
         include_logo = body.get("include_logo") is True
+        automatic = body.get("automatic") is True
         explicit = body.get("rko_url","").strip()
         if explicit and not rko_offer_uuid(explicit):
             return web.json_response({"error":"Нужна ссылка https://rko-group.ru/lk/offer/UUID или UUID оффера"},status=400)
@@ -326,6 +328,14 @@ async def suggest_card(request):
             if explicit:
                 return web.json_response({"error":"Не удалось получить карточку RKO Group"},status=503)
             notice = "Каталог RKO недоступен. "
+    if automatic and explicit and item:
+        from .storefront_sources import normalized, advertiser_name
+        bound = ident in mappings or saved.get("rko_uuid")==ident or rko_offer_uuid(getattr(offer,"partner_url",""))==ident
+        if not bound and normalized(offer.name)!=normalized(item.get("title")):
+            incoming=find_reference(str(item.get("title") or ""),offer.lead_type,advertiser_name(item))
+            existing=find_reference(offer.name,offer.lead_type,advertiser_name(item))
+            if not incoming or not existing or incoming["source_url"]!=existing["source_url"]:
+                return web.json_response({"error":"Ссылка относится к другому названию. Используйте «Добавить по ссылке RKO» в списке офферов, чтобы найти или создать правильную карточку."},status=409)
     result = sourced_suggestion(offer,item)
     if item:
         evidence = rko_evidence(item)
@@ -366,6 +376,11 @@ async def suggest_card(request):
     result["loan_suggestion"] = storefront_loan.suggest(item,getattr(offer,"target_action",""),loan=is_loan)
     if is_loan and result.get("source_url")=="https://boostra.ru/" and result.get("provider")=="Boostra":
         result["loan_suggestion"]["borrower"] = "Возраст от 18 лет, паспорт РФ, телефон и именная банковская карта."
+    if automatic and item:
+        from .storefront_auto import prepare
+        if is_loan and result.get("source_url")=="https://moneyman.ru/" and result.get("provider")=="MoneyMan":
+            result["loan_suggestion"]["borrower"] = "Гражданство РФ, паспорт РФ, возраст от 18 до 70 лет (для обычного потребительского займа; уточните возраст на дату погашения по правилам МФО)."
+        result = await prepare(result,item,offer,saved)
     if include_logo and not card_logo(offer,saved):
         from .storefront_logos import suggest_logo
         from .storefront_sources import advertiser_name
@@ -373,6 +388,45 @@ async def suggest_card(request):
         if safe_raster(logo):
             result["suggested_logo_data"] = logo
     return web.json_response(result, headers={"Cache-Control":"no-store"})
+
+
+async def from_link(request):
+    """Resolve or import an active RKO offer using the exact UUID; never publish."""
+    from .rko_group import offer_detail, CatalogError
+    from .storefront_sources import rko_offer_uuid, normalized, plain
+    from .storefront_loan import _action_texts
+    owner=request["uid"]
+    data=await request.json()
+    ident=rko_offer_uuid(data.get("rko_url","")) if isinstance(data,dict) else ""
+    if not ident:
+        return web.json_response({"error":"Вставьте ссылку на оффер RKO Group"},status=400)
+    try:
+        item=await offer_detail(ident)
+    except CatalogError:
+        return web.json_response({"error":"RKO не вернул данные оффера. Повторите позже."},status=503)
+    if not isinstance(item,dict) or str(item.get("uuid"))!=ident or item.get("state")!="open" or not plain(item.get("title"),160):
+        return web.json_response({"error":"Оффер не найден или закрыт"},status=409)
+    saved=await rows(owner)
+    mapped=await mapped_rko_uuids(owner)
+    offers=await db.list_offers(owner)
+    matches=[o for o in offers if o.platform=="RKO Group" and (ident in mapped.get(o.id,[]) or saved.get(o.id,{}).get("rko_uuid")==ident or rko_offer_uuid(o.partner_url)==ident)]
+    if not matches:
+        matches=[o for o in offers if o.platform=="RKO Group" and not mapped.get(o.id) and not saved.get(o.id,{}).get("rko_uuid") and not rko_offer_uuid(o.partner_url) and normalized(o.name)==normalized(item["title"])]
+    if len(matches)>1:
+        return web.json_response({"error":"Найдено несколько карточек CRM с этой привязкой. Откройте нужную карточку."},status=409)
+    if matches:
+        oid=matches[0].id
+        if any(x!=ident for x in mapped.get(oid,[])) or saved.get(oid,{}).get("rko_uuid") not in (None,"",ident):
+            return web.json_response({"error":"Привязки RKO конфликтуют; карточка не изменена"},status=409)
+    else:
+        cat=item.get("category") or {}
+        oid,_=await db.import_rko_offer(owner,ident,{"name":plain(item["title"],160),"lead_type":(plain(cat.get("title"),80) or "Прочее") if isinstance(cat,dict) else "Прочее","target_action":"; ".join(_action_texts(item,""))[:4000]})
+        offer=await db.get_offer(owner,oid)
+        if not offer:
+            return web.json_response({"error":"Привязанный оффер удалён. Требуется восстановить привязку."},status=409)
+        if not offer.active:
+            await db.update_offer(owner,oid,active=True)
+    return web.json_response({"id":oid,"rko_url":"https://rko-group.ru/lk/offer/"+ident},headers={"Cache-Control":"no-store"})
 
 
 async def enrich_owner_drafts(owner):
@@ -750,6 +804,7 @@ def register(app):
     app.router.add_post("/api/client-requests/status", client_request_status)
     app.router.add_post("/api/client-requests/convert", client_request_convert)
     app.router.add_get("/api/storefront", admin_list)
+    app.router.add_post("/api/storefront/from-link", from_link)
     app.router.add_get("/api/storefront/review-rko", review_rko)
     app.router.add_post("/api/storefront/prepare", admin_prepare)
     app.router.add_post("/api/storefront/enrich", enrich_drafts)
