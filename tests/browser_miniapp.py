@@ -22,6 +22,7 @@ def main():
             errors = []
             calls = []
             cards = [dict(x, public_title="Заём", provider="Тестовый банк", source_url="https://example.test/terms") for x in CARDS]
+            cards[11].update(benefits=["Тестовое преимущество"],loan_check={"reviewed":True,"new_customer":"unknown","min_amount":0,"min_days":0,"borrower":"","offer_notes":"","account_rule":""})
             request_item = dict(request_id="synthetic", telegram_id=1234, username="test_user", display_name="Test Client", source="threads", product_name="РКО", offer_id=1, status="new", lead_id=None, created_at="2026-01-01 10:00:00")
             page.on("pageerror", lambda e: errors.append(str(e)))
             page.route("https://telegram.org/**", lambda route: route.fulfill(content_type="application/javascript",body="window.Telegram={WebApp:{ready(){},expand(){},initData:'synthetic',showConfirm(m,cb){cb(true)}}};"))
@@ -102,7 +103,10 @@ def main():
                 expect(page.get_by_role("dialog")).to_be_visible()
                 expect(page.locator("#sx")).to_be_focused()
                 expect(page.locator("#sheetTitle")).to_contain_text("Тестовый оффер 1")
-                expect(page.locator("#publicTitle")).to_have_value("Заём")
+                expect(page.locator("#publicSuggestNotice")).to_contain_text("Карточка подготовлена автоматически")
+                expect(page.locator("#publicTitle")).to_have_value("Расчётный счёт")
+                expect(page.locator("#previewDescription")).to_have_text("Короткое описание")
+                assert "/api/storefront/1/suggest" in calls
                 expect(page.locator("#publicLogoStatus")).to_contain_text("Логотип найден автоматически")
                 expect(page.locator("#publicLogo")).to_be_checked()
                 expect(page.locator("#previewIcon img")).to_have_count(1)

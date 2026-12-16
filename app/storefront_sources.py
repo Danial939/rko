@@ -13,6 +13,15 @@ import httpx
 CHECKED = "2026-12-16"
 PROFILES = (
     {
+        "provider":"ПСБ", "public_title":"Дебетовая карта «Твой кешбэк»",
+        "identity":r"твой\s+к[еэ]шб[еэ]к", "bank":r"\bпсб\b|промсвязьбанк|psbank",
+        "required":"дебет|карт", "excluded":r"кредит|виртуальн|предоплач|зарплат|премиум|бизнес",
+        "description":"Дебетовая карта с выбором категорий кешбэка для повседневных покупок.",
+        "benefits":["Выбор категорий кешбэка каждый месяц","Бесплатное обслуживание карты","Подача заявки онлайн","Доставка карты в доступных городах"],
+        "conditions":"Выпуск и обслуживание бесплатны по опубликованному тарифу. Кешбэк зависит от суммы покупок, выбранных категорий и лимитов программы. Доставка доступна в указанных банком населённых пунктах. Уточните актуальные условия акции и тариф.",
+        "source_url":"https://www.psbank.ru/personal/debetcards/yourcashback",
+    },
+    {
         "provider": "MoneyMan", "public_title": "Онлайн-заём MoneyMan",
         "identity": r"\b(?:money[ -]?man|мани[ -]?мен|манимен)\b",
         "bank": r"\b(?:money[ -]?man|мани[ -]?мен|манимен)\b",
@@ -93,6 +102,67 @@ def find_reference(title, category, provider):
     profile = matches[0]
     return {k:deepcopy(profile[k]) for k in ("provider","public_title","description","benefits","conditions","source_url")} | {"source_checked":CHECKED}
 
+
+# Category-level facts from reviewed official bank pages. These are deliberately
+# qualified service options, not a claim that every card has the same tariff.
+BANK_CATEGORIES = (
+    (r"\bпсб\b|промсвязьбанк|\bpsbank\b", "ПСБ", "https://www.psbank.ru/personal/debetcards", "https://www.psbank.ru/business/cashservice"),
+    (r"\bвтб\b|\bvtb\b", "ВТБ", "https://www.vtb.ru/personal/karty/debetovye/", ""),
+    (r"альфа[ -]?банк|альфа[ -]?карт[аы]|\balfabank\b", "Альфа-Банк", "https://alfabank.ru/everyday/debit-cards/", ""),
+    (r"т[ -]?банк|тинькофф|\btbank\b|\btinkoff\b", "Т-Банк", "https://www.tbank.ru/cards/debit-cards/", ""),
+    (r"сбербанк|\bсбер\b|сберкарт[аы]|\bsberbank\b", "СберБанк", "https://www.sberbank.ru/ru/person/bank_cards/debit", ""),
+    (r"газпромбанк|\bгпб\b|\bgazprombank\b", "Газпромбанк", "https://www.gazprombank.ru/personal/cards/", ""),
+)
+
+def bank_identity(title, provider=""):
+    label=normalized(title)
+    supplied=normalized(provider)
+    hits=[(pattern,name,debit,rko) for pattern,name,debit,rko in BANK_CATEGORIES
+          if re.search(pattern,label) or re.search(pattern,supplied)]
+    return hits[0] if len(hits)==1 else None
+
+def category_reference(title, category, provider=""):
+    identity=bank_identity(title,provider)
+    if not identity:
+        return None
+    pattern,name,debit,rko=identity
+    label=normalized(title)
+    context=normalized(f"{title} {category}")
+    # Restrict category fallback to generic titles. A named variant, co-brand,
+    # salary/premium/credit product must not inherit another product's features.
+    remainder=re.sub(pattern," ",label)
+    remainder=re.sub(r"\b(?:дебетов\w*|банковск\w*|банк|карт\w*|рко|расчетн\w*|счет\w*|для|бизнес\w*|ип|ооо)\b"," ",remainder)
+    if re.sub(r"[\s.,–—:;()«»/+-]","",remainder):
+        return None
+    if rko and re.search(r"\bрко\b|расчетн\w*\s+счет",context):
+        return {"provider":name,"public_title":"Расчётный счёт ПСБ",
+                "description":"Расчётный счёт для предпринимателей и компаний.",
+                "benefits":["Открытие счёта онлайн при соблюдении условий","Подписание документов дистанционно или на встрече","Управление счётом в интернет-банке"],
+                "conditions":"Доступность дистанционного открытия зависит от документов и способа идентификации. Стоимость обслуживания и комиссии определяет тариф.",
+                "source_url":rko,"source_checked":CHECKED,"category_reference":True}
+    if not re.search(r"дебет|карт",context) or re.search(r"кредит|зарплат|премиум|детск|виртуальн|бизнес|предоплач",context):
+        return None
+    # A CRM label "Карта" is not proof of a specific debit product. Only
+    # general ordering options are used for that label; no cashback/rate promise.
+    if not re.search(r"дебет",context) and name!="ПСБ":
+        return None
+    if name=="ПСБ":
+        benefits=["Подача заявки онлайн","Доставка карты в доступных городах","Получение карты в офисе банка"]
+        if not re.search(r"дебет",context):
+            debit="https://www.psbank.ru/personal/cards"
+    elif name=="СберБанк":
+        benefits=["Подача заявки онлайн","Управление картой в приложении","Возможность цифрового оформления карты Мир"]
+    elif name=="Т-Банк":
+        benefits=["Подача заявки онлайн","Управление картой в приложении","Пополнение онлайн и в банкоматах"]
+    else:
+        benefits=["Подача заявки онлайн","Доставка карты в доступных городах"]
+        if name in ("Альфа-Банк","ВТБ"):
+            benefits.append("Управление картой в приложении")
+    kind="Дебетовая карта" if re.search(r"дебет",context) else "Банковская карта"
+    return {"provider":name,"public_title":kind+" "+name,
+            "description":kind+" для повседневных покупок и расчётов.",
+            "benefits":benefits,"conditions":"Условия выпуска, обслуживания, доставки и программы лояльности зависят от выбранной карты и региона. Уточните актуальный тариф на сайте банка.",
+            "source_url":debit,"source_checked":CHECKED,"category_reference":True}
 
 def match_catalog(offer, mappings, catalog, complete):
     """Match mapped UUID first; otherwise exact full catalog title only in complete scan."""
@@ -348,11 +418,13 @@ def extract_official_features(markdown, name, category):
     brand=normalized(name).replace("-","").replace(" ","")
     compact=normalized(markdown).replace("-","").replace(" ","")
     aliases = {"moneyman": ("манимен","манимен"), "joymoney": ("джоймани",)}
-    if len(brand)<4 or not any(a in compact for a in (brand,*aliases.get(brand,()))):
+    aliases["псб"]=("псб","промсвязьбанк")
+    if len(brand)<3 or not any(a in compact for a in (brand,*aliases.get(brand,()))):
         return [], []
     is_loan=bool(re.search(r"мфо|заем|займ|микрокредит",normalized(category)))
     is_card=bool(re.search(r"карт",normalized(category)))
-    if not (is_loan or is_card):
+    is_rko=bool(re.search(r"рко|расчетн",normalized(category)))
+    if not (is_loan or is_card or is_rko):
         return [], []
     patterns = (
         (r"(?:оформ(?:ить|ление|ляется)|под(?:ать|ача)|заполн(?:ить|ение))[^.!?\n]{0,80}(?:заявк|заем|займ)[^.!?\n]{0,65}(?:онлайн|дистанционно)|(?:заявк[ауи]|заем|займ)[^.!?\n]{0,55}(?:онлайн|дистанционно)", "Подача заявки онлайн", is_loan),
@@ -361,32 +433,86 @@ def extract_official_features(markdown, name, category):
         (r"(?:получ|перевод|перечисл|выдач|поступ)[^.!?\n]{0,85}(?:через|по)\s+сбп", "Получение через СБП при одобрении", is_loan),
         (r"(?:выбир|выбор|выбрат)[^.!?\n]{0,65}категори[^.!?\n]{0,55}к[еэ]шб[еэ]к|категори[^.!?\n]{0,55}к[еэ]шб[еэ]к[^.!?\n]{0,55}(?:выбир|выбор)", "Выбор категорий кешбэка по условиям программы", is_card),
         (r"(?:управля|управление)[^.!?\n]{0,55}карт[^.!?\n]{0,55}(?:приложени|онлайн)", "Управление картой в приложении или онлайн", is_card),
+        (r"(?:заявк|оформ(?:ить|ление)|заказ)[^.!?\n]{0,70}(?:онлайн|на сайте)|онлайн[^.!?\n]{0,55}(?:заявк|оформлен)", "Подача заявки онлайн", is_card),
+        (r"(?:доставк|доставим|доставляется)[^.!?\n]{0,55}(?:карт|курьер|город|дом)|(?:карт)[^.!?\n]{0,55}доставк", "Доставка карты по условиям банка", is_card),
+        (r"бесплатн[^.!?\n]{0,40}обслужив|обслужив[^.!?\n]{0,40}бесплатн", "Бесплатное обслуживание при выполнении условий", is_card),
+        (r"(?:открыть|открытие)[^.!?\n]{0,80}(?:счет|рко)[^.!?\n]{0,50}онлайн|(?:счет|рко)[^.!?\n]{0,60}онлайн", "Открытие счёта онлайн при соблюдении условий", is_rko),
+        (r"(?:управля|управление|контрол)[^.!?\n]{0,75}(?:счет|финанс)[^.!?\n]{0,60}(?:интернет.банк|онлайн|приложени)", "Управление счётом в интернет-банке", is_rko),
     )
     benefits,evidence=[],[]
     # Reject navigation, links and numerical/conditional offers as sources of automatic claims.
     for raw in markdown.splitlines():
         line=re.sub(r"[*_#\x60]","",raw).strip(" \t-•")
-        if not 12<=len(line)<=240 or "[" in line or "http" in line or "|" in line:
+        if not 8<=len(line)<=140 or "[" in line or "http" in line or "|" in line:
             continue
-        if INTERNAL.search(line) or re.search(r"\d|[%₽$€]|бесплат|без процент|без отказ|первый за[её]м|только для|до \d",line,re.I):
+        if INTERNAL.search(line) or re.search(r"без отказ|гарантир|не\s+(?:предостав|доступ|возмож|начисл|включ|явля|осуществ|получ)|недоступ|исключ|не\s+бесплат",line,re.I):
             continue
         for pattern,claim,enabled in patterns:
             if enabled and claim not in benefits and re.search(pattern,normalized(line)):
                 benefits.append(claim)
                 evidence.append(line[:180])
-        if len(benefits)>=3:
+        if len(benefits)>=4:
             break
-    return benefits[:3],evidence[:3]
+    return benefits[:4],evidence[:4]
 
+
+def named_bank_source(title, category, provider, links):
+    """Select a uniquely matching product page on a reviewed official bank host.
+    Search snippets are discovery only. Exact named-product words must survive
+    in the result title and in the subsequently fetched page."""
+    bank=bank_identity(title,provider)
+    if not bank:
+        return "", "", []
+    pattern,name,debit,rko=bank
+    context=normalized(f"{title} {category}")
+    label=re.sub(pattern," ",normalized(title))
+    tokens=re.findall(r"[a-zа-я0-9]+",label)
+    generic=re.compile(r"^(?:дебетов\w*|кредитн\w*|банковск\w*|карт\w*|банк|счет\w*|расчетн\w*|рко|для|бизнес\w*|ип|ооо|оформлен\w*|онлайн|выдач\w*|открыти\w*)$")
+    words=list(dict.fromkeys(t for t in tokens if len(t)>=3 and not generic.fullmatch(t)))
+    if not words or len(words)>5 or any(t.isdigit() for t in words):
+        return "", "", []
+    domain=urlsplit(debit).hostname.removeprefix("www.")
+    matches=set()
+    for entry in links:
+        try:
+            u=urlsplit(entry["url"])
+            if u.scheme!="https" or not u.hostname or u.hostname.removeprefix("www.")!=domain or u.username or u.password or u.port not in (443,None) or u.query or u.fragment:
+                continue
+            path=u.path.casefold()
+            if re.search(r"/(?:help|faq|blog|news|article|articles|promo|promotion|press|rules)(?:/|$)",path):
+                continue
+            if re.search(r"карт",context):
+                if not re.search(r"card|kart",path) or ("дебет" in context and re.search(r"credit|kredit",path)) or ("кредит" in context and re.search(r"debit|debet",path)):
+                    continue
+            elif re.search(r"рко|расчетн",context):
+                if not re.search(r"business|rko|cashservice|raschetn",path):
+                    continue
+            elif re.search(r"регистрац",context):
+                if not re.search(r"registration|registr|business",path):
+                    continue
+            else:
+                continue
+            result_title=normalized(entry.get("title",""))
+            if not all(re.search(r"(?<!\w)"+re.escape(w)+r"(?!\w)",result_title) for w in words):
+                continue
+            matches.add(urlunsplit((u.scheme,u.netloc,u.path.rstrip("/") or "/","","")))
+        except (ValueError,TypeError,KeyError):
+            continue
+    return (next(iter(matches)),name,words) if len(matches)==1 else ("","",[])
 
 async def research_official_product(title, category, provider, reference=None):
     url,name=official_product_page(title,category,provider,reference)
+    words=[]
     if not url:
         links,status=await find_web_sources(title,provider)
-        return {"web_sources":links,"web_status":status}
+        url,name,words=named_bank_source(title,category,provider,links)
+        if not url:
+            return {"web_sources":links,"web_status":status}
     markdown,status=await fetch_official_text(url)
     if status!="found":
         return {"web_sources":[{"url":url,"title":name+" · официальный сайт","description":""}],"web_status":status}
+    if words and not all(re.search(r"(?<!\w)"+re.escape(w)+r"(?!\w)",normalized(markdown)) for w in words):
+        return {"web_sources":[{"url":url,"title":name+" · официальный сайт","description":""}],"web_status":"official_no_facts"}
     benefits,evidence=extract_official_features(markdown,name,category)
     result={"web_sources":[{"url":url,"title":name+" · официальный сайт","description":""}],
             "web_status":"official_extracted" if benefits else "official_no_facts",
@@ -439,12 +565,16 @@ def concise_card_copy(result, category):
             add("Через СБП после одобрения",value,True)
         elif loan and re.search(r"(?:получ|перевод|перечисл|выдач).*на.*карт",n):
             add("На карту после одобрения",value,qualified)
-        elif card and re.search(r"к[еэ]шб[еэ]к",n) and re.search(r"категори|рубл|покупк|программ",n):
-            add("Кешбэк по условиям программы",value,True)
+        elif card and re.search(r"к[еэ]шб[еэ]к",n) and re.search(r"категори|рубл|покупк|программ|повышен",n):
+            add("Выбор категорий кешбэка" if re.search(r"выбор|выбира",n) and re.search(r"категори",n) else "Кешбэк по условиям программы",value,True)
         elif card and re.search(r"доставк",n):
-            add("Доставка карты",value,True)
+            add("Доставка карты в доступных городах" if "город" in n or "регион" in n else "Доставка карты",value,True)
         elif card and re.search(r"бесплатн.*обслужив|обслужив.*бесплатн",n):
             add("Бесплатное обслуживание при выполнении условий",value,True)
+        elif card and re.search(r"заявк.*онлайн|онлайн.*заявк|оформлен.*онлайн",n):
+            add("Заявка онлайн",value,qualified)
+        elif card and re.search(r"управлен.*карт.*(?:приложен|онлайн)|(?:мобильн|интернет).банк",n):
+            add("Управление картой в приложении" if "приложен" in n else "Мобильный или интернет-банк",value,qualified)
         elif allow_generic and not re.search(r"\d|[%₽$€]|мгновен|быстр|срочн|бесплат|без процент|без услов|любу[ю]|лучш|максим|повышен",n) and eligible_public_excerpt(value,100):
             add(value,value)
     if not selected:

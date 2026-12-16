@@ -518,7 +518,7 @@ async function openStorefrontForOffer(offer,button){
     if(wasOpen&&(!$("#ov").classList.contains("open")||$("#sheet").firstElementChild!==previousDialog))return;
     if(!wasOpen&&($("#ov").classList.contains("open")||S.tab!=="offers"))return;
     if(button){button.disabled=false;button.focus({preventScroll:true});}
-    storefrontSheet(item,!item.published&&!!item.rko_url&&(!item.benefits?.length||!item.loan_check?.reviewed));
+    storefrontSheet(item,!item.published&&(!item.description?.trim()||!item.provider?.trim()||!item.source_url||!item.benefits?.length||!item.loan_check?.reviewed));
   }catch(e){if(generation===storefrontOpenGeneration)toast(e.message);}finally{if(button)button.disabled=false;}
 }
 
@@ -526,7 +526,7 @@ function storefrontSheet(item, autoStart=false) {
   sheet("Карточка · "+item.name, `
     <div class="studio-editor"><section class="studio-fields" aria-label="Редактирование карточки"><h3>Подготовка карточки</h3>
     <div class="infobox" style="margin:0 0 12px"><b>${esc(item.name)}</b><div>${esc(item.category)} · ${esc(item.platform||"")} · №${item.id}</div><div>Данные CRM уже привязаны к карточке. Повторно вводить их не нужно.</div></div>
-    <div class="research-panel"><label for="publicRkoUrl">Ссылка на оффер в RKO Group</label><input id="publicRkoUrl" type="text" maxlength="1024" placeholder="https://rko-group.ru/lk/offer/…" value="${esc(item.rko_url||"")}"><div class="studio-tools"><button class="btn" id="publicSuggest">${item.has_card||item.published?"Пересобрать карточку":"Подготовить карточку"}</button></div><div class="lsub" style="white-space:normal">Вставьте ссылку. Название, описание, преимущества, требования ЦД и логотип подбираются автоматически.</div><div class="infobox" id="publicSuggestNotice" role="status" aria-live="polite" hidden></div><div id="autoSummary" class="lsub" role="status" style="white-space:pre-line"></div></div><details class="offer-advanced" id="publicAdvanced"><summary>Дополнительные настройки и источники</summary><div id="publicSourceEvidence" hidden></div><div class="studio-tools"><button class="btn ghost" id="publicResearch">Найти условия</button><button class="btn ghost" id="publicConcise">Выделить главное для клиента</button></div>
+    <div class="research-panel"><label for="publicRkoUrl">Ссылка на оффер в RKO Group</label><input id="publicRkoUrl" type="text" maxlength="1024" placeholder="https://rko-group.ru/lk/offer/…" value="${esc(item.rko_url||"")}"><div class="studio-tools"><button class="btn" id="publicSuggest">${item.has_card||item.published?"Пересобрать карточку":"Подготовить карточку"}</button></div><div class="lsub" style="white-space:normal">Название, описание, преимущества, требования ЦД и логотип подбираются автоматически. Ссылка RKO нужна только если оффер не удалось сопоставить.</div><div class="infobox" id="publicSuggestNotice" role="status" aria-live="polite" hidden></div><div id="autoSummary" class="lsub" role="status" style="white-space:pre-line"></div></div><details class="offer-advanced" id="publicAdvanced"><summary>Дополнительные настройки и источники</summary><div id="publicSourceEvidence" hidden></div><div class="studio-tools"><button class="btn ghost" id="publicResearch">Найти условия</button><button class="btn ghost" id="publicConcise">Выделить главное для клиента</button></div>
     <div class="destination-panel"><h3>02 · Как клиент оформит продукт</h3>
     <label for="publicClientUrl">Реферальная ссылка для клиента</label><input id="publicClientUrl" type="url" maxlength="2048" placeholder="Вставьте ссылку для оформления https://…" value="${esc(item.client_url||item.crm_client_url||"")}">
     <div id="clientLinkHelp" class="lsub" role="status" style="white-space:normal">Это отдельная ссылка для кнопки на сайте.</div>
@@ -724,7 +724,7 @@ function storefrontSheet(item, autoStart=false) {
             }
           }
           evidence.hidden=!evidence.children.length;
-          const searchStatuses={official_extracted:"Найдены фрагменты на официальной странице. Проверьте соответствие продукта и условий.",official_no_facts:"Официальная страница найдена, но конкретные преимущества не удалось извлечь.",found:"Найдены страницы для проверки; подтверждённая официальная страница не определена.",empty:"Поиск выполнен, подходящих ссылок нет.",not_configured:"Автоматический поиск пока не подключён.",unauthorized:"Firecrawl не принял ключ. Проверьте переменную на Railway.",quota:"Лимит кредитов Firecrawl исчерпан.",rate_limited:"Лимит частоты запросов. Попробуйте позже.",unavailable:"Firecrawl временно недоступен.",identity_unavailable:"Недостаточно однозначных публичных данных для интернет-поиска."};
+          const searchStatuses={official_category:"Подтверждённые характеристики из официального каталога банка.",official_extracted:"Найдены фрагменты на официальной странице. Проверьте соответствие продукта и условий.",official_no_facts:"Официальная страница найдена, но конкретные преимущества не удалось извлечь.",found:"Найдены страницы для проверки; подтверждённая официальная страница не определена.",empty:"Поиск выполнен, подходящих ссылок нет.",not_configured:"Автоматический поиск пока не подключён.",unauthorized:"Firecrawl не принял ключ. Проверьте переменную на Railway.",quota:"Лимит кредитов Firecrawl исчерпан.",rate_limited:"Лимит частоты запросов. Попробуйте позже.",unavailable:"Firecrawl временно недоступен.",identity_unavailable:"Недостаточно однозначных публичных данных для интернет-поиска."};
           const searchNote=searchStatuses[suggested.web_status]||"";
           note.textContent=(suggested.notice||"Проверьте предложенные условия.")+" "+searchNote;
           const apply=()=>{
@@ -750,14 +750,14 @@ function storefrontSheet(item, autoStart=false) {
             applyAutoLogo(suggested.suggested_logo_data);
             updatePreview();
             conciseSuggestion=suggested.customer_copy||null;conciseSnapshot=copySnapshot();$("#publicConcise").disabled=false;
-            note.textContent="Карточка подготовлена автоматически. Проверьте предпросмотр и опубликуйте при необходимости."+(suggested.auto_missing?.length?" Неподтверждённые сведения перечислены ниже.":"");
+            note.textContent="Карточка подготовлена автоматически. Проверьте предпросмотр и опубликуйте."+(suggested.auto_missing?.length?" Если источник не подтверждён, уточните ссылку RKO; заполнять текст вручную не обязательно.":"");
           };
           apply();
         }catch(e){if(button.isConnected)note.textContent=e.message;}finally{button.disabled=false;button.textContent="Пересобрать карточку";generating=false;if(button.isConnected){$("#publicConcise").disabled=false;$("#publicPublish").disabled=false;$("#publicSave").disabled=false;if(retryAuto){retryAuto=false;button.click();}}}
       };
       $("#publicSave").onclick = () => item.published?confirmDo("Скрыть карточку с сайта?",()=>save(false)):save(false);
       $("#publicPublish").onclick = () => confirmDo("Проверили готовую карточку, условия предложения и право на публикацию? Неподтверждённые данные не будут выдуманы.", () => save(true));
-      if(autoStart&&val("publicRkoUrl"))$("#publicSuggest").click();
+      if(autoStart)$("#publicSuggest").click();
     });
 }
 function renderOffers() {
@@ -765,7 +765,7 @@ function renderOffers() {
   view.innerHTML = `<div class="offer-workspace" role="group" aria-label="Разделы офферов"><button type="button" data-pane="crm">Мои офферы</button><button type="button" data-pane="rko">RKO Group</button><button type="button" data-pane="traffic">Трафик</button></div>`;
   const storefront = document.createElement("section");
   storefront.className = "workspace-panel";
-  storefront.innerHTML = '<div id="crmOffers"><div class="workspace-heading"><div><h2>Мои офферы</h2><div class="lsub">CRM и публикация на сайте в одном месте</div></div><div class="studio-tools"><button class="btn ghost" id="storefrontPreview">Открыть сайт ↗</button><button class="btn ghost workspace-refresh" id="storefrontAdmin" aria-label="Обновить офферы">Обновить</button></div></div><div class="research-panel"><label for="quickRkoUrl">Добавить по ссылке RKO</label><input id="quickRkoUrl" type="url" maxlength="1024" placeholder="https://rko-group.ru/lk/offer/…"><button class="btn" id="quickRkoPrepare" type="button">Подготовить карточку</button><div class="lsub" id="quickRkoNotice" role="status">Вставьте ссылку — остальное заполнится автоматически.</div></div><div id="storefrontList"></div></div><div id="trafficPane"><div class="workspace-heading"><h2>Источники трафика</h2><button class="btn ghost" id="storefrontAnalytics">Обновить</button></div><div id="storefrontStats" aria-live="polite"></div></div>';
+  storefront.innerHTML = '<div id="crmOffers"><div class="workspace-heading"><div><h2>Мои офферы</h2><div class="lsub">CRM и публикация на сайте в одном месте</div></div><div class="studio-tools"><button class="btn ghost" id="storefrontPreview">Открыть сайт ↗</button><button class="btn ghost workspace-refresh" id="storefrontAdmin" aria-label="Обновить офферы">Обновить</button></div></div><div class="research-panel"><label for="quickRkoUrl">Добавить по ссылке RKO</label><input id="quickRkoUrl" type="url" maxlength="1024" placeholder="Ссылка на оффер или сохранённая короткая ссылка"><button class="btn" id="quickRkoPrepare" type="button">Подготовить карточку</button><div class="lsub" id="quickRkoNotice" role="status">Вставьте ссылку — остальное заполнится автоматически.</div></div><div id="storefrontList"></div></div><div id="trafficPane"><div class="workspace-heading"><h2>Источники трафика</h2><button class="btn ghost" id="storefrontAnalytics">Обновить</button></div><div id="storefrontStats" aria-live="polite"></div></div>';
   view.append(storefront);
   const quick=storefront.querySelector("#quickRkoUrl"),quickButton=storefront.querySelector("#quickRkoPrepare"),quickNotice=storefront.querySelector("#quickRkoNotice");let quickTimer;
   quickButton.onclick=async()=>{
@@ -783,7 +783,7 @@ function renderOffers() {
       storefrontSheet({...item,rko_url:data.rko_url},true);
     }catch(e){if(quick.isConnected)quickNotice.textContent=e.message;}finally{quickButton.disabled=false;}
   };
-  quick.addEventListener("input",()=>{clearTimeout(quickTimer);if(/^https:\/\/(?:www\.)?rko-group\.ru\/lk\/offer\/[0-9a-f-]{36}\/?(?:\?.*)?$/i.test(quick.value.trim()))quickTimer=setTimeout(()=>quickButton.click(),450);});
+  quick.addEventListener("input",()=>{clearTimeout(quickTimer);if(/^https:\/\/(?:www\.)?rko-group\.ru\/(?:lk\/offer\/[0-9a-f-]{36}\/?|s\/[a-z0-9_-]+\/?)(?:\?.*)?$/i.test(quick.value.trim()))quickTimer=setTimeout(()=>quickButton.click(),450);});
   let analyticsLoaded = false, cardsLoaded = false;
   const setBusy = (button, value) => { button.disabled = value; button.setAttribute("aria-busy", String(value)); };
   storefront.querySelector("#storefrontPreview").onclick = () => {
