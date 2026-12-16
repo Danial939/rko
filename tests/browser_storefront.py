@@ -89,7 +89,7 @@ def main():
                     assert "партнёр" not in copy and "партнер" not in copy
                     assert "вознагражден" not in copy and "rko group" not in copy
                 expect(page.locator("#faq")).to_contain_text("Где узнать окончательные тарифы?")
-                expect(page.locator("#faq")).to_contain_text("Окончательные тарифы можно узнать у менеджера или в карточке продукта на самой витрине.")
+                expect(page.locator("#faq")).to_contain_text("Изучите условия в карточке и на сайте поставщика перед оформлением.")
                 expect(page.locator(".footer")).to_contain_text("Некоторые предложения носят рекламный характер.")
 
                 assert page.evaluate("async () => { const faces = await document.fonts.load('700 20px Manrope', 'Ваши финансы'); return faces.some(f => f.status === 'loaded'); }")
@@ -129,6 +129,7 @@ def main():
                 page.locator(".terms summary").click()
                 expect(page.locator(".terms p")).to_be_visible()
                 expect(page.locator(".offer .cta")).to_have_attribute("href", "https://partner.test/card")
+                expect(page.locator(".offer .cta")).to_have_text("Перейти к оформлению ↗")
                 page.locator("#query").fill("неизвестный продукт")
                 expect(page.locator(".empty")).to_contain_text("Ничего не найдено")
                 page.get_by_role("button", name="Показать все").click()
@@ -184,6 +185,9 @@ def main():
                     page.goto(ORIGIN + "/storefront")
                     expect(page.locator(".offer")).to_have_count(4)
                     page.locator("[data-kind=loan]").click()
+                    expect(page.locator(".offer .risk-note")).to_have_text("Оценивайте свои финансовые возможности и риски.")
+                    expect(page.locator(".offer .risk-note")).to_be_visible()
+                    expect(page.locator(".offer .cta")).to_have_attribute("href","https://partner.test/loan")
                     expect(page.locator(".offer")).to_have_count(1)
                     expect(page.locator(".offer")).to_contain_text("Тестовый заём")
                     state["offers"] = OFFERS
