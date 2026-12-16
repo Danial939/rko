@@ -66,6 +66,23 @@ class HttpFlowTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(public[0]["name"],"Расчётный счёт")
                     self.assertNotIn("PRIVATE",str(public))
                     self.assertNotIn("98765",str(public))
+                    # A storefront-only URL must not alter the CRM record or leak source details.
+                    url = "https://example.test/customer"
+                    response = await client.put(f"/api/storefront/{offer.id}",headers=headers,json={"public_title":"Расчётный счёт","description":"Synthetic public text","mode":"direct","source_url":"https://example.test/tariff","client_url":url,"published":True})
+                    self.assertEqual(response.status,200)
+                    public = await (await client.get("/public/offers")).json()
+                    self.assertEqual(public[0]["url"],url)
+                    self.assertNotIn("source_url",public[0])
+                    self.assertNotIn("rko_uuid",public[0])
+                    self.assertFalse((await db.get_offer(101,offer.id)).referral_url)
+                    click=await client.post("/public/analytics",json={"event":"click","source":"storefront","offer_id":offer.id})
+                    self.assertEqual(click.status,204)
+                    response = await client.put(f"/api/storefront/{offer.id}",headers=headers,json={"public_title":"Расчётный счёт","description":"Synthetic public text","mode":"direct","source_url":"https://example.test/tariff","client_url":"https://rko-group.ru/lk/offer/123","published":True})
+                    self.assertEqual(response.status,400)
+                    # Restore assisted mode so the remainder of the client-request test is realistic.
+                    response = await client.put(f"/api/storefront/{offer.id}",headers=headers,json={"public_title":"Расчётный счёт","description":"Synthetic public text","mode":"assisted","source_url":"https://example.test/tariff","published":True})
+                    self.assertEqual(response.status,200)
+
                     cb = SimpleNamespace(id="http-test", from_user=SimpleNamespace(id=501, username="synthetic_user", full_name="Synthetic"))
                     await client_bot.record_request(cb,101,f"offer_{offer.id}","storefront",offer.id,"Расчётный счёт")
                     requests = await (await client.get("/api/client-requests",headers=headers)).json()
