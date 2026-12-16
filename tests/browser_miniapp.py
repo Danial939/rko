@@ -55,6 +55,7 @@ def main():
                     return
                 values = {"/api/client-requests":{"ready":True,"items":[request_item]}, "/api/leads":[], "/api/notes":[], "/api/offers":OFFERS,
                           "/api/storefront":cards, "/api/storefront/analytics":ANALYTICS,
+                          "/api/storefront/1/preview-logo":{"suggested":True,"data":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR1sAAAAASUVORK5CYII="},
                           "/api/rko/drafts":[], "/api/storefront/1/suggest":{"public_title":"Расчётный счёт","description":"Описание из RKO","benefits":["Подача заявки онлайн"],"notice":"Проверьте условия","recommended_mode":"assisted","rko_url":"https://rko-group.ru/lk/offer/42257f58-a38d-4219-9bd6-efc8bee5e80a","rko_title":"Тестовый оффер 1","rko_evidence":{"short_description":"Описание из RKO","description":"Преимущества"},"web_status":"not_configured","customer_copy":{"description":"Короткое описание","benefits":["Заявка онлайн"],"conditions":"Проверьте тариф"}}}
                 route.fulfill(status=200 if path in values else 404,content_type="application/json",
                               body=json.dumps(values.get(path,{"error":"Unknown test route"}),ensure_ascii=False))
@@ -101,6 +102,9 @@ def main():
                 expect(page.locator("#sx")).to_be_focused()
                 expect(page.locator("#sheetTitle")).to_contain_text("Тестовый оффер 1")
                 expect(page.locator("#publicTitle")).to_have_value("Заём")
+                expect(page.locator("#publicLogoStatus")).to_contain_text("Логотип найден автоматически")
+                expect(page.locator("#publicLogo")).to_be_checked()
+                expect(page.locator("#previewIcon img")).to_have_count(1)
                 expect(page.locator("#publicClientUrl")).to_be_visible()
                 expect(page.locator("#previewAction")).to_contain_text("Обсудить с менеджером")
                 page.locator("#publicClientUrl").fill("https://example.test/initial")
