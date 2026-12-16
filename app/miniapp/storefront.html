@@ -209,6 +209,7 @@ function addLoanCheck(card,x,link){
     label.append(input,node("span","",text));panel.append(label);checks.push(input);
   }
   if(cfg.new_customer==="required")check("Я новый клиент указанного поставщика.");
+  if(cfg.borrower||cfg.min_amount>0||cfg.min_days>0)check("Указанные требования подходят мне и моим планам. Если нет, я могу отказаться от перехода.");
   check("Я ознакомился с указанными требованиями и условиями займа. До подписания проверю полную стоимость, срок, платежи и дополнительные услуги.");
   function sync(){
     const ready=checks.every(input=>input.checked);
