@@ -55,7 +55,7 @@ def main():
                     return
                 values = {"/api/client-requests":{"ready":True,"items":[request_item]}, "/api/leads":[], "/api/notes":[], "/api/offers":OFFERS,
                           "/api/storefront":cards, "/api/storefront/analytics":ANALYTICS,
-                          "/api/rko/drafts":[], "/api/storefront/1/suggest":{"public_title":"Расчётный счёт","description":"Описание","notice":"Проверьте условия","recommended_mode":"assisted"}}
+                          "/api/rko/drafts":[], "/api/storefront/1/suggest":{"public_title":"Расчётный счёт","description":"Описание из RKO","benefits":["Подача заявки онлайн"],"notice":"Проверьте условия","recommended_mode":"assisted","rko_url":"https://rko-group.ru/lk/offer/42257f58-a38d-4219-9bd6-efc8bee5e80a","rko_title":"Тестовый оффер 1","rko_evidence":{"short_description":"Описание из RKO","description":"Преимущества"},"web_status":"not_configured"}}
                 route.fulfill(status=200 if path in values else 404,content_type="application/json",
                               body=json.dumps(values.get(path,{"error":"Unknown test route"}),ensure_ascii=False))
             page.route(ORIGIN+"/**",handler)
@@ -101,6 +101,11 @@ def main():
                 expect(page.locator("#sx")).to_be_focused()
                 expect(page.locator("#sheetTitle")).to_contain_text("Тестовый оффер 1")
                 expect(page.locator("#publicTitle")).to_have_value("Заём")
+                page.locator("#publicRkoUrl").fill("https://rko-group.ru/lk/offer/42257f58-a38d-4219-9bd6-efc8bee5e80a")
+                page.locator("#publicSuggest").click()
+                expect(page.locator("#publicDescription")).to_have_value("Описание из RKO")
+                expect(page.locator("#previewBenefits")).to_contain_text("Подача заявки онлайн")
+                expect(page.locator("#publicSourceEvidence")).to_contain_text("Данные RKO")
                 page.locator("#reuseOfferTitle").click()
                 expect(page.locator("#previewTitle")).to_have_text("Тестовый оффер 1")
                 assert page.locator("#view").evaluate("(el)=>el.inert")
@@ -116,6 +121,9 @@ def main():
                 page.locator('[data-group="publicMode"] [data-pk="По ссылке"]').click()
                 expect(page.locator("#previewAction")).to_contain_text("Узнать условия")
                 expect(page.locator("#publicReadiness")).to_contain_text("HTTPS-ссылка")
+                page.locator("#publicClientUrl").fill("https://example.test/customer")
+                expect(page.locator("#previewRoute")).to_contain_text("example.test")
+                expect(page.locator("#publicReadiness")).not_to_contain_text("HTTPS-ссылка")
 
                 if width in (390,1440) and _==0:
                     directory=ROOT/"browser-checks"
@@ -141,11 +149,14 @@ def main():
             publish.click()
             expect(page.locator("#sheetTitle")).to_contain_text("Тестовый оффер 12")
             page.locator("#publicTitle").fill("Клиентское название")
+            page.locator('[data-group="publicMode"] [data-pk="По ссылке"]').click()
+            page.locator("#publicClientUrl").fill("https://example.test/customer12")
             page.locator("#publicPublish").click()
             expect(page.get_by_role("dialog")).to_be_hidden()
             expect(page.get_by_role("button",name="На витрине · изменить")).to_be_visible()
             assert cards[11]["published"] is True and cards[11]["public_title"] == "Клиентское название"
             assert cards[0]["published"] is False
+            assert cards[11]["client_url"] == "https://example.test/customer12"
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth+1")
             page.locator('[data-tab="leads"]').click()
             expect(page.locator("#title")).to_have_text("Лиды")

@@ -4,7 +4,7 @@ import base64
 import binascii
 import json
 import logging
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, unquote
 from pathlib import Path
 from aiohttp import web
 from sqlalchemy import text
@@ -20,6 +20,8 @@ CARD_COLUMNS = {
     "show_logo": "BOOLEAN NOT NULL DEFAULT FALSE",
     "source_url": "TEXT NOT NULL DEFAULT ''",
     "source_checked": "TEXT NOT NULL DEFAULT ''",
+    "client_url": "TEXT NOT NULL DEFAULT ''",
+    "rko_uuid": "TEXT NOT NULL DEFAULT ''",
 }
 
 
@@ -78,9 +80,39 @@ def safe_url(value):
     except ValueError:
         return ""
 
+def client_link(value):
+    """Client navigation only. Never fetch supplied URLs or publish a private RKO cabinet path."""
+    if not isinstance(value, str) or len(value) > 2048 or any(ord(c) < 33 for c in value) or "\\" in value:
+        return ""
+    if not safe_url(value):
+        return ""
+    try:
+        u = urlsplit(value)
+        if u.port not in (None,443):
+            return ""
+    except ValueError:
+        return ""
+    host = u.hostname.lower().rstrip(".")
+    if "." not in host or host.endswith((".local", ".internal")):
+        return ""
+    import ipaddress
+    try:
+        if not ipaddress.ip_address(host).is_global:
+            return ""
+    except ValueError:
+        pass
+    if host in ("rko-group.ru", "www.rko-group.ru") and unquote(u.path).lower().startswith(("/lk", "/api", "/spec")):
+        return ""
+    return value
+
+
+def effective_client_link(offer, card):
+    return client_link(card.get("client_url") or getattr(offer, "referral_url", ""))
+
+
 async def rows(owner):
     async with db.Session() as session:
-        result = await session.execute(text("SELECT offer_id, description, mode, published, public_title, provider, benefits_json, conditions, show_logo, source_url, source_checked FROM storefront_offers WHERE owner_id=:owner"), {"owner": owner})
+        result = await session.execute(text("SELECT offer_id, description, mode, published, public_title, provider, benefits_json, conditions, show_logo, source_url, source_checked, client_url, rko_uuid FROM storefront_offers WHERE owner_id=:owner"), {"owner": owner})
         return {r.offer_id: dict(r._mapping) for r in result}
 
 def publication_issues(offer, card, ready):
@@ -90,7 +122,7 @@ def publication_issues(offer, card, ready):
         issues.append("Нет публичного названия")
     if not (card.get("description") or "").strip():
         issues.append("Нет описания")
-    if card.get("mode") == "direct" and not safe_url(offer.referral_url):
+    if card.get("mode") == "direct" and not effective_client_link(offer, card):
         issues.append("Нет HTTPS-ссылки")
     if card.get("mode", "assisted") == "assisted" and not ready:
         issues.append("Клиентский бот недоступен")
@@ -103,7 +135,9 @@ def admin_card(offer, saved):
     return {"id": offer.id, "name": offer.name, "platform": offer.platform, "category": offer.lead_type,
         "source_url": row.get("source_url", ""), "source_checked": row.get("source_checked", ""),
         "assisted_available": ready, "logo_available": safe_raster(getattr(offer, "logo_data", "")) is not None,
-        "has_card": bool(saved), "direct_available": bool(safe_url(offer.referral_url)),
+        "has_card": bool(saved), "direct_available": bool(effective_client_link(offer, row)),
+        "client_url": row.get("client_url", ""), "crm_client_url": client_link(getattr(offer, "referral_url", "")),
+        "rko_url": "https://rko-group.ru/lk/offer/"+row["rko_uuid"] if row.get("rko_uuid") else "",
         "publication_issues": publication_issues(offer, row, ready),
         "description": row.get("description", ""), "mode": row.get("mode", "assisted"),
         "published": bool(row.get("published")), **card_fields(row)}
@@ -124,6 +158,12 @@ async def admin_detail(request):
         return web.json_response({"error": "Активный оффер не найден"}, status=404)
     saved = (await rows(owner)).get(oid)
     card = admin_card(offer, saved)
+    from .storefront_sources import rko_offer_uuid
+    if not card["rko_url"]:
+        mappings = (await mapped_rko_uuids(owner)).get(oid, [])
+        ident = mappings[0] if len(mappings)==1 else rko_offer_uuid(getattr(offer, "partner_url", ""))
+        if ident:
+            card["rko_url"] = "https://rko-group.ru/lk/offer/"+ident
     if not saved:
         suggestion = sourced_suggestion(offer)
         card.update({key: suggestion[key] for key in ("public_title", "provider", "description", "benefits", "conditions")})
@@ -235,30 +275,66 @@ def sourced_suggestion(offer, item=None):
 
 async def suggest_card(request):
     from .rko_group import offer_detail, scan_catalog, CatalogError
-    from .storefront_sources import match_catalog
+    from .storefront_sources import match_catalog, rko_offer_uuid, rko_evidence, rko_candidate, rko_benefit_candidates, find_web_sources
     owner = request["uid"]
     oid = int(request.match_info["id"])
     offer = await db.get_offer(owner, oid)
     if not offer or not offer.active:
         return web.json_response({"error": "Активный оффер не найден"}, status=404)
-    item, notice = None, ""
-    if offer.platform == "RKO Group":
-        mappings = (await mapped_rko_uuids(owner)).get(oid, [])
+    explicit = ""
+    if getattr(request, "method", "GET") == "POST":
         try:
-            if len(mappings) == 1:
-                data = await offer_detail(mappings[0])
-                item = match_catalog(offer, mappings, [data] if isinstance(data, dict) else [], True)
-            elif not mappings:
+            body = await request.json()
+        except ValueError:
+            return web.json_response({"error":"Некорректный запрос"},status=400)
+        if not isinstance(body,dict) or not isinstance(body.get("rko_url",""),str):
+            return web.json_response({"error":"Укажите ссылку RKO Group"},status=400)
+        explicit = body.get("rko_url","").strip()
+        if explicit and not rko_offer_uuid(explicit):
+            return web.json_response({"error":"Нужна ссылка https://rko-group.ru/lk/offer/UUID или UUID оффера"},status=400)
+    saved = (await rows(owner)).get(oid,{})
+    item, notice = None, ""
+    mappings = (await mapped_rko_uuids(owner)).get(oid, [])
+    ident = rko_offer_uuid(explicit) or saved.get("rko_uuid") or rko_offer_uuid(getattr(offer,"partner_url","")) or (mappings[0] if len(mappings)==1 else "")
+    if len(mappings)>1 or (ident and mappings and ident not in mappings):
+        return web.json_response({"error":"Ссылка относится к другому офферу RKO; проверьте привязку CRM"},status=409)
+    if ident or offer.platform == "RKO Group":
+        try:
+            if not ident:
                 catalog, meta = await scan_catalog()
-                item = match_catalog(offer, [], catalog, meta["complete"])
+                matched = match_catalog(offer, [], catalog, meta["complete"])
+                ident = str(matched["uuid"]) if matched else ""
+            if ident:
+                data = await offer_detail(ident)
+                item = match_catalog(offer,[ident],[data] if isinstance(data,dict) else [],True)
             if not item:
-                notice = "Не удалось однозначно подтвердить соответствие активному офферу RKO. "
+                if explicit:
+                    return web.json_response({"error":"Оффер по ссылке не найден или закрыт"},status=409)
+                notice = "Не удалось подтвердить активный оффер RKO. "
         except CatalogError:
+            if explicit:
+                return web.json_response({"error":"Не удалось получить карточку RKO Group"},status=503)
             notice = "Каталог RKO недоступен. "
-    result = sourced_suggestion(offer, item)
+    result = sourced_suggestion(offer,item)
+    if item:
+        evidence = rko_evidence(item)
+        result["rko_evidence"] = evidence
+        result["rko_url"] = "https://rko-group.ru/lk/offer/"+ident
+        result["rko_title"] = evidence["title"]
+        result["notice"] = "Сверьте найденный оффер с выбранным в CRM. "+result["notice"]
+        if not result.get("source_url"):
+            candidate = rko_candidate(evidence)
+            if candidate:
+                result["description"] = candidate
+                result["notice"] += " Краткое описание RKO подготовлено для ручной проверки, не опубликовано."
+            benefits = rko_benefit_candidates(evidence)
+            if benefits:
+                result["benefits"] = benefits
+                result["notice"] += " Преимущества выделены из соответствующего блока RKO; сверьте их с условиями продукта."
+            result["web_sources"], result["web_status"] = await find_web_sources(evidence["title"],result["provider"])
     if notice:
         result["notice"] = notice + result["notice"]
-    return web.json_response(result, headers={"Cache-Control": "no-store"})
+    return web.json_response(result, headers={"Cache-Control":"no-store"})
 
 
 async def enrich_owner_drafts(owner):
@@ -386,6 +462,20 @@ async def admin_save(request):
     # Explicit public fields only; never derive public claims from private payout or target-action text.
     previous = (await rows(owner)).get(oid, {})
     old = card_fields(previous)
+    from .storefront_sources import rko_offer_uuid
+    raw_client_url = data.get("client_url", previous.get("client_url", ""))
+    if not isinstance(raw_client_url,str) or (raw_client_url and not client_link(raw_client_url)):
+        return web.json_response({"error":"Введите клиентскую HTTPS-ссылку, не ссылку на личный кабинет RKO"},status=400)
+    raw_rko_url = data.get("rko_url", previous.get("rko_uuid", ""))
+    if not isinstance(raw_rko_url,str) or (raw_rko_url and not rko_offer_uuid(raw_rko_url)):
+        return web.json_response({"error":"Некорректная ссылка на оффер RKO Group"},status=400)
+    rko_uuid = rko_offer_uuid(raw_rko_url)
+    client_url = raw_client_url if raw_client_url != getattr(offer,"referral_url","") else ""
+    if rko_uuid:
+        mappings = (await mapped_rko_uuids(owner)).get(oid, [])
+        if len(mappings)>1 or (mappings and rko_uuid not in mappings):
+            return web.json_response({"error":"Ссылка относится к другому офферу CRM"},status=409)
+
     source_url = data.get("source_url", previous.get("source_url", ""))
     if not isinstance(source_url, str) or len(source_url) > 1024 or (source_url and not safe_url(source_url)):
         return web.json_response({"error": "Укажите HTTPS-ссылку на официальный источник"}, status=400)
@@ -406,21 +496,22 @@ async def admin_save(request):
             source_checked = CHECKED
     if published and not fields["public_title"]:
         return web.json_response({"error": "Для публикации нужно отдельное название для клиента"}, status=400)
-    if published and not source_url:
+    if published and not source_url and not rko_uuid:
         return web.json_response({"error": "Для публикации укажите официальный источник условий"}, status=400)
     if published and mode == "assisted" and not client_bot.is_ready():
         return web.json_response({"error": "Клиентский бот пока не запущен"}, status=400)
-    if published and (not description.strip() or (mode == "direct" and not safe_url(offer.referral_url))):
+    if published and (not description.strip() or (mode == "direct" and not effective_client_link(offer, {"client_url":client_url}))):
         return web.json_response({"error": "Для публикации нужны описание и действительная HTTPS-ссылка"}, status=400)
-    if published and offer.platform == "RKO Group":
+    if published and (getattr(offer,"platform","") == "RKO Group" or rko_uuid):
         from .rko_group import offer_detail, CatalogError
         mappings = (await mapped_rko_uuids(owner)).get(oid, [])
         if len(mappings) > 1:
             return web.json_response({"error": "Несколько привязок RKO Group: проверьте соответствие оффера"}, status=409)
-        if mappings:
+        check_uuid = rko_uuid or (mappings[0] if mappings else "")
+        if check_uuid:
             try:
-                current = await offer_detail(mappings[0])
-                if not isinstance(current, dict) or str(current.get("uuid")) != mappings[0]:
+                current = await offer_detail(check_uuid)
+                if not isinstance(current, dict) or str(current.get("uuid")) != check_uuid:
                     raise CatalogError("Карточка не соответствует UUID")
             except CatalogError:
                 return web.json_response({"error": "Не удалось проверить актуальность оффера RKO Group. Сохраните черновик и повторите проверку."}, status=503)
@@ -428,15 +519,15 @@ async def admin_save(request):
                 return web.json_response({"error": "Оффер RKO Group не активен"}, status=409)
 
     async with db.engine.begin() as conn:
-        await conn.execute(text("""INSERT INTO storefront_offers (owner_id, offer_id, description, mode, published, public_title, provider, benefits_json, conditions, show_logo, source_url, source_checked)
-            VALUES (:owner, :oid, :description, :mode, :published, :public_title, :provider, :benefits_json, :conditions, :show_logo, :source_url, :source_checked)
+        await conn.execute(text("""INSERT INTO storefront_offers (owner_id, offer_id, description, mode, published, public_title, provider, benefits_json, conditions, show_logo, source_url, source_checked, client_url, rko_uuid)
+            VALUES (:owner, :oid, :description, :mode, :published, :public_title, :provider, :benefits_json, :conditions, :show_logo, :source_url, :source_checked, :client_url, :rko_uuid)
             ON CONFLICT (owner_id, offer_id) DO UPDATE SET description=excluded.description,
             mode=excluded.mode, published=excluded.published, public_title=excluded.public_title, provider=excluded.provider,
             benefits_json=excluded.benefits_json, conditions=excluded.conditions, show_logo=excluded.show_logo,
-            source_url=excluded.source_url, source_checked=excluded.source_checked"""),
+            source_url=excluded.source_url, source_checked=excluded.source_checked, client_url=excluded.client_url, rko_uuid=excluded.rko_uuid"""),
             dict(owner=owner, oid=oid, description=description.strip(), mode=mode, published=published,
                  public_title=fields["public_title"], provider=fields["provider"], benefits_json=json.dumps(fields["benefits"], ensure_ascii=False),
-                 conditions=fields["conditions"], show_logo=fields["show_logo"], source_url=source_url, source_checked=source_checked))
+                 conditions=fields["conditions"], show_logo=fields["show_logo"], source_url=source_url, source_checked=source_checked, client_url=client_url, rko_uuid=rko_uuid))
     return web.json_response({"ok": True})
 
 async def public_font(request):
@@ -475,7 +566,7 @@ async def public_offers(request):
             continue
         if p["mode"] == "assisted" and not client_bot.is_ready():
             continue
-        url = safe_url(o.referral_url) if p["mode"] == "direct" else f"https://t.me/{client_bot.BOT_USERNAME}?start=offer_{o.id}"
+        url = effective_client_link(o,p) if p["mode"] == "direct" else f"https://t.me/{client_bot.BOT_USERNAME}?start=offer_{o.id}"
         if not url:
             continue
         fields = card_fields(p)
@@ -503,7 +594,7 @@ async def public_logo(request):
     if not row or not row["published"] or not row.get("show_logo") or row["mode"] not in ("direct", "assisted") or (row["mode"] == "assisted" and not client_bot.is_ready()):
         raise web.HTTPNotFound()
     offer = await db.get_offer(owner, oid)
-    if not offer or not offer.active or (row["mode"] == "direct" and not safe_url(offer.referral_url)):
+    if not offer or not offer.active or (row["mode"] == "direct" and not effective_client_link(offer,row)):
         raise web.HTTPNotFound()
     image = safe_raster(getattr(offer, "logo_data", ""))
     if not image:
@@ -582,6 +673,7 @@ def register(app):
     app.router.add_post("/api/storefront/prepare", admin_prepare)
     app.router.add_post("/api/storefront/enrich", enrich_drafts)
     app.router.add_get(r"/api/storefront/{id:\d+}/suggest", suggest_card)
+    app.router.add_post(r"/api/storefront/{id:\d+}/suggest", suggest_card)
     app.router.add_get(r"/api/storefront/{id:\d+}/preview-logo", preview_logo)
     app.router.add_get(r"/api/storefront/{id:\d+}", admin_detail)
     app.router.add_put(r"/api/storefront/{id:\d+}", admin_save)
