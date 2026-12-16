@@ -209,13 +209,21 @@ async def match_by_referral(offer, saved, catalog, complete):
 
 async def prepare(result,item,offer,saved,public_ai_facts=None):
     from .storefront import effective_client_link
-    from .storefront_loan import is_loan
+    from .storefront_loan import is_loan, participation, participation_conflict, stored
     loan=is_loan(offer.lead_type,offer.name)
     result["customer_copy"]=enrich_copy(result,item,product_context(offer,item))
     from .storefront_ai import enhance, rko_product_facts
     local_facts=rko_product_facts(result.get("rko_evidence")) if item else []
     import asyncio
-    result["loan_suggestion"]=eligibility(result,item,loan)
+    raw_check=eligibility(result,item,loan)
+    if loan:
+        previous=stored(saved)
+        # Never erase a reviewed stricter requirement when a later lookup is incomplete.
+        if previous["reviewed"]:
+            for k in ("min_amount","min_days"):
+                if not raw_check[k]: raw_check[k]=previous[k]
+            if not raw_check["offer_notes"]: raw_check["offer_notes"]=previous["offer_notes"]
+    result["loan_suggestion"]=participation(raw_check,loan)
     existing=effective_client_link(offer,saved)
     async def referral():
         try:
@@ -232,9 +240,10 @@ async def prepare(result,item,offer,saved,public_ai_facts=None):
     if not item and getattr(offer,"platform","")=="RKO Group": missing.append("точный оффер RKO не сопоставлен; ЦД из CRM не подтверждены актуальным API")
     check=result["loan_suggestion"]
     if check["new_customer"]=="unknown": missing.append("статус нового клиента не указан однозначно")
-    if loan and not check["min_amount"]: missing.append("минимальная сумма по ЦД не подтверждена")
-    if loan and not check["min_days"]: missing.append("минимальный срок по ЦД не подтверждён")
-    if not result["customer_copy"].get("benefits"): missing.append("преимущества не подтверждены")
+    if loan and participation_conflict(raw_check): missing.append("точный срок оффера несовместим с условиями участия от 5 дней")
+    if loan and not raw_check["min_amount"]: missing.append("сумма по ЦД не подтверждена; действует наше условие участия от 5 000 ₽")
+    if loan and not raw_check["min_days"]: missing.append("срок по ЦД не подтверждён; действует наше условие участия от 5 дней")
+    if not result["customer_copy"].get("benefits"): missing.append("существенные преимущества не подтверждены; стандартные функции не выдаются за выгоду")
     if not url: missing.append("прямая партнёрская ссылка не найдена; доступно обращение через менеджера")
     result["auto_missing"]=missing
     return result
