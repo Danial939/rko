@@ -287,6 +287,7 @@ async def suggest_card(request):
     if not offer or not offer.active:
         return web.json_response({"error": "Активный оффер не найден"}, status=404)
     explicit = ""
+    include_logo = False
     if getattr(request, "method", "GET") == "POST":
         try:
             body = await request.json()
@@ -294,6 +295,7 @@ async def suggest_card(request):
             return web.json_response({"error":"Некорректный запрос"},status=400)
         if not isinstance(body,dict) or not isinstance(body.get("rko_url",""),str):
             return web.json_response({"error":"Укажите ссылку RKO Group"},status=400)
+        include_logo = body.get("include_logo") is True
         explicit = body.get("rko_url","").strip()
         if explicit and not rko_offer_uuid(explicit):
             return web.json_response({"error":"Нужна ссылка https://rko-group.ru/lk/offer/UUID или UUID оффера"},status=400)
@@ -356,6 +358,12 @@ async def suggest_card(request):
         result["notice"] = notice + result["notice"]
     from .storefront_sources import concise_card_copy
     result["customer_copy"] = concise_card_copy(result, offer.lead_type)
+    if include_logo and not card_logo(offer,saved):
+        from .storefront_logos import suggest_logo
+        from .storefront_sources import advertiser_name
+        logo = await suggest_logo(offer, advertiser_name(item))
+        if safe_raster(logo):
+            result["suggested_logo_data"] = logo
     return web.json_response(result, headers={"Cache-Control":"no-store"})
 
 
@@ -605,6 +613,11 @@ async def preview_logo(request):
     offer = await db.get_offer(request["uid"], int(request.match_info["id"]))
     row = (await rows(request["uid"])).get(offer.id,{}) if offer and offer.active else {}
     image = card_logo(offer,row) if offer and offer.active else None
+    if not image and offer and offer.active:
+        from .storefront_logos import suggest_logo
+        data = await suggest_logo(offer)
+        if safe_raster(data):
+            return web.json_response({"data":data,"suggested":True},headers={"Cache-Control":"no-store"})
     if not image:
         raise web.HTTPNotFound()
     raw, mime = image
