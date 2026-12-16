@@ -108,10 +108,14 @@ class GatewayTests(unittest.IsolatedAsyncioTestCase):
     async def test_missing_key_and_invalid_ai_keep_base(self):
         base={"description":"Исходное описание","benefits":["Заявка онлайн"],"conditions":"Условия"}
         with patch.object(ai.ai_gateway,"configured",return_value=False),patch.object(ai.ai_gateway,"request_json",AsyncMock()) as req:
-            self.assertEqual(await ai.enhance(base,["Доставка карты курьером"]),(base,"not_configured"))
+            copy,status=await ai.enhance(base,["Доставка карты курьером"])
+            self.assertEqual(status,"not_configured")
+            self.assertEqual(copy["benefits"],[])
             req.assert_not_awaited()
         with patch.object(ai.ai_gateway,"configured",return_value=True),patch.object(ai,"choose",AsyncMock(return_value=(None,"invalid_response"))):
-            self.assertEqual(await ai.enhance(base,["Доставка карты курьером"]),(base,"invalid_response"))
+            copy,status=await ai.enhance(base,["Бесплатная доставка карты курьером"])
+            self.assertEqual(status,"invalid_response")
+            self.assertEqual(copy["benefits"],["Бесплатная доставка карты курьером"])
 
     async def test_cache_coalesces_paid_calls(self):
         candidates=ai.make_candidates(["Кешбэк за покупки в выбранных категориях","Доставка карты курьером"])

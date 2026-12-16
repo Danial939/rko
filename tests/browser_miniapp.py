@@ -55,7 +55,7 @@ def main():
                         route.fulfill(content_type="application/json",body=json.dumps(card,ensure_ascii=False))
                     return
                 values = {"/api/client-requests":{"ready":True,"items":[request_item]}, "/api/leads":[], "/api/notes":[], "/api/offers":OFFERS,
-                          "/api/storefront":cards, "/api/storefront/analytics":ANALYTICS,
+                          "/api/storefront/ai-health":{"status":"ok","model":"test-model"}, "/api/storefront":cards, "/api/storefront/analytics":ANALYTICS,
                           "/api/storefront/from-link":{"id":1,"rko_url":"https://rko-group.ru/lk/offer/42257f58-a38d-4219-9bd6-efc8bee5e80a"},
                           "/api/storefront/1/preview-logo":{"suggested":True,"data":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR1sAAAAASUVORK5CYII="},
                           "/api/rko/drafts":[], "/api/storefront/1/suggest":{"public_title":"Расчётный счёт","description":"Описание из RKO","benefits":["Подача заявки онлайн"],"notice":"Проверьте условия","recommended_mode":"assisted","rko_url":"https://rko-group.ru/lk/offer/42257f58-a38d-4219-9bd6-efc8bee5e80a","rko_title":"Тестовый оффер 1","rko_evidence":{"short_description":"Описание из RKO","description":"Преимущества"},"web_status":"not_configured","ai_status":"used","customer_copy":{"description":"Короткое описание","benefits":["Заявка онлайн"],"conditions":"Проверьте тариф","evidence":[{"source":"public","text":"Подача заявки онлайн"}]}}}
@@ -116,7 +116,7 @@ def main():
                 expect(page.locator("#previewAction")).to_contain_text("Подробнее")
                 page.locator("#publicClientUrl").fill("https://example.test/initial")
                 page.locator("#publicClientUrl").press("Tab")
-                expect(page.locator("#previewAction")).to_contain_text("Перейти к оформлению")
+                expect(page.locator("#previewAction")).to_contain_text("Подробнее")
                 page.locator("#publicClientUrl").fill("")
                 page.locator('[data-group="publicMode"] [data-pk="Через менеджера"]').click()
                 expect(page.locator("#publicClientUrl")).to_be_visible()
@@ -125,13 +125,15 @@ def main():
                 expect(page.locator("#publicSuggestNotice")).to_contain_text("Карточка подготовлена автоматически")
                 expect(page.locator("#publicSourceEvidence")).to_contain_text("Данные RKO")
                 expect(page.locator("#publicSuggestNotice")).to_contain_text("ИИ отобрал существенные преимущества")
+                page.locator("#publicAiCheck").click()
+                expect(page.locator("#publicAiStatus")).to_contain_text("API работает")
                 expect(page.locator("#publicSourceEvidence")).to_contain_text("Факты, выбранные ИИ")
                 expect(page.locator("#publicDescription")).to_have_value("Короткое описание")
                 expect(page.locator("#previewDescription")).to_have_text("Короткое описание")
                 previous=calls.count("/api/storefront/1/suggest")
                 page.locator("#publicSuggest").click()
                 expect(page.locator("#publicSuggest")).to_be_enabled()
-                expect(page.locator("#publicSuggest")).to_have_text("Пересобрать карточку")
+                expect(page.locator("#publicSuggest")).to_have_text("Сгенерировать карточку с ИИ")
                 assert calls.count("/api/storefront/1/suggest")==previous+1
                 expect(page.locator("#previewDescription")).to_have_text("Короткое описание")
                 expect(page.locator("#previewBenefits")).to_contain_text("Заявка онлайн")
@@ -149,7 +151,7 @@ def main():
                 page.locator("#publicBenefits").fill("Первое преимущество\nВторое преимущество")
                 expect(page.locator("#previewBenefits li")).to_have_count(2)
                 page.locator('[data-group="publicMode"] [data-pk="По ссылке"]').click()
-                expect(page.locator("#previewAction")).to_contain_text("Перейти к оформлению")
+                expect(page.locator("#previewAction")).to_contain_text("Подробнее")
                 expect(page.locator("#publicReadiness")).to_contain_text("HTTPS-ссылка")
                 page.locator("#publicClientUrl").fill("https://example.test/customer")
                 expect(page.locator("#clientLinkHelp")).to_contain_text("example.test")

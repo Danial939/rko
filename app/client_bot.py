@@ -2,6 +2,9 @@
 import asyncio
 import logging
 import re
+import hashlib
+import json
+from html import escape
 from types import SimpleNamespace
 from urllib.parse import quote
 
@@ -13,7 +16,7 @@ from .models import Lead, OfferTemplate
 
 from . import database as db
 from .config import settings
-from .storefront_analytics import normalize_source
+from .storefront_analytics import normalize_source, source_label
 
 router = Router()
 log = logging.getLogger(__name__)
@@ -42,37 +45,134 @@ async def init_intake():
         await conn.execute(text("CREATE INDEX IF NOT EXISTS ix_client_requests_owner_date ON client_requests (owner_id, created_at)"))
         columns = {row[1] for row in (await conn.execute(text("PRAGMA table_info(client_requests)"))).all()}
         for name, definition in {"status": "VARCHAR(20) NOT NULL DEFAULT 'new'",
-                                 "lead_id": "INTEGER", "handled_at": "TIMESTAMP"}.items():
+                                 "lead_id": "INTEGER", "handled_at": "TIMESTAMP",
+                                 "confirmation": "TEXT NOT NULL DEFAULT ''", "terms_digest": "TEXT NOT NULL DEFAULT ''"}.items():
             if name not in columns:
                 await conn.execute(text(f"ALTER TABLE client_requests ADD COLUMN {name} {definition}"))
 
 
 
-def manager_keyboard(username):
+ACCOUNT_LABELS={
+    "no_active_account":"Нет действующего счёта в банке",
+    "no_active_card":"Нет действующей карты банка",
+    "never_account":"Ранее не открывали счёт в банке",
+    "never_card":"Ранее не оформляли карту банка",
+}
+
+def offer_requirements(check,loan):
+    facts=[]
+    if check.get("new_customer")=="required":
+        facts.append("Новый клиент компании")
+    if check.get("account_rule") in ACCOUNT_LABELS:
+        facts.append(ACCOUNT_LABELS[check["account_rule"]])
+    if loan:
+        if check.get("min_amount"):
+            facts.append("Сумма для участия: от "+format(check["min_amount"],",").replace(","," ")+" ₽")
+        if check.get("min_days"):
+            facts.append("Срок для участия: от "+str(check["min_days"])+" дн.")
+    for key in ("borrower","offer_notes"):
+        if check.get(key): facts.append(check[key])
+    return facts
+
+def confirmation_text(offer):
+    facts=offer_requirements(offer.check,offer.loan)
+    return ("Я ознакомился с указанными требованиями к продукту и сотрудничеству, "
+            +("подтверждаю, что по имеющейся у меня информации им соответствую. " if facts else
+              "понимаю, что индивидуальные условия ещё предстоит уточнить. ")
+            +"Готов обсудить оформление. Окончательные условия договора проверю до подписания.")
+
+def manager_message(product="",offer=None):
+    if offer:
+        core=offer_requirements({k:v for k,v in offer.check.items() if k not in ("borrower","offer_notes")},offer.loan)
+        terms=("Условия участия: "+"; ".join(core)+".\n\n") if core else ""
+        return ("Здравствуйте! Интересует продукт «"+offer.name+"».\n\n"+terms+
+                confirmation_text(offer)+"\n\nПодскажите, пожалуйста, следующий шаг.")
+    if product:
+        return "Здравствуйте! Интересует «"+product+"». Хочу уточнить требования и условия сотрудничества."
+    return "Здравствуйте! Хочу подобрать финансовый продукт и узнать условия сотрудничества."
+
+def manager_keyboard(username, product="", offer=None):
     if not re.fullmatch(r"[A-Za-z0-9_]{5,32}", username or ""):
         raise ValueError("Invalid manager username")
-    message = quote("Здравствуйте! Хотел бы узнать подробнее об условиях сотрудничества.")
+    message = quote(manager_message(product,offer),safe="")
     return InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(
         text="Написать менеджеру", url=f"https://t.me/{username}?text={message}")]])
-
 
 async def published_offer(key):
     match = re.fullmatch(r"offer_([1-9][0-9]{0,11})", key)
     if not match or not settings.owner_telegram_id:
         return None
-    from .storefront import rows
+    from .storefront import rows,card_fields,effective_client_link
+    from . import storefront_loan
     ident = int(match.group(1))
     offer = await db.get_offer(settings.owner_telegram_id, ident)
     publication = (await rows(settings.owner_telegram_id)).get(ident)
-    if not offer or not offer.active or not publication or not publication["published"] or publication["mode"] != "assisted":
+    if not offer or not offer.active or not publication or not publication["published"] or publication["mode"] not in ("assisted","direct"):
         return None
-    return SimpleNamespace(id=offer.id, name=publication.get("public_title") or offer.name)
+    if publication["mode"]=="direct" and not effective_client_link(offer,publication):
+        return None
+    loan=storefront_loan.is_loan(offer.lead_type,offer.name)
+    if loan and storefront_loan.participation_conflict(storefront_loan.merge_explicit_crm_minima(storefront_loan.stored(publication),getattr(offer,"target_action",""))):
+        return None
+    fields=card_fields(publication)
+    from .storefront_ai import visible_benefits
+    fields["benefits"]=visible_benefits(fields["benefits"])
+    result=SimpleNamespace(id=offer.id,name=fields["public_title"] or offer.name,
+        provider=fields["provider"],description=publication.get("description",""),
+        benefits=fields["benefits"],conditions=fields["conditions"],loan=loan,
+        check=storefront_loan.participation_public(publication,loan,getattr(offer,"target_action","")))
+    # Bind the confirmation to the exact current public terms. A stale button
+    # requires re-reading the changed offer rather than registering agreement.
+    snapshot={k:v for k,v in vars(result).items()}
+    result.digest=hashlib.sha256(json.dumps(snapshot,ensure_ascii=False,sort_keys=True).encode()).hexdigest()[:12]
+    return result
 
-
-def consent_keyboard(key, source):
+def consent_keyboard(key, source, offer=None):
+    suffix=":"+offer.digest if offer else ""
     return InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(
-        text="Отправить обращение", callback_data=f"intake:{key}:{source}")]])
+        text="Подтверждаю требования · отправить" if offer else "Отправить обращение",
+        callback_data=f"intake:{key}:{source}{suffix}")]])
 
+INTRO = (
+    "<b>Bondarev Finance</b>\n"
+    "Персональное сопровождение финансовых продуктов\n\n"
+    "Помогу разобраться в предложении, проверить требования и выбрать понятный порядок оформления.\n\n"
+    "<b>Как работаем</b>\n"
+    "1. Выбираете продукт и изучаете условия.\n"
+    "2. Подтверждаете требования и отправляете обращение.\n"
+    "3. Менеджер согласовывает следующий шаг и условия сотрудничества.\n\n"
+    "<b>Что получает клиент</b>\n"
+    "• Понятные условия до оформления.\n"
+    "• Сопровождение без лишней переписки.\n"
+    "• Информация о возможном вознаграждении, если оно предусмотрено конкретным предложением. Сумма и порядок согласуются заранее.\n\n"
+    "Мы не банк и не МФО. Одобрение и условия договора определяет поставщик; вознаграждение не гарантировано."
+)
+
+async def show_offer(message,offer,key,source):
+    intro=INTRO+"\n\n<b>Вы выбрали</b>\n"+escape(offer.name)
+    # Send the complete saved public terms before the button, in bounded
+    # plain-text messages; HTML escaping must not turn a long term into
+    # a Telegram 4096-character error.
+    sections=[]
+    if offer.description: sections.append("О продукте\n"+offer.description)
+    if offer.benefits: sections.append("Преимущества\n• "+"\n• ".join(offer.benefits))
+    facts=offer_requirements(offer.check,offer.loan)
+    if facts: sections.append("Требования к участию\n• "+"\n• ".join(facts))
+    if offer.conditions: sections.append("Условия и ограничения\n"+offer.conditions)
+    if offer.loan:
+        sections.append("Сумма и срок участия не являются минимальным тарифом МФО. Заём необходимо вернуть с учётом всех расходов; он не является заработком. Не оформляйте заём ради вознаграждения.")
+    consent=confirmation_text(offer)+"\n\nНажимая кнопку, вы передаёте менеджеру свой Telegram-контакт, выбранный продукт и подтверждение. Это не заключение договора и не заявка на заём."
+    keyboard=consent_keyboard(key,source,offer)
+    compact=intro+"\n\n"+escape("\n\n".join(sections))+"\n\n<b>Подтверждение</b>\n"+escape(consent)
+    if len(compact.encode("utf-16-le"))//2<=3900:
+        await message.answer(compact,parse_mode="HTML",reply_markup=keyboard)
+        return
+    await message.answer(intro,parse_mode="HTML")
+    # Long terms are still displayed in full before the confirmation button.
+    content="\n\n".join(sections)
+    for start in range(0,len(content),1700):
+        await message.answer(content[start:start+1700],parse_mode=None)
+    await message.answer(consent,parse_mode=None,reply_markup=keyboard)
 
 @router.message(CommandStart(), F.chat.type == "private")
 async def start(message: Message):
@@ -85,32 +185,28 @@ async def start(message: Message):
         if not offer:
             await message.answer("Это предложение больше недоступно. Нажмите /start, чтобы выбрать другой продукт.")
             return
-        await message.answer(f"Вы выбрали: {offer.name}.\n\n"
-            "Если отправите обращение, менеджер получит ваш Telegram-контакт и выбранный продукт. "
-            "Оформление не происходит автоматически, а условия уточняются до принятия решения.",
-            reply_markup=consent_keyboard(key, channel))
+        await show_offer(message,offer,key,channel)
         return
     source = normalize_source(source)
     await message.answer(
-        "Здравствуйте! Выберите интересующий банковский продукт. При выборе мы сохраним ваш Telegram-контакт и интерес, "
-        "чтобы менеджер мог ответить на обращение. Мы не являемся банком; условия определяет поставщик продукта.",
-        reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+        INTRO+"\n\nВыберите интересующий продукт. При выборе мы сохраним ваш Telegram-контакт и интерес, чтобы менеджер мог ответить.",
+        parse_mode="HTML",reply_markup=InlineKeyboardMarkup(inline_keyboard=[
             [InlineKeyboardButton(text=label, callback_data=f"intake:{key}:{source}")]
             for key, label in PRODUCTS.items()
         ]))
 
-
-async def record_request(callback, owner_id, key, source, offer_id, product_name):
+async def record_request(callback, owner_id, key, source, offer_id, product_name, confirmation="", terms_digest=""):
     user = callback.from_user
     values = dict(request_id=callback.id, owner=owner_id, uid=user.id, username=(user.username or "")[:80],
-                  name=user.full_name[:200], source=source, interest=key, offer_id=offer_id, product=product_name[:250])
+                  name=user.full_name[:200], source=source, interest=key, offer_id=offer_id, product=product_name[:250],
+                  confirmation=confirmation, terms_digest=terms_digest)
     async with db.engine.begin() as conn:
         # Keep each genuine request, but suppress repeated clicks on the same product for 60 seconds.
         result = await conn.execute(text("""INSERT INTO client_requests
-            (request_id, owner_id, telegram_id, username, display_name, source, interest, offer_id, product_name)
-            SELECT :request_id, :owner, :uid, :username, :name, :source, :interest, :offer_id, :product
+            (request_id, owner_id, telegram_id, username, display_name, source, interest, offer_id, product_name, confirmation, terms_digest)
+            SELECT :request_id, :owner, :uid, :username, :name, :source, :interest, :offer_id, :product, :confirmation, :terms_digest
             WHERE NOT EXISTS (SELECT 1 FROM client_requests WHERE owner_id=:owner AND telegram_id=:uid
-                AND interest=:interest AND created_at >= datetime('now','-60 seconds'))
+                AND interest=:interest AND terms_digest=:terms_digest AND created_at >= datetime('now','-60 seconds'))
             ON CONFLICT(request_id) DO NOTHING"""), values)
         if result.rowcount != 1:
             return False
@@ -118,7 +214,7 @@ async def record_request(callback, owner_id, key, source, offer_id, product_name
             (telegram_id, username, display_name, source, interest)
             VALUES (:uid, :username, :name, :source, :interest)
             ON CONFLICT (telegram_id) DO UPDATE SET username=excluded.username,
-            display_name=excluded.display_name, interest=excluded.interest,
+            display_name=excluded.display_name, source=excluded.source, interest=excluded.interest,
             updated_at=CURRENT_TIMESTAMP"""), values)
     return True
 
@@ -128,22 +224,28 @@ async def intake(callback: CallbackQuery, owner_bot: Bot, owner_id: int, manager
     if not callback.message or callback.message.chat.type != "private":
         await callback.answer()
         return
-    parts = (callback.data or "").split(":", 2)
-    if len(parts) != 3 or not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", parts[2]):
+    parts = (callback.data or "").split(":", 3)
+    if len(parts) not in (3,4) or not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", parts[2]):
         await callback.answer("Некорректный выбор")
         return
-    _, key, source = parts
+    _, key, source = parts[:3]
+    digest=parts[3] if len(parts)==4 else ""
     source = normalize_source(source, "storefront" if key.startswith("offer_") else "direct")
     offer = await published_offer(key) if key.startswith("offer_") else None
     if key in PRODUCTS:
         product, offer_id = PRODUCTS[key], None
     elif offer:
+        if digest!=offer.digest:
+            await callback.answer("Условия обновились. Ознакомьтесь с ними ещё раз.")
+            await show_offer(callback.message,offer,key,source)
+            return
         product, offer_id, source = offer.name, offer.id, normalize_source(source, "storefront")
     else:
         await callback.answer("Предложение недоступно", show_alert=True)
         return
+    confirmation=confirmation_text(offer) if offer else ""
     try:
-        created = await record_request(callback, owner_id, key, source, offer_id, product)
+        created = await record_request(callback, owner_id, key, source, offer_id, product,confirmation,digest if offer else "")
         if created and offer_id:
             try:
                 await convert_request(owner_id, callback.id, offer_id)
@@ -154,14 +256,15 @@ async def intake(callback: CallbackQuery, owner_bot: Bot, owner_id: int, manager
         await callback.answer("Не удалось сохранить обращение. Попробуйте ещё раз.", show_alert=True)
         return
     await callback.answer("Обращение принято" if created else "Обращение уже принято")
-    await callback.message.answer("Спасибо! Теперь можно обсудить условия с менеджером.",
-        reply_markup=manager_keyboard(manager_username))
+    await callback.message.answer("Обращение принято. Нажмите кнопку — в чате с менеджером уже будет готовое сообщение с названием продукта"+(" и подтверждением требований." if offer else "."),
+        parse_mode=None,reply_markup=manager_keyboard(manager_username,product,offer))
     if created:
         try:
             user = callback.from_user
             await owner_bot.send_message(owner_id,
                 f"Новое обращение\nИмя: {user.full_name}\nTelegram: @{user.username or 'не указан'}\n"
-                f"ID: {user.id}\nПродукт: {product}\nИсточник: {source}", parse_mode=None)
+                f"ID: {user.id}\nПродукт: {product}\nИсточник: {source_label(source)}\n"
+                +("Подтверждение клиента: "+confirmation+"\nУсловия участия: "+"; ".join(offer_requirements({k:v for k,v in offer.check.items() if k not in ("borrower","offer_notes")},offer.loan)) if confirmation else "Требования: необходимо уточнить"), parse_mode=None)
         except Exception:
             log.exception("Intake saved; owner notification failed")
 
@@ -169,7 +272,7 @@ async def intake(callback: CallbackQuery, owner_bot: Bot, owner_id: int, manager
 async def list_requests(owner):
     async with db.Session() as session:
         result = await session.execute(text("""SELECT request_id, telegram_id, username, display_name, source,
-            product_name, offer_id, created_at, status, lead_id, handled_at FROM client_requests WHERE owner_id=:owner
+            product_name, offer_id, created_at, status, lead_id, handled_at, confirmation FROM client_requests WHERE owner_id=:owner
             ORDER BY created_at DESC, request_id DESC LIMIT 100"""), {"owner": owner})
         return [dict(row) for row in result.mappings()]
 
@@ -224,7 +327,8 @@ async def convert_request(owner, request_id, offer_id):
                 tg_username=(row["username"] or "")[:80], source=(row["source"] or "")[:80],
                 payout=offer.client_payout, partner_reward=offer.partner_reward,
                 target_action=offer.target_action or "", status="В работе",
-                notes="Обращение из клиентского бота. Telegram ID: " + str(row["telegram_id"]))
+                notes="Обращение из клиентского бота. Telegram ID: " + str(row["telegram_id"])
+                    + ("\nПодтверждение клиента: "+row["confirmation"] if row["confirmation"] else ""))
             session.add(existing)
             await session.flush()
         await session.execute(text("""UPDATE client_requests SET status='converted',

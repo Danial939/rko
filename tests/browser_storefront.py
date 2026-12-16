@@ -188,7 +188,7 @@ def main():
                 check_no_overflow(page)
                 page.locator(".offer .cta").first.click()
                 expect(page.locator("#offerDialog")).not_to_contain_text("Сумма и срок выше относятся")
-                expect(page.locator("#offerDialog")).to_contain_text("Сумма предложения")
+                expect(page.locator("#offerDialog")).to_contain_text("Для участия: от")
                 expect(page.locator("#offerDialog")).to_contain_text("Оценивайте свои финансовые возможности и риски.")
                 page.keyboard.press("Escape")
                 if width in (390,1440):
@@ -274,6 +274,15 @@ def main():
                     page.locator(".offer").first.locator(".cta").click()
                     page.locator(".offer-confirmations input").check()
                     expect(page.locator(".dialog-cta")).to_have_attribute("href","https://partner.test/card")
+                    page.keyboard.press("Escape")
+                    state["offers"]=[dict(OFFERS[0],contact_available=True)]
+                    page.goto(ORIGIN+"/storefront?utm_source=tiktok")
+                    page.locator(".offer .cta").click()
+                    expect(page.locator(".dialog-cta")).to_have_attribute("aria-disabled","true")
+                    expect(page.locator(".dialog-contact")).to_have_attribute("aria-disabled","true")
+                    page.locator(".offer-confirmations input").check()
+                    expect(page.locator(".dialog-cta")).to_have_attribute("href","https://t.me/clientrkobot?start=offer_1_tiktok")
+                    expect(page.locator(".dialog-contact")).to_have_attribute("href","https://partner.test/card")
                     page.keyboard.press("Escape")
                 assert not errors, errors
                 page.close()

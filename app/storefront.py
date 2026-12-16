@@ -128,6 +128,8 @@ def publication_issues(offer, card, ready):
         issues.append("Нет HTTPS-ссылки")
     if card.get("mode", "assisted") == "assisted" and not ready:
         issues.append("Клиентский бот недоступен")
+    if storefront_loan.is_loan(getattr(offer,"lead_type",""),getattr(offer,"name","")) and storefront_loan.participation_conflict(storefront_loan.merge_explicit_crm_minima(storefront_loan.stored(card),getattr(offer,"target_action",""))):
+        issues.append("Точный срок оффера несовместим с условиями участия")
     return issues
 
 
@@ -177,8 +179,10 @@ async def admin_detail(request):
         card["source_checked"] = suggestion.get("source_checked", "")
         card["mode"] = suggestion["recommended_mode"]
     card["is_loan"] = storefront_loan.is_loan(offer.lead_type,offer.name)
-    card["loan_check"] = storefront_loan.stored(saved or {})
-    card["loan_suggestion"] = storefront_loan.suggest(crm_action=getattr(offer,"target_action",""),loan=card["is_loan"])
+    card["loan_check"] = storefront_loan.participation(storefront_loan.stored(saved or {}),card["is_loan"])
+    card["loan_suggestion"] = storefront_loan.participation(storefront_loan.suggest(crm_action=getattr(offer,"target_action",""),loan=card["is_loan"]),card["is_loan"])
+    if card["is_loan"]:
+        card["loan_check"]=storefront_loan.participation(storefront_loan.merge_explicit_crm_minima(card["loan_check"],getattr(offer,"target_action","")))
     return web.json_response(card, headers={"Cache-Control": "no-store"})
 
 
@@ -603,6 +607,11 @@ async def admin_save(request):
         loan_check = storefront_loan.validate(data.get("loan_check",storefront_loan.stored(previous)))
     except ValueError as exc:
         return web.json_response({"error":str(exc)},status=400)
+    if storefront_loan.is_loan(getattr(offer,"lead_type",""),getattr(offer,"name","")):
+        loan_check=storefront_loan.merge_explicit_crm_minima(loan_check,getattr(offer,"target_action",""))
+        if published and storefront_loan.participation_conflict(loan_check):
+            return web.json_response({"error":"Точный срок оффера несовместим с условиями участия (от 5 дней). Проверьте предложение."},status=400)
+        loan_check=storefront_loan.participation(loan_check)
     public_logo_data = data.get("public_logo_data", previous.get("public_logo_data",""))
     if not isinstance(public_logo_data,str) or (public_logo_data and not safe_raster(public_logo_data)):
         return web.json_response({"error":"Логотип должен быть PNG, JPEG или WebP до 300 КБ"},status=400)
@@ -715,12 +724,17 @@ async def public_offers(request):
         url = effective_client_link(o,p) if p["mode"] == "direct" else f"https://t.me/{client_bot.BOT_USERNAME}?start=offer_{o.id}"
         if not url:
             continue
+        is_loan=storefront_loan.is_loan(o.lead_type,o.name)
+        if is_loan and storefront_loan.participation_conflict(storefront_loan.merge_explicit_crm_minima(storefront_loan.stored(p),getattr(o,"target_action",""))):
+            continue
         fields = card_fields(p)
+        from .storefront_ai import visible_benefits
+        fields["benefits"]=visible_benefits(fields["benefits"])
         result.append({"id": o.id, "name": fields["public_title"] or o.name, "category": o.lead_type,
             "description": p["description"], "mode": p["mode"], "url": url,
             "provider": fields["provider"], "benefits": fields["benefits"], "conditions": fields["conditions"],
             "logo_url": f"/public/offers/{o.id}/logo" if fields["show_logo"] and card_logo(o,p) else "",
-            "is_loan":storefront_loan.is_loan(o.lead_type,o.name), "loan_check":storefront_loan.public(p)})
+            "is_loan":is_loan, "loan_check":storefront_loan.participation_public(p,is_loan,getattr(o,"target_action","")), "contact_available":client_bot.is_ready()})
     return web.json_response(result, headers={"Cache-Control": "no-store"})
 
 async def preview_logo(request):
@@ -801,6 +815,18 @@ async def probe_firecrawl_once():
         logging.getLogger(__name__).warning("Firecrawl search probe unavailable: %s", type(exc).__name__)
 
 
+async def probe_ai_gateway():
+    # One synthetic, small request per startup. No offer or CRM information.
+    from .ai_gateway import health
+    status=await health()
+    logging.getLogger(__name__).info("XEROSHARC API probe: status=%s",status)
+
+
+async def ai_health(request):
+    from .ai_gateway import health,config_identity
+    return web.json_response({"status":await health(),"model":config_identity()[0]},headers={"Cache-Control":"no-store"})
+
+
 async def startup(app):
     await init_storefront()
     await client_bot.init_intake()
@@ -809,10 +835,11 @@ async def startup(app):
     await prepare_owner_drafts(settings.owner_telegram_id)
     app["enrichment_task"] = asyncio.create_task(auto_enrich(settings.owner_telegram_id))
     app["firecrawl_probe_task"] = asyncio.create_task(probe_firecrawl_once())
+    app["ai_probe_task"] = asyncio.create_task(probe_ai_gateway())
 
 
 async def cleanup_enrichment(app):
-    tasks = [app.get(name) for name in ("enrichment_task", "firecrawl_probe_task")]
+    tasks = [app.get(name) for name in ("enrichment_task", "firecrawl_probe_task", "ai_probe_task")]
     tasks = [task for task in tasks if task is not None]
     for task in tasks:
         task.cancel()
@@ -849,6 +876,7 @@ def register(app):
     app.router.add_post("/api/client-requests/status", client_request_status)
     app.router.add_post("/api/client-requests/convert", client_request_convert)
     app.router.add_get("/api/storefront", admin_list)
+    app.router.add_post("/api/storefront/ai-health", ai_health)
     app.router.add_post("/api/storefront/from-link", from_link)
     app.router.add_get("/api/storefront/review-rko", review_rko)
     app.router.add_post("/api/storefront/prepare", admin_prepare)

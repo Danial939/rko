@@ -102,6 +102,7 @@ html[data-theme=dark]{color-scheme:dark;--bg:#101012;--surface:#1b1b1e;--card:#2
 .dialog-cta{display:block;text-align:center;padding:12px 16px;min-height:44px;background:var(--button);color:#fff;border-radius:12px;font-size:14px;font-weight:650}.dialog-cta[aria-disabled=true]{opacity:.5;cursor:not-allowed}
 @media(min-width:851px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}.grid:has(>.offer:only-child){grid-template-columns:minmax(0,440px);justify-content:center}.grid:has(>.offer:nth-child(2):last-child){grid-template-columns:repeat(2,minmax(0,440px));justify-content:center}}
 @media(max-width:580px){.grid{grid-template-columns:1fr;grid-auto-rows:auto}.offer{padding:18px}.offer-dialog{border-radius:20px;max-height:90dvh}.offer-dialog-shell{max-height:90dvh}.offer-dialog-head,.offer-dialog-body,.offer-dialog-footer{padding-left:17px;padding-right:17px}.offer-dialog-head h3{font-size:21px}}
+.dialog-contact{display:flex;align-items:center;justify-content:center;min-height:44px;text-decoration:none;color:var(--accent);font-size:14px;font-weight:650;text-align:center;padding:8px 12px}.dialog-contact[aria-disabled=true]{opacity:.5;pointer-events:none}.dialog-contact:focus-visible{outline:2px solid currentColor;outline-offset:3px;border-radius:10px}
 </style></head><body>
 <a class="skip-link" href="#catalogue">К предложениям</a>
 <header class="nav-shell"><nav class="wrap nav" aria-label="Основная навигация">
@@ -176,11 +177,24 @@ document.addEventListener("click",e=>{if(!mobileMenu.hidden&&!mobileMenu.contain
 const desktopMenu=matchMedia("(min-width:761px)");
 if(desktopMenu.addEventListener)desktopMenu.addEventListener("change",e=>{if(e.matches)toggleMenu(false);});
 const channelParam=(new URLSearchParams(location.search).get("utm_source")||"").toLowerCase();
-const channel=["threads","tiktok","instagram","telegram","vk","other"].includes(channelParam)?channelParam:"storefront";
+function inferredChannel(){
+  try{
+    const host=new URL(document.referrer).hostname.toLowerCase();
+    const match=(name)=>host===name||host.endsWith("."+name);
+    if(match("threads.net")||match("threads.com"))return "threads";
+    if(match("tiktok.com"))return "tiktok";
+    if(match("instagram.com"))return "instagram";
+    if(match("t.me")||match("telegram.me")||match("telegram.org"))return "telegram";
+    if(match("vk.com")||match("vk.ru"))return "vk";
+  }catch{}
+  return "storefront";
+}
+const channel=["threads","tiktok","instagram","telegram","vk","other","direct","storefront"].includes(channelParam)?channelParam:inferredChannel();
 function reportEvent(event,offer_id=0){try{fetch("/public/analytics",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({event,offer_id,source:channel}),keepalive:true,credentials:"omit"}).catch(()=>{});}catch{}}
 const handoffIds=new Map();
 function handoffId(id){const now=Date.now();const previous=handoffIds.get(id);if(previous&&now-previous.at<1800000)return previous.token;const token=crypto.randomUUID();handoffIds.set(id,{token,at:now});return token;}
 async function recordHandoff(x,link){if(link.dataset.busy)return;link.dataset.busy="1";link.setAttribute("aria-busy","true");const fallback=destination(x);try{const response=await fetch("/public/lead-click",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({offer_id:x.id,click_id:handoffId(x.id),source:channel,acknowledged:true}),credentials:"omit",signal:AbortSignal.timeout(3500)});if(!response.ok)throw Error();const data=await response.json();const url=https(data.url);location.assign(url||fallback);}catch{location.assign(fallback);}finally{delete link.dataset.busy;link.removeAttribute("aria-busy");}}
+function contactDestination(x){return "https://t.me/clientrkobot?start=offer_"+Number(x.id)+(channel==="storefront"?"":"_"+channel);}
 function destination(x){if(x.mode!=="assisted"||channel==="storefront")return x.url;const u=new URL(x.url);if(u.origin==="https://t.me"&&u.pathname==="/clientrkobot"&&u.searchParams.get("start")==="offer_"+x.id){u.searchParams.set("start","offer_"+x.id+"_"+channel);return u.href;}return x.url;}
 const kinds={card:{label:"Карты",pattern:/карт/i},rko:{label:"РКО",pattern:/рко|расч[её]тн|расчетно/i},business:{label:"Регистрация бизнеса",pattern:/регистрац|регбиз|открытие (ип|ооо)|гос.?ключ/i},loan:{label:"Займы",pattern:/мфо|микрозайм|микрокредит|займ|за[её]м/i}};
 function node(tag,cls,text){const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;}
@@ -224,8 +238,8 @@ function offerRequirements(x){
   const facts=[],notes=[];
   if(cfg.new_customer==="required")facts.push("Новый клиент");
   if(accountLabels[cfg.account_rule])facts.push(accountLabels[cfg.account_rule]);
-  if(loan&&cfg.min_amount>0)facts.push("Сумма предложения: от "+Number(cfg.min_amount).toLocaleString("ru-RU")+" ₽");
-  if(loan&&cfg.min_days>0)facts.push("Срок предложения: от "+Number(cfg.min_days)+" дн.");
+  if(loan&&cfg.min_amount>0)facts.push("Для участия: от "+Number(cfg.min_amount).toLocaleString("ru-RU")+" ₽");
+  if(loan&&cfg.min_days>0)facts.push("Срок участия: от "+Number(cfg.min_days)+" дн.");
   if(cfg.borrower)notes.push(cfg.borrower);
   if(cfg.offer_notes)for(const value of cfg.offer_notes.split(/[;\n]+/)){
     const s=value.trim();
@@ -251,8 +265,9 @@ function openOffer(x,trigger){
   const body=node("div","offer-dialog-body");
   if(x.description){const section=node("section","dialog-section");section.append(node("p","",x.description));body.append(section);}
   if(Array.isArray(x.benefits)&&x.benefits.length){const section=node("section","dialog-section");section.append(node("h4","","Преимущества"));const ul=node("ul","dialog-requirements");for(const s of x.benefits)if(typeof s==="string")ul.append(node("li","",s));section.append(ul);body.append(section);}
-  if(facts.length||notes.length){const section=node("section","dialog-section");section.append(node("h4","","Требования к клиенту"));const ul=node("ul","dialog-requirements");for(const s of [...facts,...notes])ul.append(node("li","",s));section.append(ul);body.append(section);}
+  if(facts.length||notes.length){const section=node("section","dialog-section");section.append(node("h4","",loan?"Требования к участию":"Требования к клиенту"));const ul=node("ul","dialog-requirements");for(const s of [...facts,...notes])ul.append(node("li","",s));section.append(ul);body.append(section);}
   if(x.conditions){const section=node("section","dialog-section");section.append(node("h4","","Условия и ограничения"),node("p","",x.conditions));body.append(section);}
+  if(loan)body.append(node("p","dialog-risk","Условия участия отличаются от минимального тарифа МФО. Заём необходимо вернуть с учётом всех расходов."));
   if(riskProduct(x))body.append(node("p","dialog-risk","Оценивайте свои финансовые возможности и риски."));
   const foot=node("footer","offer-dialog-footer"),checks=node("div","offer-confirmations");
   const inputs=[];
@@ -260,17 +275,21 @@ function openOffer(x,trigger){
   if(cfg.new_customer==="required")check("Я новый клиент компании");
   if(account)check("Я соответствую условию: "+account.toLocaleLowerCase("ru"));
   check("Я ознакомился с условиями"+((facts.length||notes.length)?" и соответствую требованиям":""));
-  const link=node("a","dialog-cta",x.mode==="assisted"?"Обсудить с менеджером ↗":"Перейти к оформлению ↗");
-  link.rel="noopener noreferrer sponsored";link.target=x.mode==="direct"?"_self":"_blank";
-  function sync(){if(inputs.every(i=>i.checked)){link.href=destination(x);link.removeAttribute("aria-disabled");link.tabIndex=0;}else{link.removeAttribute("href");link.setAttribute("aria-disabled","true");link.tabIndex=-1;}}
+  const throughManager=x.mode==="assisted"||x.contact_available===true;
+  const link=node("a","dialog-cta",throughManager?"Обсудить с менеджером ↗":"Перейти к оформлению ↗");
+  link.rel="noopener noreferrer sponsored";link.target=throughManager?"_blank":"_self";
+  const independent=x.mode==="direct"&&throughManager?node("a","dialog-contact","Самостоятельное оформление ↗"):null;
+  if(independent){independent.rel="noopener noreferrer sponsored";independent.target="_self";independent.addEventListener("click",e=>{e.preventDefault();if(independent.getAttribute("aria-disabled")==="true"||independent.dataset.busy)return;reportEvent("click",x.id);recordHandoff(x,independent);});}
+  const mainDestination=x.mode==="direct"&&throughManager?contactDestination(x):destination(x);
+  function sync(){const allowed=inputs.every(i=>i.checked);for(const [target,href] of [[link,mainDestination],...(independent?[[independent,destination(x)]]:[])]){if(allowed){target.href=href;target.removeAttribute("aria-disabled");target.tabIndex=0;}else{target.removeAttribute("href");target.setAttribute("aria-disabled","true");target.tabIndex=-1;}}}
   inputs.forEach(i=>i.addEventListener("change",sync));sync();
-  link.addEventListener("click",e=>{if(link.getAttribute("aria-disabled")==="true"){e.preventDefault();return;}if(x.mode==="direct"){e.preventDefault();if(link.dataset.busy)return;reportEvent("click",x.id);recordHandoff(x,link);}else{reportEvent("click",x.id);dialog.close();}});
-  foot.append(checks,link);shell.append(head,body,foot);dialog.append(shell);document.body.append(dialog);
+  link.addEventListener("click",e=>{if(link.getAttribute("aria-disabled")==="true"){e.preventDefault();return;}if(!throughManager){e.preventDefault();if(link.dataset.busy)return;reportEvent("click",x.id);recordHandoff(x,link);}else{reportEvent("click",x.id);dialog.close();}});
+  foot.append(checks,link);if(independent)foot.append(independent);shell.append(head,body,foot);dialog.append(shell);document.body.append(dialog);
   dialog.addEventListener("close",()=>{dialog.remove();if(trigger.isConnected)trigger.focus({preventScroll:true});},{once:true});
   dialog.addEventListener("click",e=>{if(e.target===dialog)dialog.close();});
   dialog.showModal();close.focus({preventScroll:true});
 }
-function draw(){if(!loaded)return;if(offerObserver){offerObserver.disconnect();offerObserver=null;}const q=query.value.trim().toLocaleLowerCase("ru");const list=items.filter(x=>(!category||x.category===category)&&kindMatches(x,kind)&&[x.name,x.category,x.provider,x.description,...(Array.isArray(x.benefits)?x.benefits:[])].join(" ").toLocaleLowerCase("ru").includes(q));catalog.replaceChildren();count.textContent="Предложений: "+list.length;if(!list.length){const el=empty(items.length?"Ничего не найдено":"Новые предложения скоро появятся",items.length?"Попробуйте другой запрос или категорию.":"Каталог пополняется. Возвращайтесь за обновлениями.");if(items.length){const b=node("button","","Показать все");b.onclick=()=>{query.value="";category="";kind="";categories();draw();};el.append(b);}else if(consultationAvailable){const link=node("a","consultation-action","Обсудить продукт в Telegram");const arrow=document.createElementNS("http://www.w3.org/2000/svg","svg");arrow.setAttribute("viewBox","0 0 24 24");arrow.setAttribute("aria-hidden","true");const line=document.createElementNS("http://www.w3.org/2000/svg","path");line.setAttribute("d","M7 17 17 7M7 7h10v10");arrow.append(line);link.append(arrow);link.href=consultationLink();link.target="_blank";link.rel="noopener noreferrer";el.append(link);}catalog.append(el);return;}for(const x of list){const card=node("article","offer");const icon=node("div","offer-icon",Array.from((x.provider||x.name).trim())[0]?.toUpperCase()||"Ф");icon.setAttribute("aria-hidden","true");if(x.logo_url===("/public/offers/"+x.id+"/logo")){const image=node("img");image.alt="";image.width=52;image.height=52;image.loading="lazy";image.decoding="async";image.onload=()=>image.classList.add("is-loaded");image.onerror=()=>image.remove();icon.append(image);image.src=x.logo_url; }const head=node("div","offer-head"),meta=node("div","offer-meta");if(x.provider)meta.append(node("div","provider",x.provider));meta.append(node("div","category",x.category||"Финансовый продукт"));head.append(icon,meta);card.append(head,node("h3","",x.name),node("p","",x.description));if(Array.isArray(x.benefits)&&x.benefits.length){const ul=node("ul","benefits");for(const value of x.benefits.slice(0,4))if(typeof value==="string"){const li=node("li");li.append(node("span","benefit-text",value));ul.append(li);}card.append(ul);}addCompactRequirements(card,x);if(riskProduct(x))card.append(node("div","risk-note","Оценивайте свои финансовые возможности и риски."));const action=node("button","cta "+(x.mode==="direct"?"cta-direct":"cta-assisted"),x.mode==="assisted"?"Подробнее ↗":"Перейти к оформлению ↗");action.type="button";action.onclick=()=>openOffer(x,action);card.append(action);catalog.append(card);}animateOffers();}
+function draw(){if(!loaded)return;if(offerObserver){offerObserver.disconnect();offerObserver=null;}const q=query.value.trim().toLocaleLowerCase("ru");const list=items.filter(x=>(!category||x.category===category)&&kindMatches(x,kind)&&[x.name,x.category,x.provider,x.description,...(Array.isArray(x.benefits)?x.benefits:[])].join(" ").toLocaleLowerCase("ru").includes(q));catalog.replaceChildren();count.textContent="Предложений: "+list.length;if(!list.length){const el=empty(items.length?"Ничего не найдено":"Новые предложения скоро появятся",items.length?"Попробуйте другой запрос или категорию.":"Каталог пополняется. Возвращайтесь за обновлениями.");if(items.length){const b=node("button","","Показать все");b.onclick=()=>{query.value="";category="";kind="";categories();draw();};el.append(b);}else if(consultationAvailable){const link=node("a","consultation-action","Обсудить продукт в Telegram");const arrow=document.createElementNS("http://www.w3.org/2000/svg","svg");arrow.setAttribute("viewBox","0 0 24 24");arrow.setAttribute("aria-hidden","true");const line=document.createElementNS("http://www.w3.org/2000/svg","path");line.setAttribute("d","M7 17 17 7M7 7h10v10");arrow.append(line);link.append(arrow);link.href=consultationLink();link.target="_blank";link.rel="noopener noreferrer";el.append(link);}catalog.append(el);return;}for(const x of list){const card=node("article","offer");const icon=node("div","offer-icon",Array.from((x.provider||x.name).trim())[0]?.toUpperCase()||"Ф");icon.setAttribute("aria-hidden","true");if(x.logo_url===("/public/offers/"+x.id+"/logo")){const image=node("img");image.alt="";image.width=52;image.height=52;image.loading="lazy";image.decoding="async";image.onload=()=>image.classList.add("is-loaded");image.onerror=()=>image.remove();icon.append(image);image.src=x.logo_url; }const head=node("div","offer-head"),meta=node("div","offer-meta");if(x.provider)meta.append(node("div","provider",x.provider));meta.append(node("div","category",x.category||"Финансовый продукт"));head.append(icon,meta);card.append(head,node("h3","",x.name),node("p","",x.description));if(Array.isArray(x.benefits)&&x.benefits.length){const ul=node("ul","benefits");for(const value of x.benefits.slice(0,4))if(typeof value==="string"){const li=node("li");li.append(node("span","benefit-text",value));ul.append(li);}card.append(ul);}addCompactRequirements(card,x);if(riskProduct(x))card.append(node("div","risk-note","Оценивайте свои финансовые возможности и риски."));const action=node("button","cta "+(x.mode==="direct"?"cta-direct":"cta-assisted"),x.mode==="assisted"||x.contact_available===true?"Подробнее ↗":"Перейти к оформлению ↗");action.type="button";action.onclick=()=>openOffer(x,action);card.append(action);catalog.append(card);}animateOffers();}
 query.addEventListener("input",draw);document.getElementById("searchButton").onclick=()=>{document.getElementById("catalogue").scrollIntoView();query.focus({preventScroll:true});};document.querySelectorAll("[data-kind]").forEach(b=>b.onclick=()=>{kind=b.dataset.kind;category="";query.value="";categories();draw();document.getElementById("catalogue").scrollIntoView();});
 async function load(){try{const r=await fetch("/public/offers",{cache:"no-store",credentials:"omit"});if(!r.ok)throw Error();const data=await r.json();if(!Array.isArray(data))throw Error();items=data.filter(x=>x&&["direct","assisted"].includes(x.mode)&&typeof x.name==="string"&&typeof x.description==="string"&&https(x.url)).map(x=>({...x,category:typeof x.category==="string"?x.category:"",url:https(x.url)}));loaded=true;categories();draw();}catch{const el=empty("Каталог временно недоступен","Не удалось загрузить предложения.");const b=node("button","","Повторить");b.onclick=load;el.append(b);catalog.replaceChildren(el);}}
 reportEvent("view");load();loadContact();

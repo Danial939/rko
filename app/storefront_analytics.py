@@ -13,6 +13,12 @@ def normalize_source(value, default="direct"):
     return value if value in SOURCES else default
 
 
+SOURCE_LABELS = {"threads":"Threads","tiktok":"TikTok","instagram":"Instagram","telegram":"Telegram","vk":"VK","other":"Другой источник","direct":"Прямое обращение / без метки","storefront":"Витрина Bondarev Finance (без UTM)"}
+
+def source_label(source):
+    return SOURCE_LABELS.get(source,"Другой источник")
+
+
 async def init_analytics():
     async with db.engine.begin() as conn:
         await conn.execute(text("""CREATE TABLE IF NOT EXISTS storefront_daily (

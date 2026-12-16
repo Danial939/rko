@@ -105,6 +105,7 @@ def suggest(item=None, crm_action="", loan=True):
                 elif re.search(r"(?:не\s+иметь|не\s+имеет|не\s+имеющий|нет|отсутствие)\s+(?:действующ\w+\s+|дебетов\w+\s+|банковск\w+\s+){0,3}карт",clause): account_rules.add("no_active_card")
             continue
         # Reject negatives and compensation language rather than guess.
+        s=re.sub(r"\bтыс\.(?=\s)", "тыс",s)
         for clause in re.split(r"[\n;.!?]",s):
             if re.search(r"вознагражден|выплат|комисси|холд|сверк|погаш|удерж|не\s+должен|не\s+требуется",clause):
                 continue
@@ -112,17 +113,26 @@ def suggest(item=None, crm_action="", loan=True):
                 n=int(re.sub(r"\s","",m.group(1)))
                 if 0<n<=1000000: amounts.add(n)
             loan_context=bool(LOAN.search(clause))
+            # Explicit minima in a known loan offer; no guesses from reward fields.
+            for m in re.finditer(r"минимальн\w+\s+сумм\w*(?:\s+(?:за[йе]ма|микрозайма))?\s*(?:[:—-]\s*)?(?:от\s+|не\s+менее\s+|не\s+меньше\s+)?"+num+r"\s*(?:руб(?:лей|ля)?\.?|₽|р\b)",clause):
+                n=int(re.sub(r"\s","",m.group(1)))
+                if 0<n<=1000000: amounts.add(n)
+            for m in re.finditer(r"(?:сумм[ауы]\s+(?:за[йе]ма|микрозайма)|за[йе]м[ауы]?|микрозайм|минимальн\w+\s+сумм\w*)\s*(?:на\s+сумму\s+)?(?:[:—-]\s*)?"+minimum+r"(\d{1,3}(?:[.,]\d{1,2})?)\s*тыс\.?\s*(?:руб(?:лей|ля)?\.?|₽|р\b)",clause):
+                n=int(float(m.group(1).replace(",","."))*1000)
+                if 0<n<=1000000: amounts.add(n)
             if loan_context:
                 for m in re.finditer(r"на\s+сумму\s+"+minimum+num+r"\s*(?:руб(?:лей|ля)?\.?|₽|р\b)",clause):
                     n=int(re.sub(r"\s","",m.group(1)))
                     if 0<n<=1000000: amounts.add(n)
-            term=r"(?:срок(?:ом)?\s+(?:за[йе]ма|микрозайма)"+(r"|на\s+срок|сроком|на" if loan_context else "")+r")\s*(?:[:—-]\s*)?"
+            term=r"(?:минимальн\w+\s+срок(?:\s+(?:за[йе]ма|микрозайма))?|срок(?:ом)?\s+(?:за[йе]ма|микрозайма)"+(r"|на\s+срок|сроком|на" if loan_context else "")+r")\s*(?:[:—-]\s*)?"
             for m in re.finditer(term+minimum+r"(\d{1,4})\s*(?:дней|дня|день|суток)\b",clause):
                 n=int(m.group(1))
                 if 0<n<=3650: days.add(n)
             for m in re.finditer(term+r"(\d{1,4})\s*(?:дней|дня|день|суток)\b",clause):
                 n=int(m.group(1))
-                if 0<n<=3650: exact_days.add(n)
+                if 0<n<=3650:
+                    if re.match(r"минимальн",m.group(0)): days.add(n)
+                    else: exact_days.add(n)
     if len(states)==1 and "ambiguous" not in states: result["new_customer"]=next(iter(states))
     if len(account_rules)==1 and not account_periods: result["account_rule"]=next(iter(account_rules))
     if not loan and len(texts)==1:
@@ -137,4 +147,53 @@ def public(row):
     value=stored(row)
     if not value["reviewed"]:
         return {k:v for k,v in EMPTY.items() if k!="reviewed"}
+    return {k:v for k,v in value.items() if k!="reviewed"}
+
+
+# Bondarev Finance's own eligibility policy, not the lender's minimum tariff.
+# Apply to all loans, including older reviewed publications, without rewriting
+# the saved original requirements. A stricter explicitly confirmed minimum wins.
+MIN_PARTICIPATION_AMOUNT = 5000
+MIN_PARTICIPATION_DAYS = 5
+
+def participation(value, loan=True):
+    result=validate(value)
+    if not loan:
+        return result
+    result["new_customer"]="required"
+    result["min_amount"]=max(MIN_PARTICIPATION_AMOUNT,result["min_amount"])
+    result["min_days"]=max(MIN_PARTICIPATION_DAYS,result["min_days"])
+    exact=re.findall(r"Срок по предложению:\s*(\d{1,4})\s*дн\.",result["offer_notes"],re.I)
+    if len(set(exact))==1 and int(exact[0])>=MIN_PARTICIPATION_DAYS:
+        result["min_days"]=max(result["min_days"],int(exact[0]))
+    return result
+
+def participation_conflict(value):
+    """Do not show incompatible exact-term offers as satisfying the policy."""
+    result=participation(value)
+    exact=re.findall(r"Срок по предложению:\s*(\d{1,4})\s*дн\.",result["offer_notes"],re.I)
+    return bool(exact and (len(set(exact))!=1 or int(exact[0])<result["min_days"]))
+
+def merge_explicit_crm_minima(value, crm_action=""):
+    """Read only explicit structured minima from the existing offer's CD.
+    Do not copy raw partner instructions into public requirements.
+    """
+    result=validate(value)
+    actual=suggest(crm_action=crm_action,loan=True)
+    for k in ("min_amount","min_days"):
+        result[k]=max(result[k],actual[k])
+    exact=actual["offer_notes"]
+    if exact and exact not in result["offer_notes"]:
+        notes=(exact+"\n"+result["offer_notes"]).strip()
+        # Prioritize the exact term, retaining the existing notes when possible.
+        result["offer_notes"]=notes if len(notes)<=500 else exact
+    return result
+
+def participation_public(row, loan=False, crm_action=""):
+    result=public(row)
+    if not loan:
+        return result
+    # Defaults are the owner's cooperation criteria even if lender conditions
+    # have not yet been reviewed. Do not expose unreviewed extra conditions.
+    value=participation(merge_explicit_crm_minima({**result,"reviewed":stored(row)["reviewed"]},crm_action),True)
     return {k:v for k,v in value.items() if k!="reviewed"}
