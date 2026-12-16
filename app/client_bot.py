@@ -115,6 +115,8 @@ async def published_offer(key):
     if loan and storefront_loan.participation_conflict(storefront_loan.stored(publication)):
         return None
     fields=card_fields(publication)
+    from .storefront_ai import visible_benefits
+    fields["benefits"]=visible_benefits(fields["benefits"])
     result=SimpleNamespace(id=offer.id,name=fields["public_title"] or offer.name,
         provider=fields["provider"],description=publication.get("description",""),
         benefits=fields["benefits"],conditions=fields["conditions"],loan=loan,
