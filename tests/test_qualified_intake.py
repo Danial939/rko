@@ -20,6 +20,7 @@ class ParticipationTests(unittest.TestCase):
         row={"loan_check_json":json.dumps(explicit)}
         self.assertEqual(loan.participation_public(row,True)["min_amount"],7500)
         self.assertEqual(loan.participation_public({},True)["min_days"],5)
+        self.assertEqual(loan.participation_public({},True,"Срок займа от 14 дней.")["min_days"],14)
         self.assertEqual(loan.participation_public({},False)["min_amount"],0)
         self.assertTrue(loan.participation_conflict({**loan.EMPTY,"offer_notes":"Срок по предложению: 3 дн."}))
         self.assertEqual(loan.participation({**loan.EMPTY,"offer_notes":"Срок по предложению: 12 дн."})["min_days"],12)
