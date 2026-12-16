@@ -167,6 +167,8 @@ label{font-size:13px;font-weight:550;line-height:1.4}.lcard,.ocard,.pnr,.note{bo
 .field-heading{display:flex;align-items:baseline;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-top:8px}.field-heading label{margin:0}.inline-action{background:none;border:0;color:var(--blue);font:inherit;font-size:12px;padding:8px 0;min-height:44px;cursor:pointer;text-align:left}
 
 .research-panel{border:1px solid var(--line);border-radius:16px;background:var(--card2);padding:14px;margin:12px 0 18px}.research-panel label:first-child{margin-top:0}.research-evidence{margin:12px 0;border-top:1px solid var(--line);padding-top:10px;font-size:13px}.research-evidence summary{cursor:pointer;color:var(--txt);font-weight:550}.research-evidence p{white-space:pre-wrap;overflow-wrap:anywhere;max-height:240px;overflow:auto;color:var(--mut);margin:8px 0}.research-result{width:100%;margin:8px 0;text-align:left;overflow-wrap:anywhere;white-space:normal}.research-panel .lsub{white-space:normal}
+
+.destination-panel{border:1px solid var(--line);border-radius:16px;padding:14px;margin:12px 0 18px;background:var(--card2)}.destination-panel h3{margin:0 0 8px;color:var(--txt)}.client-preview .client-action{border:1px solid var(--pc-accent);padding:11px 16px;border-radius:99px;justify-content:center;text-align:center;line-height:1.35;min-height:44px}.client-preview .client-action.direct{background:#0071e3;color:#fff;border-color:#0071e3}.client-risk{font-size:13px;font-weight:600;line-height:1.5;border-top:1px solid #8885;padding-top:12px;color:var(--pc-ink)}
 </style>
 </head>
 <body>
@@ -512,9 +514,15 @@ async function openStorefrontForOffer(offer,button){
 
 function storefrontSheet(item) {
   sheet("Карточка · "+item.name, `
-    <div class="studio-editor"><section class="studio-fields" aria-label="Редактирование карточки"><h3>01 · Содержание</h3>
+    <div class="studio-editor"><section class="studio-fields" aria-label="Редактирование карточки"><h3>01 · Данные продукта</h3>
     <div class="infobox" style="margin:0 0 12px"><b>${esc(item.name)}</b><div>${esc(item.category)} · ${esc(item.platform||"")} · №${item.id}</div><div>Данные CRM уже привязаны к карточке. Повторно вводить их не нужно.</div></div>
     <div class="research-panel"><label for="publicRkoUrl">Ссылка на оффер в RKO Group</label><input id="publicRkoUrl" type="text" maxlength="1024" placeholder="https://rko-group.ru/lk/offer/…" value="${esc(item.rko_url||"")}"><div class="studio-tools"><button class="btn" id="publicSuggest">Заполнить из источников</button><button class="btn ghost" id="publicResearch">Найти условия</button></div><div class="lsub" style="white-space:normal">Вставьте ссылку из партнёрского кабинета. Она нужна для получения информации и не будет видна клиенту.</div><div class="infobox" id="publicSuggestNotice" role="status" aria-live="polite" hidden></div><div id="publicSourceEvidence" hidden></div></div>
+    <div class="destination-panel"><h3>02 · Как клиент оформит продукт</h3>
+    <label for="publicClientUrl">Реферальная ссылка для клиента</label><input id="publicClientUrl" type="url" maxlength="2048" placeholder="Вставьте ссылку для оформления https://…" value="${esc(item.client_url||item.crm_client_url||"")}">
+    <div id="clientLinkHelp" class="lsub" role="status" style="white-space:normal">Это отдельная ссылка для кнопки на сайте.</div>
+    <label>Действие на витрине</label>
+    ${chipGroup("publicMode", ["По ссылке", "Через менеджера"], [item.mode === "direct" ? "По ссылке" : "Через менеджера"], false)}
+    </div><h3 style="margin-top:20px">03 · Содержание карточки</h3>
     <div class="field-heading"><label for="publicTitle">Название на витрине</label><button type="button" class="inline-action" id="reuseOfferTitle">Взять название из CRM</button></div><input id="publicTitle" maxlength="160" placeholder="Например: Дебетовая карта" value="${esc(item.public_title || "")}">
     <label>Банк / поставщик</label><input id="publicProvider" maxlength="100" placeholder="Название банка" value="${esc(item.provider || "")}">
     <label>Описание для клиента</label><textarea id="publicDescription" maxlength="4000" style="min-height:140px">${esc(item.description)}</textarea>
@@ -522,16 +530,12 @@ function storefrontSheet(item) {
     <label>Важные условия и ограничения</label><textarea id="publicConditions" maxlength="2500" placeholder="Тарифы, требования, ограничения">${esc(item.conditions || "")}</textarea>
     <label for="publicSource">Официальный источник условий · только для владельца</label><input id="publicSource" type="url" maxlength="1024" placeholder="https://официальный-сайт/тарифы" value="${esc(item.source_url || "")}"><div class="lsub" id="publicSourceNote" style="white-space:normal">${item.source_checked?"Справка проверена: "+esc(item.source_checked):"Укажите страницу конкретного продукта, а не партнёрскую ставку."}</div><button class="btn ghost" id="openPublicSource" type="button" style="margin-top:8px">Открыть источник</button>
     <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="publicLogo" ${item.show_logo && item.logo_available ? "checked" : ""} ${item.logo_available ? "" : "disabled"}> Показывать логотип из CRM (если разрешено)</label>
-    <label>Способ обращения</label>
-    <div class="lsub" style="white-space:normal">Клиент перейдёт по ссылке ниже или в Telegram к менеджеру.</div>
-    ${chipGroup("publicMode", ["По ссылке", "Через менеджера"], [item.mode === "direct" ? "По ссылке" : "Через менеджера"], false)}
-    <div id="clientLinkPanel"><label for="publicClientUrl">Ссылка для клиента на сайте</label><input id="publicClientUrl" type="url" maxlength="2048" placeholder="https://…" value="${esc(item.client_url||item.crm_client_url||"")}"><div class="lsub" style="white-space:normal">Можно вставить свою реферальную ссылку. Она применяется только к этой карточке; существующий оффер CRM не изменится.</div></div>
     </section><section class="studio-preview-pane" aria-label="Клиентский вид">
       <div class="preview-controls"><h3>Предпросмотр на сайте</h3><button class="btn ghost" type="button" id="previewTheme">Светлая / тёмная</button></div>
       <div class="client-preview" id="publicPreview" aria-label="Предпросмотр карточки" data-preview-theme="${document.documentElement.dataset.uiTheme==="dark"?"dark":"light"}">
         <div class="client-head"><div class="client-icon" id="previewIcon" aria-hidden="true"></div><div class="client-meta"><div class="client-provider" id="previewProvider"></div><div class="client-category">${esc(item.category)}</div></div></div>
         <h3 id="previewTitle"></h3><p id="previewDescription"></p><ul id="previewBenefits"></ul>
-        <details id="previewTerms"><summary>Условия и ограничения</summary><p id="previewConditions"></p></details>
+        <details id="previewTerms"><summary>Условия и ограничения</summary><p id="previewConditions"></p></details><div id="previewRisk" class="client-risk" hidden>Оценивайте свои финансовые возможности и риски.</div>
         <div id="previewAction" class="client-action"></div><small id="previewRoute"></small>
       </div><div class="lsub" style="white-space:normal;margin-top:8px">Так карточка будет выглядеть в каталоге. В предпросмотре переход отключён.</div>
       <div id="publicReadiness" class="infobox" role="status" aria-live="polite"></div>
@@ -554,10 +558,12 @@ function storefrontSheet(item) {
         $("#previewBenefits").hidden=!benefits.length;
         $("#previewConditions").textContent=val("publicConditions");
         $("#previewTerms").hidden=!val("publicConditions");
+        $("#previewRisk").hidden=!/мфо|микрозайм|за[её]м|займ|кредит/i.test(item.category+" "+val("publicTitle"))||/регистрац|рко|расч[её]тн/i.test(item.category);
         const mode=modeNow();
-        $("#previewAction").textContent=mode==="direct"?"Узнать условия ↗":"Обсудить с менеджером ↗";
-        $("#clientLinkPanel").hidden=mode!=="direct";
-        $("#previewRoute").textContent=mode==="direct"?(directLinkOK()?"Самостоятельное оформление · "+new URL(val("publicClientUrl")).hostname:"Самостоятельное оформление · добавьте ссылку"):"Переход в Telegram";
+        $("#previewAction").textContent=mode==="direct"?"Перейти к оформлению ↗":"Обсудить с менеджером ↗";
+        $("#previewRoute").textContent=mode==="direct"?"Переход на сайт оформления":"Переход в Telegram";
+        $("#clientLinkHelp").textContent=directLinkOK()?(mode==="direct"?"Кнопка «Перейти к оформлению» ведёт на "+new URL(val("publicClientUrl")).hostname+".":"Ссылка сохранится. Сейчас выбрано обращение через менеджера."):"Вставьте действительную HTTPS-ссылку для клиента. Не ссылку на оффер в кабинете RKO.";
+        $("#previewAction").classList.toggle("direct",mode==="direct");
         const issues=[];
         if(!val("publicSource")&&!verifiedRkoUrl)issues.push("источник условий");
         if(!val("publicTitle"))issues.push("название");
@@ -569,6 +575,7 @@ function storefrontSheet(item) {
       }
       for(const id of ["publicTitle","publicProvider","publicDescription","publicBenefits","publicConditions","publicSource","publicLogo","publicClientUrl"])$("#"+id).addEventListener("input",updatePreview);
       document.querySelector('.chips2[data-group="publicMode"]').addEventListener("pickchange",updatePreview);
+      $("#publicClientUrl").addEventListener("change",()=>{if(directLinkOK()&&modeNow()!=="direct"){document.querySelector('[data-group="publicMode"] [data-pk="По ссылке"]').click();}});
       $("#previewTheme").onclick=()=>preview.dataset.previewTheme=preview.dataset.previewTheme==="dark"?"light":"dark";
       $("#reuseOfferTitle").onclick=()=>{ $("#publicTitle").value=String(item.name||"").slice(0,160); $("#publicSuggestNotice").hidden=false; $("#publicSuggestNotice").textContent="Название перенесено в черновик. Уберите внутренние пометки перед публикацией."; updatePreview(); };
       $("#publicRkoUrl").addEventListener("input",()=>{verifiedRkoUrl="";updatePreview();});
@@ -609,7 +616,7 @@ function storefrontSheet(item) {
         const fieldMap=[["publicTitle","public_title"],["publicProvider","provider"],["publicDescription","description"],["publicConditions","conditions"],["publicSource","source_url"]];
         const snapshot=()=>JSON.stringify([...fieldMap.map(x=>val(x[0])),val("publicBenefits"),val("publicRkoUrl")]);
         const before=snapshot(), note=$("#publicSuggestNotice"), evidence=$("#publicSourceEvidence");
-        note.hidden=false;note.textContent="1 · Получаем карточку RKO и проверяем доступные источники…";
+        note.hidden=false;note.textContent="Получаем сведения из RKO и официальных источников…";
         evidence.hidden=true;evidence.replaceChildren();
         button.textContent="Получаем сведения…";
         try{
@@ -622,6 +629,7 @@ function storefrontSheet(item) {
             const p=document.createElement("p");p.textContent=[suggested.rko_evidence.short_description,suggested.rko_evidence.description].filter(Boolean).join("\n\n")||"Описание в API отсутствует.";
             details.append(p);evidence.append(details);
           }
+          if(suggested.official_evidence?.length){const details=document.createElement("details");details.className="research-evidence";const summary=document.createElement("summary");summary.textContent="Фрагменты официальной страницы";details.append(summary);const p=document.createElement("p");p.textContent=suggested.official_evidence.join("\n\n");details.append(p);evidence.append(details);}
           if(suggested.web_sources?.length){
             const title=document.createElement("div");title.className="lsub";title.textContent="Результаты поиска · проверьте официальный сайт";evidence.append(title);
             for(const result of suggested.web_sources){
@@ -630,9 +638,9 @@ function storefrontSheet(item) {
             }
           }
           evidence.hidden=!evidence.children.length;
-          const searchStatuses={found:"Найдены страницы в интернете; сверяйте именно официальный источник.",empty:"Поиск выполнен, подходящих ссылок нет.",not_configured:"Автоматический поиск пока не подключён.",unauthorized:"Firecrawl не принял ключ. Проверьте переменную на Railway.",quota:"Лимит кредитов Firecrawl исчерпан.",rate_limited:"Лимит частоты запросов. Попробуйте позже.",unavailable:"Firecrawl временно недоступен.",identity_unavailable:"Недостаточно однозначных публичных данных для интернет-поиска."};
+          const searchStatuses={official_extracted:"Найдены фрагменты на официальной странице. Проверьте соответствие продукта и условий.",official_no_facts:"Официальная страница найдена, но конкретные преимущества не удалось извлечь.",found:"Найдены страницы для проверки; подтверждённая официальная страница не определена.",empty:"Поиск выполнен, подходящих ссылок нет.",not_configured:"Автоматический поиск пока не подключён.",unauthorized:"Firecrawl не принял ключ. Проверьте переменную на Railway.",quota:"Лимит кредитов Firecrawl исчерпан.",rate_limited:"Лимит частоты запросов. Попробуйте позже.",unavailable:"Firecrawl временно недоступен.",identity_unavailable:"Недостаточно однозначных публичных данных для интернет-поиска."};
           const searchNote=searchStatuses[suggested.web_status]||"";
-          note.textContent="2 · "+(suggested.notice||"Проверьте предложенные условия.")+" "+searchNote;
+          note.textContent=(suggested.notice||"Проверьте предложенные условия.")+" "+searchNote;
           const apply=()=>{
             if(!button.isConnected||before!==snapshot())return;
             if(suggested.rko_url){$("#publicRkoUrl").value=suggested.rko_url;verifiedRkoUrl=suggested.rko_url;}
@@ -640,7 +648,7 @@ function storefrontSheet(item) {
             if(Array.isArray(suggested.benefits)&&suggested.benefits.length)$("#publicBenefits").value=suggested.benefits.join("\n");
             $("#publicSourceNote").textContent=suggested.source_checked?"Справка проверена: "+suggested.source_checked+". Подтвердите текущий тариф.":"Сверьте описание с источником.";
             updatePreview();
-            note.textContent="3 · Предпросмотр обновлён. Проверьте текст, условия и клиентскую ссылку. Изменения ещё не сохранены. "+searchNote;
+            note.textContent="Предпросмотр обновлён. Проверьте условия и клиентскую ссылку. "+searchNote;
           };
           confirmDo("Применить предложенное заполнение для "+(suggested.rko_title||item.name)+"? Проверьте, что это тот же продукт. Текст пока не опубликован.",apply);
         }catch(e){if(button.isConnected)note.textContent=e.message;}finally{button.disabled=false;button.textContent="Заполнить из источников";}
