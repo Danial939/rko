@@ -112,11 +112,18 @@ def suggest(item=None, crm_action="", loan=True):
                 n=int(re.sub(r"\s","",m.group(1)))
                 if 0<n<=1000000: amounts.add(n)
             loan_context=bool(LOAN.search(clause))
+            # Explicit minima in a known loan offer; no guesses from reward fields.
+            for m in re.finditer(r"(?:минимальн\w+\s+сумм\w*|сумм[ауы]\s+(?:за[йе]ма|микрозайма))\s*(?:[:—-]\s*)?(?:от\s+|не\s+менее\s+|не\s+меньше\s+)?"+num+r"\s*(?:руб(?:лей|ля)?\.?|₽|р\b)",clause):
+                n=int(re.sub(r"\s","",m.group(1)))
+                if 0<n<=1000000: amounts.add(n)
+            for m in re.finditer(r"(?:сумм[ауы]\s+(?:за[йе]ма|микрозайма)|за[йе]м[ауы]?|микрозайм|минимальн\w+\s+сумм\w*)\s*(?:на\s+сумму\s+)?(?:[:—-]\s*)?"+minimum+r"(\d{1,3}(?:[.,]\d{1,2})?)\s*тыс\.?\s*(?:руб(?:лей|ля)?\.?|₽|р\b)",clause):
+                n=int(float(m.group(1).replace(",","."))*1000)
+                if 0<n<=1000000: amounts.add(n)
             if loan_context:
                 for m in re.finditer(r"на\s+сумму\s+"+minimum+num+r"\s*(?:руб(?:лей|ля)?\.?|₽|р\b)",clause):
                     n=int(re.sub(r"\s","",m.group(1)))
                     if 0<n<=1000000: amounts.add(n)
-            term=r"(?:срок(?:ом)?\s+(?:за[йе]ма|микрозайма)"+(r"|на\s+срок|сроком|на" if loan_context else "")+r")\s*(?:[:—-]\s*)?"
+            term=r"(?:минимальн\w+\s+срок(?:\s+(?:за[йе]ма|микрозайма))?|срок(?:ом)?\s+(?:за[йе]ма|микрозайма)"+(r"|на\s+срок|сроком|на" if loan_context else "")+r")\s*(?:[:—-]\s*)?"
             for m in re.finditer(term+minimum+r"(\d{1,4})\s*(?:дней|дня|день|суток)\b",clause):
                 n=int(m.group(1))
                 if 0<n<=3650: days.add(n)
