@@ -20,8 +20,8 @@ QUALIFIER = re.compile(r"\d|[%₽$€]|\b(?:если|при|только|кро�
 # Ordered by usefulness, not by convenience of application.
 FEATURES = (
     ("cashback",r"к[еэ]шб[еэ]к|возврат\s+части\s+(?:сумм|покуп)","Кешбэк по условиям программы"),
-    ("free_service",r"(?:бесплатн|0\s*₽|0\s*руб).{0,65}обслужив|обслужив.{0,65}(?:бесплатн|0\s*₽|0\s*руб)","Бесплатное обслуживание по условиям тарифа"),
-    ("free_issue",r"(?:бесплатн|0\s*₽|0\s*руб).{0,65}выпуск|выпуск.{0,65}(?:бесплатн|0\s*₽|0\s*руб)","Бесплатный выпуск по условиям тарифа"),
+    ("free_service",r"(?:бесплатн|(?<![\d.,])0\s*₽|(?<![\d.,])0\s*руб).{0,65}обслужив|обслужив.{0,65}(?:бесплатн|(?<![\d.,])0\s*₽|(?<![\d.,])0\s*руб)","Бесплатное обслуживание по условиям тарифа"),
+    ("free_issue",r"(?:бесплатн|(?<![\d.,])0\s*₽|(?<![\d.,])0\s*руб).{0,65}выпуск|выпуск.{0,65}(?:бесплатн|(?<![\d.,])0\s*₽|(?<![\d.,])0\s*руб)","Бесплатный выпуск по условиям тарифа"),
     ("discount",r"скидк\w+\s+(?:до|на|при|за|в)|экономия\s+на\s+","Скидки по условиям программы"),
     ("balance",r"процент\w*\s+на\s+остаток|доход\s+на\s+остаток","Доход на остаток по условиям тарифа"),
     ("grace",r"льготн\w+\s+период|беспроцентн\w+\s+период","Льготный период по условиям договора"),
@@ -48,6 +48,8 @@ def public_line(value):
     line=clean(value)
     n=line.casefold().replace("ё","е")
     if not 8<=len(line)<=320 or BLOCK.search(n) or NEGATIVE.search(n):
+        return ""
+    if re.match(r"^(?:при\s|если\s|только\s|для\s+новых|условие\s)",n):
         return ""
     if "?" in line or "|" in line or "[" in line or "]" in line or re.search(r"\b(?:нажмите|введите|авторизуйтесь|политика\s+конфиденциальности|согласие\s+на\s+обработку|подробные\s+условия)\b",n):
         return ""
@@ -151,7 +153,7 @@ def make_candidates(facts,local_facts=()):
             continue
         # Do not advertise standalone loan-rate/credit-cost amounts. Such terms
         # require a verified complete cost disclosure, not a marketing bullet.
-        if re.search(r"(?:ставк|процент\w*\s+в\s+день|пск|полная\s+стоимость\s+кредит|под\s+\d+\s*%)",fact,re.I):
+        if re.search(r"(?:\bставк|процент\w*\s+в\s+день|\bпск\b|полная\s+стоимость\s+кредит|под\s+\d+\s*%)",fact,re.I):
             continue
         # A compact quote retains its qualifiers and exact numbers. Longer
         # passages may only use a neutral predefined label plus the full fact.
@@ -166,7 +168,7 @@ def make_candidates(facts,local_facts=()):
             if not matched or matched[0][0] not in ("cashback","free_service","free_issue","grace","delivery","registration","account","online","transfer","discount","business","loan_card"):
                 continue
         kind=matched[0][0] if matched else ("other" if other else "description")
-        if kind=="service_fee" and not re.search(r"бесплат|без\s+комисси|0\s*(?:₽|руб)|скидк|сниж",fact,re.I):
+        if kind=="service_fee" and not re.search(r"бесплат|без\s+комисси|(?<![\d.,])0\s*(?:₽|руб)|скидк|сниж",fact,re.I):
             continue
         if kind=="loan_card" and not re.search(r"после\s+одобрен|при\s+одобрен",label,re.I):
             label=(label+" после одобрения") if len(label)+18<=140 else "Получение средств после одобрения"
