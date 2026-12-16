@@ -207,11 +207,13 @@ async def match_by_referral(offer, saved, catalog, complete):
     matches=[x for x in results if x]
     return matches[0] if len(matches)==1 else None
 
-async def prepare(result,item,offer,saved):
+async def prepare(result,item,offer,saved,public_ai_facts=None):
     from .storefront import effective_client_link
     from .storefront_loan import is_loan
     loan=is_loan(offer.lead_type,offer.name)
     result["customer_copy"]=enrich_copy(result,item,product_context(offer,item))
+    from .storefront_ai import enhance
+    result["customer_copy"],result["ai_status"]=await enhance(result["customer_copy"],public_ai_facts or [])
     result["loan_suggestion"]=eligibility(result,item,loan)
     url,landing,tracking=await resolve_client_link(item,effective_client_link(offer,saved))
     result["auto_client_url"]=url
