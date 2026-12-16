@@ -539,7 +539,7 @@ async def admin_save(request):
         from .storefront_sources import PROFILES, CHECKED
         if any(source_url == p["source_url"] and description.strip() == p["description"] and all(fields[k] == p[k] for k in ("public_title","provider","benefits","conditions")) for p in PROFILES):
             source_checked = CHECKED
-    if published and storefront_loan.is_loan(offer.lead_type,offer.name) and not loan_check["reviewed"]:
+    if published and storefront_loan.is_loan(getattr(offer,"lead_type",""),getattr(offer,"name","")) and not loan_check["reviewed"]:
         return web.json_response({"error":"Сверьте требования МФО и отметьте проверку"},status=400)
     if published and not fields["public_title"]:
         return web.json_response({"error": "Для публикации нужно отдельное название для клиента"}, status=400)
