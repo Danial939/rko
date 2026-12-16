@@ -234,7 +234,7 @@ def main():
                     expect(page.locator(".offer .risk-note")).to_be_visible()
                     expect(page.locator(".offer")).to_contain_text("Новый клиент")
                     expect(page.locator(".offer")).to_contain_text("3 000")
-                    expect(page.locator(".offer")).to_contain_text("7 дн.")
+                    expect(page.locator(".offer")).to_contain_text("7 дней")
                     expect(page.locator(".offer input")).to_have_count(0)
                     assert page.locator(".offer").bounding_box()["height"] < 480
                     page.locator(".offer .cta").click()
