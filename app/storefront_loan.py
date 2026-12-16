@@ -174,11 +174,26 @@ def participation_conflict(value):
     exact=re.findall(r"Срок по предложению:\s*(\d{1,4})\s*дн\.",result["offer_notes"],re.I)
     return bool(exact and (len(set(exact))!=1 or int(exact[0])<result["min_days"]))
 
-def participation_public(row, loan=False):
+def merge_explicit_crm_minima(value, crm_action=""):
+    """Read only explicit structured minima from the existing offer's CD.
+    Do not copy raw partner instructions into public requirements.
+    """
+    result=validate(value)
+    actual=suggest(crm_action=crm_action,loan=True)
+    for k in ("min_amount","min_days"):
+        result[k]=max(result[k],actual[k])
+    exact=actual["offer_notes"]
+    if exact and exact not in result["offer_notes"]:
+        notes=(exact+"\n"+result["offer_notes"]).strip()
+        # Prioritize the exact term, retaining the existing notes when possible.
+        result["offer_notes"]=notes if len(notes)<=500 else exact
+    return result
+
+def participation_public(row, loan=False, crm_action=""):
     result=public(row)
     if not loan:
         return result
     # Defaults are the owner's cooperation criteria even if lender conditions
     # have not yet been reviewed. Do not expose unreviewed extra conditions.
-    value=participation({**result,"reviewed":stored(row)["reviewed"]},True)
+    value=participation(merge_explicit_crm_minima({**result,"reviewed":stored(row)["reviewed"]},crm_action),True)
     return {k:v for k,v in value.items() if k!="reviewed"}
