@@ -174,6 +174,9 @@ label{font-size:13px;font-weight:550;line-height:1.4}.lcard,.ocard,.pnr,.note{bo
 .client-preview .client-head{min-height:64px}.client-preview .client-icon{width:64px;height:64px;border-radius:16px;background:#fff}.client-preview[data-preview-theme=dark] .client-icon{background:#2b2b2e}.client-preview .client-icon img{width:52px;height:52px;object-fit:contain}
 .client-preview #previewBenefits{padding:0;list-style:none;display:grid;gap:8px}.client-preview #previewBenefits[hidden]{display:none}.client-preview #previewBenefits li{position:relative;padding-left:22px;font-size:14px;line-height:1.45;color:var(--pc-ink)}.client-preview #previewBenefits li:before{content:"";position:absolute;left:2px;top:5px;width:10px;height:6px;border-left:1.7px solid var(--pc-accent);border-bottom:1.7px solid var(--pc-accent);transform:rotate(-45deg)}
 #publicConcise{flex:1;min-width:180px}.research-panel #publicConcise:disabled{opacity:.55}
+
+.brand-panel{border:1px solid var(--line);border-radius:16px;padding:14px;margin:16px 0;background:var(--card2)}.brand-panel h3{margin:0 0 8px;color:var(--txt)}.brand-panel .lsub{white-space:normal}.brand-panel input[type=file]{font-size:12px;width:100%;padding:8px;max-width:100%}.brand-panel input::file-selector-button{border:0;border-radius:8px;padding:8px;color:var(--txt);background:var(--card);margin-right:8px}
+.client-preview .client-icon{color:#1d1d1f;background:#fff}.client-preview[data-preview-theme=dark] .client-icon{background:#fff;color:#1d1d1f}
 </style>
 </head>
 <body>
@@ -534,7 +537,7 @@ function storefrontSheet(item) {
     <label>Преимущества (до 5, по одному на строку)</label><textarea id="publicBenefits" maxlength="704" placeholder="Только подтверждённые преимущества">${esc((item.benefits || []).join("\n"))}</textarea>
     <label>Важные условия и ограничения</label><textarea id="publicConditions" maxlength="2500" placeholder="Тарифы, требования, ограничения">${esc(item.conditions || "")}</textarea>
     <label for="publicSource">Официальный источник условий · только для владельца</label><input id="publicSource" type="url" maxlength="1024" placeholder="https://официальный-сайт/тарифы" value="${esc(item.source_url || "")}"><div class="lsub" id="publicSourceNote" style="white-space:normal">${item.source_checked?"Справка проверена: "+esc(item.source_checked):"Укажите страницу конкретного продукта, а не партнёрскую ставку."}</div><button class="btn ghost" id="openPublicSource" type="button" style="margin-top:8px">Открыть источник</button>
-    <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="publicLogo" ${item.show_logo && item.logo_available ? "checked" : ""} ${item.logo_available ? "" : "disabled"}> Показывать логотип из CRM (если разрешено)</label>
+    <div class="brand-panel"><h3>04 · Логотип компании</h3><div class="lsub" id="publicLogoStatus" role="status">${item.logo_available?"Логотип сохранён в "+(item.custom_logo?"карточке витрины":"CRM")+".":"Логотип пока не сохранён. RKO передаёт UUID, но не ссылку на изображение."}</div><label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="publicLogo" ${item.logo_available&&(item.show_logo||!item.published)?"checked":""} ${item.logo_available?"":"disabled"}> Показывать логотип на сайте</label><label for="publicLogoFile">Загрузить разрешённый логотип · PNG, JPEG, WebP до 300 КБ</label><input id="publicLogoFile" type="file" accept="image/png,image/jpeg,image/webp"><div class="lsub">Загрузка изменит только карточку витрины. Используйте изображение, предоставленное партнёром для рекламы.</div></div>
     </section><section class="studio-preview-pane" aria-label="Клиентский вид">
       <div class="preview-controls"><h3>Предпросмотр на сайте</h3><button class="btn ghost" type="button" id="previewTheme">Светлая / тёмная</button></div>
       <div class="client-preview" id="publicPreview" aria-label="Предпросмотр карточки" data-preview-theme="${document.documentElement.dataset.uiTheme==="dark"?"dark":"light"}">
@@ -548,7 +551,7 @@ function storefrontSheet(item) {
     <div class="studio-footer"><button class="btn ghost" id="publicSave">${item.published?"Снять с публикации":"Сохранить черновик"}</button><button class="btn" id="publicPublish">${item.published?"Обновить на сайте":"Опубликовать"}</button></div>`,
     () => {
       const modeNow=()=>pick("publicMode")[0]==="По ссылке"?"direct":"assisted";
-      let logoData="";
+      let logoData="",uploadedLogo=null,logoVersion=0;
       let conciseSuggestion=null;
       let conciseSnapshot="";
       const copySnapshot=()=>JSON.stringify([val("publicRkoUrl"),val("publicTitle"),val("publicProvider"),val("publicDescription"),val("publicBenefits"),val("publicConditions"),val("publicSource")]);
@@ -592,7 +595,16 @@ function storefrontSheet(item) {
       $("#openPublicSource").onclick=()=>{try{const u=new URL(val("publicSource"));if(u.protocol!=="https:"||u.username||u.password)throw Error();openLink(u.href);}catch{toast("Укажите действительную HTTPS-ссылку на источник");}};
       $("#publicResearch").onclick=()=>{const q=[val("publicProvider"),val("publicTitle")||item.category,"официальный сайт тарифы условия"].filter(Boolean).join(" ");openLink("https://www.google.com/search?q="+encodeURIComponent(q));};
       updatePreview();
-      if(item.logo_available)api("/api/storefront/"+item.id+"/preview-logo").then(data=>{if(preview.isConnected&&$("#ov").classList.contains("open")){logoData=data.data||"";updatePreview();}}).catch(()=>{});
+      if(item.logo_available)api("/api/storefront/"+item.id+"/preview-logo").then(data=>{if(preview.isConnected&&$("#ov").classList.contains("open")&&logoVersion===0){logoData=data.data||"";updatePreview();}}).catch(()=>{});
+      $("#publicLogoFile").onchange=()=>{
+        const input=$("#publicLogoFile"),file=input.files?.[0];
+        if(!file)return;
+        if(!["image/png","image/jpeg","image/webp"].includes(file.type)||file.size>300000){toast("Выберите PNG, JPEG или WebP до 300 КБ");input.value="";return;}
+        const version=++logoVersion,reader=new FileReader();
+        reader.onload=()=>{if(!input.isConnected||version!==logoVersion)return;const data=String(reader.result||"");const img=new Image();img.onload=()=>{if(!input.isConnected||version!==logoVersion)return;uploadedLogo=data;logoData=data;$("#publicLogo").disabled=false;$("#publicLogo").checked=true;$("#publicLogoStatus").textContent="Логотип добавлен к черновику. Сохраните изменения.";updatePreview();};img.onerror=()=>toast("Не удалось открыть изображение");img.src=data;};
+        reader.onerror=()=>toast("Не удалось прочитать изображение");
+        reader.readAsDataURL(file);
+      };
       async function save(published) {
         const description = val("publicDescription");
         const public_title = val("publicTitle");
@@ -612,7 +624,7 @@ function storefrontSheet(item) {
         const buttons = [$("#publicSave"), $("#publicPublish")];
         buttons.forEach(b => b.disabled = true);
         try {
-          await api("/api/storefront/"+item.id,"PUT",{description, mode, published, public_title, provider, benefits, conditions, show_logo, source_url, client_url, rko_url});
+          await api("/api/storefront/"+item.id,"PUT",{description, mode, published, public_title, provider, benefits, conditions, show_logo, source_url, client_url, rko_url,...(uploadedLogo===null?{}:{public_logo_data:uploadedLogo})});
           if(buttons[0].isConnected && $("#ov").classList.contains("open")) closeSheet();
           toast(published ? "Опубликовано в каталоге" : "Сохранено скрытым");
           $("#storefrontAdmin")?.click();
