@@ -238,8 +238,8 @@ function offerRequirements(x){
   const facts=[],notes=[];
   if(cfg.new_customer==="required")facts.push("Новый клиент");
   if(accountLabels[cfg.account_rule])facts.push(accountLabels[cfg.account_rule]);
-  if(loan&&cfg.min_amount>0)facts.push("Для участия: от "+Number(cfg.min_amount).toLocaleString("ru-RU")+" ₽");
-  if(loan&&cfg.min_days>0)facts.push("Срок участия: от "+Number(cfg.min_days)+" дн.");
+  if(loan&&cfg.min_amount>0)facts.push("Заём от "+Number(cfg.min_amount).toLocaleString("ru-RU")+" ₽");
+  if(loan&&cfg.min_days>0)facts.push("Срок займа от "+Number(cfg.min_days)+(Number(cfg.min_days)%10===1&&Number(cfg.min_days)%100!==11?" дня":" дней"));
   if(cfg.borrower)notes.push(cfg.borrower);
   if(cfg.offer_notes)for(const value of cfg.offer_notes.split(/[;\n]+/)){
     const s=value.trim();
@@ -252,7 +252,7 @@ function riskProduct(x){return /мфо|микрозайм|за[её]м|займ|
 function addCompactRequirements(card,x){
   const {facts,notes}=offerRequirements(x);
   if(facts.length){const box=node("div","offer-facts");for(const value of facts.slice(0,4))box.append(node("span","offer-fact",value));card.append(box);}
-  if(notes.length&&!facts.length){card.append(node("div","offer-requirement-hint","Есть требования к участию"));}
+  if(notes.length&&!facts.length){card.append(node("div","offer-requirement-hint","Есть требования к заявке"));}
 }
 function openOffer(x,trigger){
   const existing=document.getElementById("offerDialog");if(existing)existing.close();
@@ -265,9 +265,9 @@ function openOffer(x,trigger){
   const body=node("div","offer-dialog-body");
   if(x.description){const section=node("section","dialog-section");section.append(node("p","",x.description));body.append(section);}
   if(Array.isArray(x.benefits)&&x.benefits.length){const section=node("section","dialog-section");section.append(node("h4","","Преимущества"));const ul=node("ul","dialog-requirements");for(const s of x.benefits)if(typeof s==="string")ul.append(node("li","",s));section.append(ul);body.append(section);}
-  if(facts.length||notes.length){const section=node("section","dialog-section");section.append(node("h4","",loan?"Требования к участию":"Требования к клиенту"));const ul=node("ul","dialog-requirements");for(const s of [...facts,...notes])ul.append(node("li","",s));section.append(ul);body.append(section);}
+  if(facts.length||notes.length){const section=node("section","dialog-section");section.append(node("h4","",loan?"Требования к заявке":"Требования к клиенту"));const ul=node("ul","dialog-requirements");for(const s of [...facts,...notes])ul.append(node("li","",s));section.append(ul);body.append(section);}
   if(x.conditions){const section=node("section","dialog-section");section.append(node("h4","","Условия и ограничения"),node("p","",x.conditions));body.append(section);}
-  if(loan)body.append(node("p","dialog-risk","Условия участия отличаются от минимального тарифа МФО. Заём необходимо вернуть с учётом всех расходов."));
+  if(loan)body.append(node("p","dialog-risk","Указанные сумма и срок — требования к заявке, не тариф МФО. Заём необходимо вернуть с учётом всех расходов."));
   if(riskProduct(x))body.append(node("p","dialog-risk","Оценивайте свои финансовые возможности и риски."));
   const foot=node("footer","offer-dialog-footer"),checks=node("div","offer-confirmations");
   const inputs=[];

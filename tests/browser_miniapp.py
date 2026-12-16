@@ -21,6 +21,7 @@ def main():
             page = browser.new_page(viewport={"width":width,"height":800}, has_touch=width<500)
             errors = []
             calls = []
+            tracking_attempts = []
             cards = [dict(x, public_title="Заём", provider="Тестовый банк", source_url="https://example.test/terms") for x in CARDS]
             cards[11].update(benefits=["Тестовое преимущество"],loan_check={"reviewed":True,"new_customer":"unknown","min_amount":0,"min_days":0,"borrower":"","offer_notes":"","account_rule":""})
             request_item = dict(request_id="synthetic", telegram_id=1234, username="test_user", display_name="Test Client", source="threads", product_name="РКО", offer_id=1, status="new", lead_id=None, created_at="2026-01-01 10:00:00")
@@ -41,6 +42,18 @@ def main():
                     assert route.request.post_data_json["offer_id"] == 1
                     request_item.update(status="converted",lead_id=100)
                     route.fulfill(content_type="application/json",body='{"created":true,"lead":{"id":100}}')
+                    return
+                if path == "/api/storefront/1/tracking":
+                    card=cards[0]
+                    assert card["mode"]=="direct" and not card["published"]
+                    assert card["client_url"]=="https://example.test/customer"
+                    assert card["rko_url"].startswith("https://rko-group.ru/lk/offer/")
+                    assert route.request.post_data_json["landing_uuid"]=="11111111-2222-4333-8444-555555555555"
+                    tracking_attempts.append(True)
+                    if len(tracking_attempts)==1:
+                        route.fulfill(status=400,content_type="application/json",body=json.dumps({"error":"RKO не подтвердил метку click_id"}))
+                    else:
+                        route.fulfill(content_type="application/json",body='{"enabled":true}')
                     return
                 if path == "/api/storefront/review-rko":
                     route.fulfill(content_type="application/json",body='{"items":[{"id":1,"status":"inactive"}],"complete":true,"scanned":2}')
@@ -157,6 +170,16 @@ def main():
                 expect(page.locator("#clientLinkHelp")).to_contain_text("example.test")
                 expect(page.locator("#publicReadiness")).not_to_contain_text("HTTPS-ссылка")
 
+                if width==390 and _==0:
+                    page.locator("#trackingLanding").fill("11111111-2222-4333-8444-555555555555")
+                    page.locator("#enableTracking").click()
+                    expect(page.locator("#trackingNotice")).to_contain_text("RKO не подтвердил метку click_id")
+                    expect(page.get_by_role("dialog")).to_be_visible()
+                    page.locator("#enableTracking").click()
+                    expect(page.locator("#trackingNotice")).to_contain_text("Статусы RKO подключены")
+                    assert len(tracking_attempts)==2
+                    assert cards[0]["published"] is False
+                    cards[0].update(CARDS[0],public_title="Заём",provider="Тестовый банк",source_url="https://example.test/terms",client_url="",rko_url="")
                 if width in (390,1440) and _==0:
                     directory=ROOT/"browser-checks"
                     directory.mkdir(exist_ok=True)

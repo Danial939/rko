@@ -188,7 +188,9 @@ def main():
                 check_no_overflow(page)
                 page.locator(".offer .cta").first.click()
                 expect(page.locator("#offerDialog")).not_to_contain_text("Сумма и срок выше относятся")
-                expect(page.locator("#offerDialog")).to_contain_text("Для участия: от")
+                expect(page.locator("#offerDialog")).to_contain_text("Сумма займа: от")
+                expect(page.locator("#offerDialog")).to_contain_text("Срок займа: от")
+                expect(page.locator("#offerDialog")).not_to_contain_text("Для участия")
                 expect(page.locator("#offerDialog")).to_contain_text("Оценивайте свои финансовые возможности и риски.")
                 page.keyboard.press("Escape")
                 if width in (390,1440):

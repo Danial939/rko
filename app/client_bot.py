@@ -67,25 +67,23 @@ def offer_requirements(check,loan):
         facts.append(ACCOUNT_LABELS[check["account_rule"]])
     if loan:
         if check.get("min_amount"):
-            facts.append("Сумма для участия: от "+format(check["min_amount"],",").replace(","," ")+" ₽")
+            facts.append("Заём от "+format(check["min_amount"],",").replace(","," ")+" ₽")
         if check.get("min_days"):
-            facts.append("Срок для участия: от "+str(check["min_days"])+" дн.")
+            facts.append("Срок займа от "+str(check["min_days"])+(" дня" if check["min_days"]%10==1 and check["min_days"]%100!=11 else " дней"))
     for key in ("borrower","offer_notes"):
         if check.get(key): facts.append(check[key])
     return facts
 
 def confirmation_text(offer):
     facts=offer_requirements(offer.check,offer.loan)
-    return ("Я ознакомился с указанными требованиями к продукту и сотрудничеству, "
-            +("подтверждаю, что по имеющейся у меня информации им соответствую. " if facts else
-              "понимаю, что индивидуальные условия ещё предстоит уточнить. ")
-            +"Готов обсудить оформление. Окончательные условия договора проверю до подписания.")
+    return ("Я ознакомился с требованиями "
+            +("и подтверждаю, что соответствую им по имеющейся у меня информации. " if facts else
+              "и понимаю, что индивидуальные условия ещё нужно уточнить. ")
+            +"Готов обсудить оформление.")
 
 def manager_message(product="",offer=None):
     if offer:
-        core=offer_requirements({k:v for k,v in offer.check.items() if k not in ("borrower","offer_notes")},offer.loan)
-        terms=("Условия участия: "+"; ".join(core)+".\n\n") if core else ""
-        return ("Здравствуйте! Интересует продукт «"+offer.name+"».\n\n"+terms+
+        return ("Здравствуйте! Интересует продукт «"+offer.name+"».\n\n"+
                 confirmation_text(offer)+"\n\nПодскажите, пожалуйста, следующий шаг.")
     if product:
         return "Здравствуйте! Интересует «"+product+"». Хочу уточнить требования и условия сотрудничества."
@@ -149,27 +147,23 @@ INTRO = (
 )
 
 async def show_offer(message,offer,key,source):
-    intro=INTRO+"\n\n<b>Вы выбрали</b>\n"+escape(offer.name)
-    # Send the complete saved public terms before the button, in bounded
-    # plain-text messages; HTML escaping must not turn a long term into
-    # a Telegram 4096-character error.
+    # The site already explains the product. Keep Telegram confirmation focused
+    # on the product, eligibility and material terms (also for direct bot links).
+    intro="<b>"+escape(offer.name)+"</b>"
     sections=[]
-    if offer.description: sections.append("О продукте\n"+offer.description)
-    if offer.benefits: sections.append("Преимущества\n• "+"\n• ".join(offer.benefits))
     facts=offer_requirements(offer.check,offer.loan)
-    if facts: sections.append("Требования к участию\n• "+"\n• ".join(facts))
+    if facts: sections.append("Требования к заявке\n• "+"\n• ".join(facts))
     if offer.conditions: sections.append("Условия и ограничения\n"+offer.conditions)
     if offer.loan:
-        sections.append("Сумма и срок участия не являются минимальным тарифом МФО. Заём необходимо вернуть с учётом всех расходов; он не является заработком. Не оформляйте заём ради вознаграждения.")
-    consent=confirmation_text(offer)+"\n\nНажимая кнопку, вы передаёте менеджеру свой Telegram-контакт, выбранный продукт и подтверждение. Это не заключение договора и не заявка на заём."
+        sections.append("Указанные сумма и срок — требования к заявке, не тариф МФО. Заём необходимо вернуть с учётом всех расходов.")
+    consent="Подтвердите требования, чтобы отправить обращение и Telegram-контакт менеджеру. Это не заявка на заём." if offer.loan else "Подтвердите требования, чтобы отправить обращение и Telegram-контакт менеджеру."
     keyboard=consent_keyboard(key,source,offer)
-    compact=intro+"\n\n"+escape("\n\n".join(sections))+"\n\n<b>Подтверждение</b>\n"+escape(consent)
+    content="\n\n".join(sections)
+    compact=intro+"\n\n"+(escape(content)+"\n\n" if content else "")+escape(consent)
     if len(compact.encode("utf-16-le"))//2<=3900:
         await message.answer(compact,parse_mode="HTML",reply_markup=keyboard)
         return
     await message.answer(intro,parse_mode="HTML")
-    # Long terms are still displayed in full before the confirmation button.
-    content="\n\n".join(sections)
     for start in range(0,len(content),1700):
         await message.answer(content[start:start+1700],parse_mode=None)
     await message.answer(consent,parse_mode=None,reply_markup=keyboard)
@@ -256,7 +250,7 @@ async def intake(callback: CallbackQuery, owner_bot: Bot, owner_id: int, manager
         await callback.answer("Не удалось сохранить обращение. Попробуйте ещё раз.", show_alert=True)
         return
     await callback.answer("Обращение принято" if created else "Обращение уже принято")
-    await callback.message.answer("Обращение принято. Нажмите кнопку — в чате с менеджером уже будет готовое сообщение с названием продукта"+(" и подтверждением требований." if offer else "."),
+    await callback.message.answer("Обращение принято. Напишите менеджеру — сообщение уже подготовлено.",
         parse_mode=None,reply_markup=manager_keyboard(manager_username,product,offer))
     if created:
         try:
@@ -264,7 +258,7 @@ async def intake(callback: CallbackQuery, owner_bot: Bot, owner_id: int, manager
             await owner_bot.send_message(owner_id,
                 f"Новое обращение\nИмя: {user.full_name}\nTelegram: @{user.username or 'не указан'}\n"
                 f"ID: {user.id}\nПродукт: {product}\nИсточник: {source_label(source)}\n"
-                +("Подтверждение клиента: "+confirmation+"\nУсловия участия: "+"; ".join(offer_requirements({k:v for k,v in offer.check.items() if k not in ("borrower","offer_notes")},offer.loan)) if confirmation else "Требования: необходимо уточнить"), parse_mode=None)
+                +("Подтверждение клиента: "+confirmation+"\nТребования к заявке: "+"; ".join(offer_requirements({k:v for k,v in offer.check.items() if k not in ("borrower","offer_notes")},offer.loan)) if confirmation else "Требования: необходимо уточнить"), parse_mode=None)
         except Exception:
             log.exception("Intake saved; owner notification failed")
 

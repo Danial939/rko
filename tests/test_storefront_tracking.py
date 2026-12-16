@@ -18,6 +18,11 @@ class Req(dict):
         self.json=AsyncMock(return_value=body)
 
 class TrackingTests(unittest.IsolatedAsyncioTestCase):
+    async def test_editor_receives_actionable_error(self):
+        result=await tracking.configure_route(Req({"landing_uuid":"not-a-uuid"}))
+        self.assertEqual(result.status,400)
+        self.assertIn("UUID лендинга",json.loads(result.text)["error"])
+
     async def test_click_and_postback(self):
         engine=create_async_engine("sqlite+aiosqlite:///:memory:")
         try:
@@ -52,6 +57,11 @@ class TrackingTests(unittest.IsolatedAsyncioTestCase):
                 with patch("app.rko_group.request",AsyncMock(side_effect=[{"short":url,"markers":[{"key":"click_id"}]},{"uuid":postback_uuid}])) as upstream:
                     result=await tracking.configure(Req({"landing_uuid":landing},offer.id))
                     self.assertTrue(json.loads(result.text)["enabled"])
+                    saved={"mode":"direct","rko_uuid":offer_uuid}
+                    state=await tracking.configuration_state(101,offer.id,saved,url)
+                    self.assertEqual(state,{"status":"connected","landing_uuid":landing})
+                    self.assertEqual((await tracking.configuration_state(101,offer.id,saved,url+"x"))["status"],"changed")
+                    self.assertEqual((await tracking.configuration_state(102,offer.id,saved,url))["status"],"not_connected")
                     mapping=upstream.await_args_list[1].kwargs["json"]["field_mapping"]
                     secret=mapping["secret"]
                     self.assertEqual(mapping["click_id"],"{click_id}")

@@ -183,6 +183,8 @@ async def admin_detail(request):
     card["loan_suggestion"] = storefront_loan.participation(storefront_loan.suggest(crm_action=getattr(offer,"target_action",""),loan=card["is_loan"]),card["is_loan"])
     if card["is_loan"]:
         card["loan_check"]=storefront_loan.participation(storefront_loan.merge_explicit_crm_minima(card["loan_check"],getattr(offer,"target_action","")))
+    if offer.platform=="RKO Group":
+        card["tracking"]=await storefront_tracking.configuration_state(owner,oid,saved or {},effective_client_link(offer,saved or {}))
     return web.json_response(card, headers={"Cache-Control": "no-store"})
 
 
@@ -902,6 +904,6 @@ def register(app):
     app.router.add_post("/public/analytics", storefront_analytics.event)
     app.router.add_post("/public/lead-click", storefront_tracking.click)
     app.router.add_post("/public/rko-postback", storefront_tracking.postback)
-    app.router.add_post(r"/api/storefront/{id:\d+}/tracking", storefront_tracking.configure)
+    app.router.add_post(r"/api/storefront/{id:\d+}/tracking", storefront_tracking.configure_route)
     app.router.add_get("/api/storefront/analytics", storefront_analytics.report)
     app.router.add_get(r"/public/offers/{id:\d+}/logo", public_logo)
