@@ -192,33 +192,53 @@ def rko_benefit_candidates(evidence):
     return result
 
 
-async def find_web_sources(title, provider):
-    """Optional live search. Only public catalogue product identity goes to Firecrawl."""
-    key = os.environ.get("FIRECRAWL_API_KEY","").strip()
+async def firecrawl_search(query, limit=5, country="RU"):
+    """Read-only public search; never log the credential or response body."""
+    key = os.environ.get("FIRECRAWL_API_KEY", "").strip()
     if not key:
         return [], "not_configured"
-    if not title or INTERNAL.search(title) or INTERNAL.search(provider):
-        return [], "identity_unavailable"
-    query = " ".join((provider,title,"официальный сайт условия тарифы"))[:260]
     try:
-        async with httpx.AsyncClient(timeout=15,follow_redirects=False) as client:
+        async with httpx.AsyncClient(timeout=22, follow_redirects=False) as client:
             response = await client.post("https://api.firecrawl.dev/v2/search",
-                headers={"Authorization":"Bearer "+key},json={"query":query,"limit":5,"sources":[{"type":"web"}]})
+                headers={"Authorization": "Bearer " + key},
+                json={"query":query,"limit":limit,"sources":["web"],"country":country,
+                      "safe":True,"timeout":18000})
+            if response.status_code in (401,403):
+                return [], "unauthorized"
+            if response.status_code == 402:
+                return [], "quota"
+            if response.status_code == 429:
+                return [], "rate_limited"
             response.raise_for_status()
             body = response.json()
-        data = body.get("data",{}) if isinstance(body,dict) else {}
+        if not isinstance(body,dict) or body.get("success") is not True:
+            return [], "unavailable"
+        data = body.get("data",{})
         entries = data.get("web",[]) if isinstance(data,dict) else []
         results = []
-        for entry in entries[:5] if isinstance(entries,list) else []:
+        for entry in entries[:limit] if isinstance(entries,list) else []:
             if not isinstance(entry,dict):
                 continue
             url = entry.get("url","")
             if not isinstance(url,str) or len(url)>1024:
                 continue
-            u = urlsplit(url)
-            if u.scheme!="https" or not u.hostname or u.username or u.password:
+            try:
+                u = urlsplit(url)
+                if u.scheme!="https" or not u.hostname or u.username or u.password or u.port not in (443,None):
+                    continue
+            except ValueError:
                 continue
             results.append({"url":url,"title":plain(entry.get("title"),160),"description":plain(entry.get("description"),400)})
         return results, "found" if results else "empty"
     except (httpx.HTTPError,ValueError,TypeError):
         return [], "unavailable"
+
+
+async def find_web_sources(title, provider):
+    """Only public catalogue product identity goes to Firecrawl."""
+    if not os.environ.get("FIRECRAWL_API_KEY","").strip():
+        return [], "not_configured"
+    if not title or INTERNAL.search(title) or INTERNAL.search(provider):
+        return [], "identity_unavailable"
+    query = " ".join((provider,title,"официальный сайт условия тарифы"))[:260]
+    return await firecrawl_search(query)
