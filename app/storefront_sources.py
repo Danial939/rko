@@ -15,7 +15,7 @@ PROFILES = (
     {
         "provider": "Быстроденьги", "public_title": "Онлайн-заём Быстроденьги",
         "identity": r"быстро[ -]?деньги|bistrodengi",
-        "bank": r"быстро[ -]?деньги|bistrodengi", "required": "",
+        "bank": r"быстро[ -]?деньги|bistrodengi", "required": "мфо|заем|займ|микрокредит",
         "excluded": r"залог|авто|ипотек|бизнес",
         "description": "Потребительский заём с дистанционной подачей заявки. После одобрения возможен перевод на банковскую карту.",
         "benefits": ["Подача заявки онлайн", "Знакомство с индивидуальными условиями до подписания договора"],
@@ -64,7 +64,7 @@ def find_reference(title, category, provider):
     context = normalized(f"{title} {category}")
     bank = normalized(f"{title} {provider}")
     matches = [p for p in PROFILES if re.search(p["identity"], label)
-        and re.search(p["bank"], bank) and p["required"] in context
+        and re.search(p["bank"], bank) and re.search(p["required"], context)
         and not re.search(p["excluded"], context)]
     if len(matches) != 1:
         return None
@@ -156,15 +156,40 @@ def rko_evidence(item):
             "description":plain(item.get("description"),4000)}
 
 
-INTERNAL = re.compile(r"вознагражден|выплат[аы]|партн[её]р|целев[а-я]+ действ|арбитраж|трафик|лид[а-я]*\b|ставк[аи] за|конверси|гарантир|без отказ|одобрим всем|https?://|@\w|паспорт[а-я]*\s*[:№]|\d{5,}",re.I)
+INTERNAL = re.compile(r"вознагражден|выплат[аы]|партн[её]р|целев[а-я]+ действ|арбитраж|трафик|лид[а-я]*\b|ставк[аи] за|конверси|холд|оплат[аы] за|кабинет|запрещ|разреш[её]н|сверк|срез|провер[коч]+[аи] лида|гарантир|без отказ|одобрим всем|https?://|@\w|паспорт[а-я]*\s*[:№]|\d{5,}",re.I)
+
+
+def eligible_public_excerpt(value, limit):
+    return (isinstance(value,str) and 12 <= len(value) <= limit
+            and not INTERNAL.search(value) and not re.search(r"\d|[%₽$€]",value))
 
 
 def rko_candidate(evidence):
-    """Conservative editable candidate; private evidence is not published automatically."""
+    """Only explicit, non-numerical draft excerpts; no invented benefits or financial rates."""
     value = evidence.get("short_description","")
-    if len(value)<20 or len(value)>500 or INTERNAL.search(value) or re.search(r"\d|[%₽]",value):
-        return ""
-    return value
+    return value if eligible_public_excerpt(value,500) else ""
+
+
+def rko_benefit_candidates(evidence):
+    """Recognize explicitly labelled benefits, with mandatory owner review."""
+    result = []
+    active = False
+    for line in evidence.get("description","").splitlines():
+        stripped = line.strip(" \t•–—-")
+        if re.fullmatch(r"(?:основные |ключевые )?преимущества(?: продукта| карты| сервиса| займа)?\s*:?",stripped,re.I):
+            active = True
+            continue
+        if not active:
+            continue
+        if stripped.endswith(":") or re.match(r"^(условия|требования|ограничения|тарифы|целевые|как оформить|документы)\b",stripped,re.I):
+            break
+        if not eligible_public_excerpt(stripped,140):
+            continue
+        if stripped not in result:
+            result.append(stripped)
+        if len(result)>=5:
+            break
+    return result
 
 
 async def find_web_sources(title, provider):
