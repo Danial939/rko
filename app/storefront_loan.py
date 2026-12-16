@@ -138,3 +138,37 @@ def public(row):
     if not value["reviewed"]:
         return {k:v for k,v in EMPTY.items() if k!="reviewed"}
     return {k:v for k,v in value.items() if k!="reviewed"}
+
+
+# Bondarev Finance's own eligibility policy, not the lender's minimum tariff.
+# Apply to all loans, including older reviewed publications, without rewriting
+# the saved original requirements. A stricter explicitly confirmed minimum wins.
+MIN_PARTICIPATION_AMOUNT = 5000
+MIN_PARTICIPATION_DAYS = 5
+
+def participation(value, loan=True):
+    result=validate(value)
+    if not loan:
+        return result
+    result["new_customer"]="required"
+    result["min_amount"]=max(MIN_PARTICIPATION_AMOUNT,result["min_amount"])
+    result["min_days"]=max(MIN_PARTICIPATION_DAYS,result["min_days"])
+    exact=re.findall(r"Срок по предложению:\s*(\d{1,4})\s*дн\.",result["offer_notes"],re.I)
+    if len(set(exact))==1 and int(exact[0])>=MIN_PARTICIPATION_DAYS:
+        result["min_days"]=max(result["min_days"],int(exact[0]))
+    return result
+
+def participation_conflict(value):
+    """Do not show incompatible exact-term offers as satisfying the policy."""
+    result=participation(value)
+    exact=re.findall(r"Срок по предложению:\s*(\d{1,4})\s*дн\.",result["offer_notes"],re.I)
+    return bool(exact and (len(set(exact))!=1 or int(exact[0])<result["min_days"]))
+
+def participation_public(row, loan=False):
+    result=public(row)
+    if not loan:
+        return result
+    # Defaults are the owner's cooperation criteria even if lender conditions
+    # have not yet been reviewed. Do not expose unreviewed extra conditions.
+    value=participation({**result,"reviewed":stored(row)["reviewed"]},True)
+    return {k:v for k,v in value.items() if k!="reviewed"}
