@@ -349,6 +349,8 @@ async def suggest_card(request):
             result["notice"] = "Оффер RKO найден. Описание получено; конкретные преимущества пока не подтверждены."
     if notice:
         result["notice"] = notice + result["notice"]
+    from .storefront_sources import concise_card_copy
+    result["customer_copy"] = concise_card_copy(result, offer.lead_type)
     return web.json_response(result, headers={"Cache-Control":"no-store"})
 
 
