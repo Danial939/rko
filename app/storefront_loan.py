@@ -105,6 +105,7 @@ def suggest(item=None, crm_action="", loan=True):
                 elif re.search(r"(?:не\s+иметь|не\s+имеет|не\s+имеющий|нет|отсутствие)\s+(?:действующ\w+\s+|дебетов\w+\s+|банковск\w+\s+){0,3}карт",clause): account_rules.add("no_active_card")
             continue
         # Reject negatives and compensation language rather than guess.
+        s=re.sub(r"\bтыс\.(?=\s)", "тыс",s)
         for clause in re.split(r"[\n;.!?]",s):
             if re.search(r"вознагражден|выплат|комисси|холд|сверк|погаш|удерж|не\s+должен|не\s+требуется",clause):
                 continue
@@ -113,7 +114,7 @@ def suggest(item=None, crm_action="", loan=True):
                 if 0<n<=1000000: amounts.add(n)
             loan_context=bool(LOAN.search(clause))
             # Explicit minima in a known loan offer; no guesses from reward fields.
-            for m in re.finditer(r"(?:минимальн\w+\s+сумм\w*|сумм[ауы]\s+(?:за[йе]ма|микрозайма))\s*(?:[:—-]\s*)?(?:от\s+|не\s+менее\s+|не\s+меньше\s+)?"+num+r"\s*(?:руб(?:лей|ля)?\.?|₽|р\b)",clause):
+            for m in re.finditer(r"минимальн\w+\s+сумм\w*(?:\s+(?:за[йе]ма|микрозайма))?\s*(?:[:—-]\s*)?(?:от\s+|не\s+менее\s+|не\s+меньше\s+)?"+num+r"\s*(?:руб(?:лей|ля)?\.?|₽|р\b)",clause):
                 n=int(re.sub(r"\s","",m.group(1)))
                 if 0<n<=1000000: amounts.add(n)
             for m in re.finditer(r"(?:сумм[ауы]\s+(?:за[йе]ма|микрозайма)|за[йе]м[ауы]?|микрозайм|минимальн\w+\s+сумм\w*)\s*(?:на\s+сумму\s+)?(?:[:—-]\s*)?"+minimum+r"(\d{1,3}(?:[.,]\d{1,2})?)\s*тыс\.?\s*(?:руб(?:лей|ля)?\.?|₽|р\b)",clause):
@@ -129,7 +130,9 @@ def suggest(item=None, crm_action="", loan=True):
                 if 0<n<=3650: days.add(n)
             for m in re.finditer(term+r"(\d{1,4})\s*(?:дней|дня|день|суток)\b",clause):
                 n=int(m.group(1))
-                if 0<n<=3650: exact_days.add(n)
+                if 0<n<=3650:
+                    if re.match(r"минимальн",m.group(0)): days.add(n)
+                    else: exact_days.add(n)
     if len(states)==1 and "ambiguous" not in states: result["new_customer"]=next(iter(states))
     if len(account_rules)==1 and not account_periods: result["account_rule"]=next(iter(account_rules))
     if not loan and len(texts)==1:
