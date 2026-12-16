@@ -2,6 +2,7 @@
 import asyncio
 import json
 import re
+import time
 import httpx
 from .config import settings
 
@@ -92,3 +93,24 @@ async def request_json(system, data):
         return (value,"ok") if value is not None else (None,"invalid_response")
     except (httpx.HTTPError,TimeoutError,KeyError,IndexError,TypeError,ValueError):
         return None,"unavailable"
+
+
+_health_lock=asyncio.Lock()
+_health_cache=None
+
+async def health():
+    """One bounded synthetic call; cache for five minutes and do not log bodies."""
+    global _health_cache
+    if not configured():
+        return "not_configured"
+    identity=config_identity()
+    async with _health_lock:
+        if _health_cache and _health_cache[0]==identity and _health_cache[1]>time.monotonic():
+            return _health_cache[2]
+        value,status=await request_json(
+            'Это проверка соединения. Верни только JSON {"ok":true}, никаких других данных.',
+            {"probe":True})
+        if status=="ok" and value!={"ok":True}:
+            status="invalid_response"
+        _health_cache=(identity,time.monotonic()+300,status)
+        return status
