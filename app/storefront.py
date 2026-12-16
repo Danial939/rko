@@ -625,19 +625,45 @@ async def client_request_convert(request):
     return web.json_response({"lead": lead_json(lead), "created": created})
 
 
+async def probe_firecrawl_once():
+    """One bounded public search per database, never including CRM data."""
+    import os
+    from .storefront_sources import firecrawl_search
+    if not os.environ.get("FIRECRAWL_API_KEY", "").strip():
+        return
+    try:
+        async with db.engine.begin() as conn:
+            await conn.execute(text("""CREATE TABLE IF NOT EXISTS storefront_integration_checks (
+                name TEXT PRIMARY KEY, status TEXT NOT NULL)"""))
+            reservation = await conn.execute(text("""INSERT OR IGNORE INTO storefront_integration_checks
+                (name,status) VALUES ('firecrawl-search-v1','started')"""))
+            if reservation.rowcount != 1:
+                return
+        results, status = await firecrawl_search("site:docs.firecrawl.dev Firecrawl search API", limit=1, country="US")
+        async with db.engine.begin() as conn:
+            await conn.execute(text("""UPDATE storefront_integration_checks SET status=:status
+                WHERE name='firecrawl-search-v1'"""), {"status":status})
+        logging.getLogger(__name__).info("Firecrawl search probe: status=%s results=%d", status, len(results))
+    except Exception as exc:
+        logging.getLogger(__name__).warning("Firecrawl search probe unavailable: %s", type(exc).__name__)
+
+
 async def startup(app):
     await init_storefront()
     await client_bot.init_intake()
     await storefront_analytics.init_analytics()
     await prepare_owner_drafts(settings.owner_telegram_id)
     app["enrichment_task"] = asyncio.create_task(auto_enrich(settings.owner_telegram_id))
+    app["firecrawl_probe_task"] = asyncio.create_task(probe_firecrawl_once())
 
 
 async def cleanup_enrichment(app):
-    task = app.get("enrichment_task")
-    if task:
+    tasks = [app.get(name) for name in ("enrichment_task", "firecrawl_probe_task")]
+    tasks = [task for task in tasks if task is not None]
+    for task in tasks:
         task.cancel()
-        await asyncio.gather(task, return_exceptions=True)
+    if tasks:
+        await asyncio.gather(*tasks, return_exceptions=True)
 
 async def rko_search(request):
     from .rko_group import search_catalog, CatalogError

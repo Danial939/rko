@@ -630,7 +630,9 @@ function storefrontSheet(item) {
             }
           }
           evidence.hidden=!evidence.children.length;
-          note.textContent="2 · "+(suggested.notice||"Проверьте предложенные условия.")+(suggested.web_status==="not_configured"?" Автоматический поиск новых источников ещё не подключён; можно открыть поиск вручную.":"");
+          const searchStatuses={found:"Найдены страницы в интернете; сверяйте именно официальный источник.",empty:"Поиск выполнен, подходящих ссылок нет.",not_configured:"Автоматический поиск пока не подключён.",unauthorized:"Firecrawl не принял ключ. Проверьте переменную на Railway.",quota:"Лимит кредитов Firecrawl исчерпан.",rate_limited:"Лимит частоты запросов. Попробуйте позже.",unavailable:"Firecrawl временно недоступен.",identity_unavailable:"Недостаточно однозначных публичных данных для интернет-поиска."};
+          const searchNote=searchStatuses[suggested.web_status]||"";
+          note.textContent="2 · "+(suggested.notice||"Проверьте предложенные условия.")+" "+searchNote;
           const apply=()=>{
             if(!button.isConnected||before!==snapshot())return;
             if(suggested.rko_url){$("#publicRkoUrl").value=suggested.rko_url;verifiedRkoUrl=suggested.rko_url;}
@@ -638,7 +640,7 @@ function storefrontSheet(item) {
             if(Array.isArray(suggested.benefits)&&suggested.benefits.length)$("#publicBenefits").value=suggested.benefits.join("\n");
             $("#publicSourceNote").textContent=suggested.source_checked?"Справка проверена: "+suggested.source_checked+". Подтвердите текущий тариф.":"Сверьте описание с источником.";
             updatePreview();
-            note.textContent="3 · Предпросмотр обновлён. Проверьте текст, условия и клиентскую ссылку. Изменения ещё не сохранены.";
+            note.textContent="3 · Предпросмотр обновлён. Проверьте текст, условия и клиентскую ссылку. Изменения ещё не сохранены. "+searchNote;
           };
           confirmDo("Применить предложенное заполнение для "+(suggested.rko_title||item.name)+"? Проверьте, что это тот же продукт. Текст пока не опубликован.",apply);
         }catch(e){if(button.isConnected)note.textContent=e.message;}finally{button.disabled=false;button.textContent="Заполнить из источников";}
