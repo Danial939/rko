@@ -13,6 +13,17 @@ import httpx
 CHECKED = "2026-12-16"
 PROFILES = (
     {
+        "provider": "Boostra", "public_title": "Онлайн-заём Boostra",
+        "identity": r"\b(?:boostra|бустра)\b",
+        "bank": r"\b(?:boostra|бустра)\b",
+        "required": "мфо|заем|займ|микрокредит",
+        "excluded": r"залог|авто|ипотек|бизнес|рефинанс",
+        "description": "Сервис оформления займов через интернет. Займы предоставляют МФО-партнёры.",
+        "benefits": ["Подача заявки онлайн", "Перевод на банковскую карту после одобрения"],
+        "conditions": "На сайте указаны ПСК от 0 до 292% годовых и ставка до 0,8% в день. Конкретную стоимость, срок, кредитора и дополнительные услуги проверьте перед подписанием договора. Требуются паспорт РФ, возраст от 18 лет, телефон и именная банковская карта. Boostra не является кредитором. Оценивайте свои финансовые возможности и риски.",
+        "source_url": "https://boostra.ru/",
+    },
+    {
         "provider": "Быстроденьги", "public_title": "Онлайн-заём Быстроденьги",
         "identity": r"быстро[ -]?деньги|bistrodengi",
         "bank": r"быстро[ -]?деньги|bistrodengi", "required": "мфо|заем|займ|микрокредит",
@@ -413,13 +424,23 @@ def concise_card_copy(result, category):
         elif allow_generic and not re.search(r"\d|[%₽$€]|мгновен|быстр|срочн|бесплат|без процент|без услов|любу[ю]|лучш|максим|повышен",n) and eligible_public_excerpt(value,100):
             add(value,value)
     if not selected:
-        return None
+        # A matched RKO short description can support a modest draft even when
+        # there are no supported benefit claims. Do not copy search snippets,
+        # infer features, or delete existing terms. Refuse ambiguous/private copy.
+        candidate=rko_candidate(evidence)
+        if not candidate or len(candidate)>220:
+            return None
+        return {"description":" ".join(candidate.split()),"benefits":[],
+                "conditions":original,"limited":True}
     conditions=original
     if details:
         conditions=(original+"\n\nУточнения из источника:\n"+"\n".join(details)).strip()
     description=" ".join(str(result.get("description") or "").split())
     if loan:
-        description="Потребительский заём. Сумма, срок и стоимость зависят от индивидуальных условий договора."
+        if result.get("source_url")=="https://boostra.ru/" and normalized(result.get("provider"))=="boostra":
+            description="Онлайн-сервис займов. Кредитор — МФО-партнёр."
+        else:
+            description="Потребительский заём. Сумма, срок и стоимость зависят от индивидуальных условий договора."
     elif card:
         description="Банковская карта для покупок и повседневных расходов."
         if re.search(r"кредит",cat+" "+normalized(result.get("public_title"))):

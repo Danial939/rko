@@ -42,3 +42,19 @@ class LinkResearchTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["benefits"],["Подача заявки онлайн"])
         self.assertEqual(result["web_status"],"not_configured")
         self.assertNotIn("98765",str(result))
+
+    async def test_boostra_recognized_even_when_live_scrape_unavailable(self):
+        class Req(dict):
+            method="POST"
+            match_info={"id":"17"}
+            json=AsyncMock(return_value={"rko_url":URL})
+        req=Req(uid=101)
+        offer=SimpleNamespace(id=17,active=True,name="Boostra",lead_type="МФО",platform="RKO Group",logo_slug="",partner_url="")
+        detail={"uuid":UUID,"title":"Boostra","state":"open","advertiser":{"title":"Boostra"},"short_description":"онлайн-сервис микрозаймов Boostra","description":""}
+        with patch.object(storefront.db,"get_offer",AsyncMock(return_value=offer)),patch.object(storefront,"rows",AsyncMock(return_value={})),patch.object(storefront,"mapped_rko_uuids",AsyncMock(return_value={})),patch.object(rko_group,"offer_detail",AsyncMock(return_value=detail)),patch.object(sources,"fetch_official_text",AsyncMock(return_value=("","unavailable"))) as fetch:
+            result=json.loads((await storefront.suggest_card(req)).text)
+        fetch.assert_awaited_once_with("https://boostra.ru/")
+        self.assertEqual(result["source_url"],"https://boostra.ru/")
+        self.assertEqual(result["public_title"],"Онлайн-заём Boostra")
+        self.assertEqual(result["customer_copy"]["benefits"],["Заявка онлайн","На карту после одобрения"])
+        self.assertIn("ПСК",result["customer_copy"]["conditions"])
