@@ -725,6 +725,8 @@ async def public_offers(request):
         if is_loan and storefront_loan.participation_conflict(storefront_loan.stored(p)):
             continue
         fields = card_fields(p)
+        from .storefront_ai import visible_benefits
+        fields["benefits"]=visible_benefits(fields["benefits"])
         result.append({"id": o.id, "name": fields["public_title"] or o.name, "category": o.lead_type,
             "description": p["description"], "mode": p["mode"], "url": url,
             "provider": fields["provider"], "benefits": fields["benefits"], "conditions": fields["conditions"],
