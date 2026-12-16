@@ -74,10 +74,10 @@ class TelegramTests(unittest.IsolatedAsyncioTestCase):
         await client_bot.show_offer(m,offer,"offer_12","threads")
         m.answer.assert_awaited_once()
         body=m.answer.await_args.args[0]
-        self.assertIn("Bondarev Finance",body)
+        self.assertNotIn("Как работаем",body)
         self.assertIn("Тестовый заём",body)
         self.assertIn("5 000",body)
-        self.assertIn("Срок для участия: от 5",body)
+        self.assertIn("Срок займа от 5",body)
         self.assertNotIn("40 000",body)
         button=m.answer.await_args.kwargs["reply_markup"].inline_keyboard[0][0]
         self.assertEqual(button.callback_data,"intake:offer_12:threads:0123456789ab")
@@ -85,7 +85,9 @@ class TelegramTests(unittest.IsolatedAsyncioTestCase):
         url=client_bot.manager_keyboard("manager_test",offer.name,offer).inline_keyboard[0][0].url
         draft=parse_qs(urlparse(url).query)["text"][0]
         self.assertIn("Тестовый заём",draft)
-        self.assertIn("5 000",draft)
+        self.assertNotIn("5 000",draft)
+        self.assertNotIn("Условия участия",draft)
+        self.assertNotIn("Срок займа",draft)
         self.assertIn("подтверждаю",draft)
         self.assertNotIn("подписал",draft)
         self.assertNotIn("подтверждаю",client_bot.manager_message("Карта"))

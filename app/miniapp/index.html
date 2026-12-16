@@ -537,8 +537,8 @@ function storefrontSheet(item, autoStart=false) {
     <label>Банк / поставщик</label><input id="publicProvider" maxlength="100" placeholder="Название банка" value="${esc(item.provider || "")}">
     <label>Описание для клиента</label><textarea id="publicDescription" maxlength="4000" style="min-height:140px">${esc(item.description)}</textarea>
     <label>Преимущества (до 5, по одному на строку)</label><textarea id="publicBenefits" maxlength="704" placeholder="Только подтверждённые преимущества">${esc((item.benefits || []).join("\n"))}</textarea>
-    ${item.loan_check?'<div class="brand-panel"><h3>Требования к клиенту и предложению</h3><label for="loanBorrower">Требования поставщика (возраст, документы и др.)</label><textarea id="loanBorrower" maxlength="1000" placeholder="Только подтверждённые требования">'+esc(item.loan_check.borrower||"")+'</textarea><label for="loanNew">Статус клиента для предложения</label><select id="loanNew"><option value="unknown">Не указано / уточнить</option><option value="required">Только новый клиент</option><option value="not_required">Новые и повторные клиенты</option></select><label for="loanAccountRule">Наличие продуктов этого банка</label><select id="loanAccountRule"><option value="">Не указано / не применяется</option><option value="no_active_account">Нет действующего счёта</option><option value="no_active_card">Нет действующей карты</option><option value="never_account">Ранее не открывал счёт</option><option value="never_card">Ранее не оформлял карту</option></select><div id="loanOnly"><label for="loanAmount">Минимальная сумма для участия, ₽</label><input id="loanAmount" type="number" min="0" max="1000000" step="1" placeholder="Не указано"><label for="loanDays">Минимальный срок для участия, дней</label><input id="loanDays" type="number" min="0" max="3650" step="1" placeholder="Не указано"></div><label for="loanOfferNotes">Другие условия предложения (например, точный срок)</label><textarea id="loanOfferNotes" maxlength="500" placeholder="Только подтверждённые условия ЦД">'+esc(item.loan_check.offer_notes||"")+'</textarea><div id="loanHint" class="lsub" role="status">Для МФО базовые условия участия: новый клиент, от 5 000 ₽ и от 5 дней. Более строгие требования оффера сохраняются. Это не тариф МФО.</div><label style="display:flex;align-items:center;gap:8px"><input id="loanReviewed" type="checkbox"> Я сверил требования с актуальным оффером и условиями поставщика</label></div>':""}
-    ${item.platform==="RKO Group"?'<div class="brand-panel"><h3>Отслеживание заявок RKO</h3><div class="lsub">Переходы по прямой ссылке записываются в Лиды. Для статусов RKO сохраните карточку и подключите лендинг с подтверждённой меткой click_id.</div><label for="trackingLanding">UUID лендинга RKO</label><input id="trackingLanding" maxlength="36" placeholder="UUID лендинга"><button class="btn ghost" type="button" id="enableTracking">Подключить статусы RKO</button><div class="lsub" id="trackingNotice" role="status"></div></div>':""}
+    ${item.loan_check?'<div class="brand-panel"><h3>Требования к клиенту и предложению</h3><label for="loanBorrower">Требования поставщика (возраст, документы и др.)</label><textarea id="loanBorrower" maxlength="1000" placeholder="Только подтверждённые требования">'+esc(item.loan_check.borrower||"")+'</textarea><label for="loanNew">Статус клиента для предложения</label><select id="loanNew"><option value="unknown">Не указано / уточнить</option><option value="required">Только новый клиент</option><option value="not_required">Новые и повторные клиенты</option></select><label for="loanAccountRule">Наличие продуктов этого банка</label><select id="loanAccountRule"><option value="">Не указано / не применяется</option><option value="no_active_account">Нет действующего счёта</option><option value="no_active_card">Нет действующей карты</option><option value="never_account">Ранее не открывал счёт</option><option value="never_card">Ранее не оформлял карту</option></select><div id="loanOnly"><label for="loanAmount">Минимальная сумма займа, ₽</label><input id="loanAmount" type="number" min="0" max="1000000" step="1" placeholder="Не указано"><label for="loanDays">Минимальный срок займа, дней</label><input id="loanDays" type="number" min="0" max="3650" step="1" placeholder="Не указано"></div><label for="loanOfferNotes">Другие условия предложения (например, точный срок)</label><textarea id="loanOfferNotes" maxlength="500" placeholder="Только подтверждённые условия ЦД">'+esc(item.loan_check.offer_notes||"")+'</textarea><div id="loanHint" class="lsub" role="status">Базовые требования к заявке МФО: новый клиент, от 5 000 ₽ и от 5 дней. Более строгие требования оффера сохраняются. Это не тариф МФО.</div><label style="display:flex;align-items:center;gap:8px"><input id="loanReviewed" type="checkbox"> Я сверил требования с актуальным оффером и условиями поставщика</label></div>':""}
+    ${item.platform==="RKO Group"?'<div class="brand-panel"><h3>Отслеживание заявок RKO</h3><div class="lsub">Переходы по прямой ссылке записываются в Лиды. Подключите статусы RKO по лендингу с меткой click_id. Черновик будет сохранён автоматически, без публикации.</div><label for="trackingLanding">UUID лендинга RKO</label><input id="trackingLanding" maxlength="36" placeholder="UUID лендинга"><button class="btn ghost" type="button" id="enableTracking">Подключить статусы RKO</button><div class="lsub" id="trackingNotice" role="status"></div></div>':""}
     <label>Важные условия и ограничения</label><textarea id="publicConditions" maxlength="2500" placeholder="Тарифы, требования, ограничения">${esc(item.conditions || "")}</textarea>
     <label for="publicSource">Официальный источник условий · только для владельца</label><input id="publicSource" type="url" maxlength="1024" placeholder="https://официальный-сайт/тарифы" value="${esc(item.source_url || "")}"><div class="lsub" id="publicSourceNote" style="white-space:normal">${item.source_checked?"Справка проверена: "+esc(item.source_checked):"Укажите страницу конкретного продукта, а не партнёрскую ставку."}</div><button class="btn ghost" id="openPublicSource" type="button" style="margin-top:8px">Открыть источник</button>
     <div class="brand-panel"><h3>04 · Логотип компании</h3><div class="lsub" id="publicLogoStatus" role="status">${item.logo_available?"Логотип сохранён в "+(item.custom_logo?"карточке витрины":"CRM")+".":"Ищем логотип компании автоматически…"}</div><label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="publicLogo" ${item.logo_available&&(item.show_logo||!item.published)?"checked":""} ${item.logo_available?"":"disabled"}> Показывать логотип на сайте</label><label for="publicLogoFile">Загрузить разрешённый логотип · PNG, JPEG, WebP до 300 КБ</label><input id="publicLogoFile" type="file" accept="image/png,image/jpeg,image/webp"><div class="lsub">Логотип подбирается автоматически. При необходимости можно заменить его файлом. Перед публикацией проверьте право использования.</div></div>
@@ -559,15 +559,34 @@ function storefrontSheet(item, autoStart=false) {
       let conciseSuggestion=null;
       let conciseSnapshot="";
       const copySnapshot=()=>JSON.stringify([val("publicRkoUrl"),val("publicTitle"),val("publicProvider"),val("publicDescription"),val("publicBenefits"),val("publicConditions"),val("publicSource")]);
-      let verifiedRkoUrl=item.rko_url||"", autoTracking=false, autoTimer=null, retryAuto=false, generating=false;
+      let verifiedRkoUrl=item.rko_url||"", autoTracking=false, autoTimer=null, retryAuto=false, generating=false, trackingBusy=false;
       function directLinkOK(){try{const u=new URL(val("publicClientUrl"));return u.protocol==="https:"&&!!u.hostname&&!u.username&&!u.password&&!(["rko-group.ru","www.rko-group.ru"].includes(u.hostname)&&/^\/(lk|api|spec)/i.test(u.pathname));}catch{return false;}}
       const preview=$("#publicPreview");
-      if($("#enableTracking"))$("#enableTracking").onclick=()=>confirmDo("Подключить отдельный постбэк статусов для сохранённого оффера RKO? Другие постбэки не изменятся.",async()=>{
+      if($("#trackingLanding")&&item.tracking){
+        $("#trackingLanding").value=item.tracking.landing_uuid||"";
+        const states={connected:"Статусы RKO подключены.",pending:"Подключение не подтверждено RKO. Проверьте раздел постбэков, не создавая дубликат.",changed:"Подключение относится к прежней ссылке. Проверьте настройку постбэка в RKO."};
+        $("#trackingNotice").textContent=states[item.tracking.status]||"";
+      }
+      if($("#enableTracking"))$("#enableTracking").onclick=()=>{
+        if(trackingBusy||generating)return;
         const button=$("#enableTracking"),notice=$("#trackingNotice");
-        button.disabled=true;notice.textContent="Проверяем ссылку и метки RKO…";
-        try{await api("/api/storefront/"+item.id+"/tracking","POST",{landing_uuid:val("trackingLanding")});notice.textContent="Постбэк настроен. Статусы будут связаны при получении click_id; проверьте реальную конверсию.";}
-        catch(e){notice.textContent=e.message;}finally{button.disabled=false;}
-      });
+        if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val("trackingLanding"))){notice.textContent="Укажите UUID лендинга RKO (не UUID оффера).";return;}
+        if(modeNow()!=="direct"||!directLinkOK()||!val("publicRkoUrl")||!verifiedRkoUrl){notice.textContent="Сначала загрузите оффер RKO и укажите прямую реферальную ссылку.";return;}
+        if(item.published&&(modeNow()!==item.mode||val("publicClientUrl")!==(item.client_url||item.crm_client_url||"")||val("publicRkoUrl")!==item.rko_url)){notice.textContent="Сначала обновите карточку на сайте, чтобы подключить статусы к актуальной ссылке.";return;}
+        confirmDo("Подключить статусы RKO? "+(!item.published?"Черновик сохранится без публикации. ":"")+"Другие постбэки не изменятся.",async()=>{
+          if(trackingBusy||generating||!button.isConnected)return;
+          const landing=val("trackingLanding"),source=val("publicRkoUrl"),client=val("publicClientUrl");
+          trackingBusy=true;button.disabled=true;notice.textContent="Проверяем ссылку и метки RKO…";
+          const locked=[$("#publicSuggest"),$("#publicSave"),$("#publicPublish")];locked.forEach(b=>b.disabled=true);
+          try{
+            if(!item.published){if(!await save(false,true)){notice.textContent="Не удалось сохранить черновик. Проверьте поля и повторите.";return;}}
+            if(!button.isConnected)return;
+            if(landing!==val("trackingLanding")||source!==val("publicRkoUrl")||client!==val("publicClientUrl")||modeNow()!=="direct"){notice.textContent="Данные изменились. Повторите подключение для актуальной ссылки.";return;}
+            await api("/api/storefront/"+item.id+"/tracking","POST",{landing_uuid:landing});
+            notice.textContent="Статусы RKO подключены. Проверка реальной конверсии ещё необходима.";
+          }catch(e){if(notice.isConnected)notice.textContent=e.message;}finally{trackingBusy=false;button.disabled=false;locked.forEach(b=>b.disabled=false);}
+        });
+      };
       const loanRead=()=>item.loan_check?{new_customer:val("loanNew"),min_amount:Number(val("loanAmount")||0),min_days:Number(val("loanDays")||0),borrower:val("loanBorrower"),offer_notes:val("loanOfferNotes"),account_rule:val("loanAccountRule"),reviewed:$("#loanReviewed").checked}:null;
       function fillLoan(s,refresh=false){
         if(!item.loan_check||!s)return;
@@ -576,7 +595,7 @@ function storefrontSheet(item, autoStart=false) {
           if(refresh&&s[key]!==undefined){const next=typeof s[key]==="number"?(s[key]||""):s[key];if(current[key]!==s[key])changed=true;$("#"+id).value=next;}else if((!current[key]||current[key]==="unknown")&&s[key]&&s[key]!=="unknown"){$("#"+id).value=s[key];changed=true;}
         }
         if(changed)$("#loanReviewed").checked=false;
-        $("#loanHint").textContent=item.is_loan?"Условия участия: новый клиент, от 5 000 ₽ и от 5 дней. Более строгие требования оффера сохраняются. Проверьте совместимость с тарифом МФО.":(changed?"Найдены требования в ЦД. Сверьте их перед публикацией.":"Новые однозначные требования не найдены.");
+        $("#loanHint").textContent=item.is_loan?"Требования к заявке: новый клиент, от 5 000 ₽ и от 5 дней. Более строгие требования оффера сохраняются. Проверьте совместимость с тарифом МФО.":(changed?"Найдены требования в ЦД. Сверьте их перед публикацией.":"Новые однозначные требования не найдены.");
       }
       if(item.loan_check){
         $("#loanOnly").hidden=!item.is_loan;
@@ -601,7 +620,7 @@ function storefrontSheet(item, autoStart=false) {
         const loan=loanRead(), loanPreview=$("#previewLoan");
         loanPreview.hidden=!loan;
         loanPreview.replaceChildren();
-        if(loan){const facts=[];if(loan.new_customer==="required")facts.push("Новый клиент");const accountLabels={no_active_account:"Нет действующего счёта в банке",no_active_card:"Нет действующей карты банка",never_account:"Ранее не открывали счёт в банке",never_card:"Ранее не оформляли карту банка"};if(accountLabels[loan.account_rule])facts.push(accountLabels[loan.account_rule]);if(item.is_loan&&loan.min_amount)facts.push("Для участия: от "+loan.min_amount.toLocaleString("ru-RU")+" ₽");if(item.is_loan&&loan.min_days)facts.push("Срок участия: от "+loan.min_days+" дн.");for(const fact of facts.slice(0,4)){const el=document.createElement("span");el.textContent=fact;loanPreview.append(el);}if(!facts.length&&(loan.borrower||loan.offer_notes)){const el=document.createElement("small");el.textContent="Есть требования к участию";loanPreview.append(el);}loanPreview.hidden=!loanPreview.children.length;}
+        if(loan){const facts=[];if(loan.new_customer==="required")facts.push("Новый клиент");const accountLabels={no_active_account:"Нет действующего счёта в банке",no_active_card:"Нет действующей карты банка",never_account:"Ранее не открывали счёт в банке",never_card:"Ранее не оформляли карту банка"};if(accountLabels[loan.account_rule])facts.push(accountLabels[loan.account_rule]);if(item.is_loan&&loan.min_amount)facts.push("Заём от "+loan.min_amount.toLocaleString("ru-RU")+" ₽");if(item.is_loan&&loan.min_days)facts.push("Срок займа от "+loan.min_days+(loan.min_days%10===1&&loan.min_days%100!==11?" дня":" дней"));for(const fact of facts.slice(0,4)){const el=document.createElement("span");el.textContent=fact;loanPreview.append(el);}if(!facts.length&&(loan.borrower||loan.offer_notes)){const el=document.createElement("small");el.textContent="Есть требования к заявке";loanPreview.append(el);}loanPreview.hidden=!loanPreview.children.length;}
         $("#previewConditions").textContent=val("publicConditions");
         $("#previewTerms").hidden=true;
         $("#previewRisk").hidden=!/мфо|микрозайм|за[её]м|займ|кредит/i.test(item.category+" "+val("publicTitle"))||/регистрац|рко|расч[её]тн/i.test(item.category);
@@ -652,8 +671,8 @@ function storefrontSheet(item, autoStart=false) {
         reader.onerror=()=>toast("Не удалось прочитать изображение");
         reader.readAsDataURL(file);
       };
-      async function save(published) {
-        if(generating)return;
+      async function save(published,forTracking=false) {
+        if(generating||(trackingBusy&&!forTracking))return false;
         const description = val("publicDescription");
         const public_title = val("publicTitle");
         const provider = val("publicProvider");
@@ -675,13 +694,14 @@ function storefrontSheet(item, autoStart=false) {
         buttons.forEach(b => b.disabled = true);
         try {
           await api("/api/storefront/"+item.id,"PUT",{description, mode, published, public_title, provider, benefits, conditions, show_logo, source_url, client_url, rko_url,...(loan_check?{loan_check}:{}),...(uploadedLogo===null?{}:{public_logo_data:uploadedLogo})});
+          if(forTracking)return true;
           let trackingNote="";
-          if(published&&mode==="direct"&&autoTracking&&val("trackingLanding")){try{await api("/api/storefront/"+item.id+"/tracking","POST",{landing_uuid:val("trackingLanding")});trackingNote=" · статусы RKO подключены";}catch(e){trackingNote=" · статусы RKO пока не подключены";}}
+          if(published&&mode==="direct"&&autoTracking&&val("trackingLanding")){try{await api("/api/storefront/"+item.id+"/tracking","POST",{landing_uuid:val("trackingLanding")});trackingNote=" · статусы RKO подключены";}catch(e){item.published=true;item.mode=mode;item.rko_url=rko_url;item.client_url=client_url;$("#publicSave").textContent="Снять с публикации";$("#publicPublish").textContent="Обновить на сайте";$("#publicAdvanced").open=true;$("#trackingNotice").textContent="Карточка опубликована. Статусы RKO не подключены: "+e.message;$("#trackingNotice").scrollIntoView({block:"nearest"});return true;}}
           if(buttons[0].isConnected && $("#ov").classList.contains("open")) closeSheet();
           toast((published ? "Опубликовано в каталоге" : "Сохранено скрытым")+trackingNote);
           $("#storefrontAdmin")?.click();
-        } catch(e) { toast(e.message); }
-        finally { buttons.forEach(b => b.disabled = false); }
+        } catch(e) { if(forTracking)throw e; toast(e.message);return false; }
+        finally { if(!forTracking)buttons.forEach(b => b.disabled = false); }
       }
       $("#publicConcise").onclick=()=>{
         if(!conciseSuggestion||conciseSnapshot!==copySnapshot()){if(!$("#publicSuggest").disabled)$("#publicSuggest").click();return;}
@@ -706,7 +726,7 @@ function storefrontSheet(item, autoStart=false) {
         }catch(e){if(note.isConnected)note.textContent=e.message;}finally{button.disabled=false;}
       };
       $("#publicSuggest").onclick=async()=>{
-        const button=$("#publicSuggest");if(button.disabled)return;clearTimeout(autoTimer);retryAuto=false;generating=true;button.disabled=true;$("#publicPublish").disabled=true;$("#publicSave").disabled=true;
+        const button=$("#publicSuggest");if(button.disabled||trackingBusy)return;clearTimeout(autoTimer);retryAuto=false;generating=true;button.disabled=true;$("#publicPublish").disabled=true;$("#publicSave").disabled=true;
         conciseSuggestion=null;$("#publicConcise").disabled=true;
         const fieldMap=[["publicTitle","public_title"],["publicProvider","provider"],["publicDescription","description"],["publicConditions","conditions"],["publicSource","source_url"]];
         const snapshot=()=>val("publicRkoUrl").trim();
@@ -753,10 +773,10 @@ function storefrontSheet(item, autoStart=false) {
             }
             if(suggested.auto_client_url!==undefined)$("#publicClientUrl").value=suggested.auto_client_url;
             if(suggested.auto_mode){const modeLabel=suggested.auto_mode==="direct"?"По ссылке":"Через менеджера";document.querySelector('[data-group="publicMode"] [data-pk="'+modeLabel+'"]')?.click();}
-            if($("#trackingLanding")&&suggested.auto_landing_uuid!==undefined)$("#trackingLanding").value=suggested.auto_landing_uuid;
+            if($("#trackingLanding")&&suggested.auto_landing_uuid)$("#trackingLanding").value=suggested.auto_landing_uuid;
             autoTracking=suggested.auto_tracking_available===true;
             const missing=suggested.auto_missing||[];
-            const status=autoTracking?"Автоматические статусы RKO доступны.": "Статусы партнёрки пока не подтверждены; переходы будут записываться в CRM.";
+            const status=autoTracking?"Лендинг поддерживает статусы RKO. Подключение проверяется отдельно.": "Статусы партнёрки пока не подтверждены; переходы будут записываться в CRM.";
             $("#autoSummary").textContent=(missing.length?"Что не подтверждено источниками:\n• "+missing.join("\n• "):"Основные данные получены. Проверьте готовую карточку.")+"\n"+status;
             applyAutoLogo(suggested.suggested_logo_data);
             updatePreview();

@@ -96,6 +96,20 @@ async def click(request):
         raise web.HTTPNotFound()
     return web.json_response({"url":url},headers={"Cache-Control":"no-store"})
 
+async def configuration_state(owner, oid, card, url):
+    """Owner-only status projection; never return postback secrets or private URLs."""
+    async with db.Session() as session:
+        cfg=(await session.execute(text("""SELECT landing_uuid,postback_uuid,base_url,rko_uuid
+            FROM storefront_tracking_settings WHERE owner_id=:owner AND offer_id=:oid"""),
+            dict(owner=owner,oid=oid))).mappings().one_or_none()
+    if not cfg:
+        return {"status":"not_connected","landing_uuid":""}
+    state="pending"
+    if cfg["postback_uuid"]:
+        state="connected" if card.get("mode")=="direct" and cfg["base_url"]==url and cfg["rko_uuid"]==card.get("rko_uuid") else "changed"
+    return {"status":state,"landing_uuid":cfg["landing_uuid"]}
+
+
 async def configure(request):
     """Owner explicitly enables one postback for one verified landing."""
     from .storefront import effective_client_link
@@ -112,12 +126,14 @@ async def configure(request):
     async with db.Session() as session:
         offer=await session.scalar(select(OfferTemplate).where(OfferTemplate.id==oid,OfferTemplate.owner_id==owner,OfferTemplate.active.is_(True)))
         card=(await session.execute(text("SELECT * FROM storefront_offers WHERE owner_id=:owner AND offer_id=:oid"),params)).mappings().one_or_none()
-        cfg=(await session.execute(text("SELECT landing_uuid,postback_uuid FROM storefront_tracking_settings WHERE owner_id=:owner AND offer_id=:oid"),params)).mappings().one_or_none()
+        cfg=(await session.execute(text("SELECT landing_uuid,postback_uuid,base_url,rko_uuid FROM storefront_tracking_settings WHERE owner_id=:owner AND offer_id=:oid"),params)).mappings().one_or_none()
     if not offer or not card or offer.platform!="RKO Group" or card["mode"]!="direct" or not card["rko_uuid"]:
         raise web.HTTPBadRequest(text="Сначала сохраните карточку RKO с прямой ссылкой и UUID оффера")
     url=effective_client_link(offer,card)
+    if not url:
+        raise web.HTTPBadRequest(text="Сначала сохраните действительную прямую реферальную ссылку для клиента")
     if cfg:
-        if cfg["landing_uuid"]==landing and cfg["postback_uuid"]:
+        if cfg["landing_uuid"]==landing and cfg["postback_uuid"] and cfg["base_url"]==url and cfg["rko_uuid"]==card["rko_uuid"]:
             return web.json_response({"enabled":True,"already":True})
         raise web.HTTPConflict(text="Для этого оффера уже есть настройка или незавершённое подключение. Не создаём дубликат постбэка.")
     base=settings.webapp_base
@@ -155,6 +171,14 @@ async def configure(request):
     async with db.engine.begin() as conn:
         await conn.execute(text("UPDATE storefront_tracking_settings SET postback_uuid=:uuid WHERE owner_id=:owner AND offer_id=:oid"),dict(params,uuid=ident))
     return web.json_response({"enabled":True})
+
+async def configure_route(request):
+    """Expose the owner-safe diagnostic in the JSON protocol the editor uses."""
+    try:
+        return await configure(request)
+    except web.HTTPException as exc:
+        return web.json_response({"error":exc.text or exc.reason},status=exc.status)
+
 
 async def postback(request):
     if request.content_length is None or request.content_length>4096:
