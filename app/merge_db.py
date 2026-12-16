@@ -101,6 +101,7 @@ def merge(source_path: str, target_path: str) -> dict:
                 "client_url": "TEXT NOT NULL DEFAULT ''",
                 "rko_uuid": "TEXT NOT NULL DEFAULT ''",
                 "public_logo_data": "TEXT NOT NULL DEFAULT ''",
+                "loan_check_json": "TEXT NOT NULL DEFAULT '{}'",
             }
             existing = set(columns(dst, "storefront_offers"))
             for name, definition in public_columns.items():
@@ -116,12 +117,12 @@ def merge(source_path: str, target_path: str) -> dict:
                     continue
                 values = [card["owner_id"], new_offer, card["description"], card["mode"]]
                 defaults = {"public_title": "", "provider": "", "benefits_json": "[]", "conditions": "", "show_logo": 0,
-                            "source_url":"", "source_checked":"", "client_url":"", "rko_uuid":"", "public_logo_data":""}
+                            "source_url":"", "source_checked":"", "client_url":"", "rko_uuid":"", "public_logo_data":"", "loan_check_json":"{}"}
                 values += [card[name] if name in card.keys() and card[name] is not None else default
                            for name, default in defaults.items()]
                 cur = dst.execute("""INSERT OR IGNORE INTO storefront_offers
-                    (owner_id, offer_id, description, mode, published, public_title, provider, benefits_json, conditions, show_logo, source_url, source_checked, client_url, rko_uuid, public_logo_data)
-                    VALUES (?,?,?,?,0,?,?,?,?,?,?,?,?,?,?)""", values)
+                    (owner_id, offer_id, description, mode, published, public_title, provider, benefits_json, conditions, show_logo, source_url, source_checked, client_url, rko_uuid, public_logo_data, loan_check_json)
+                    VALUES (?,?,?,?,0,?,?,?,?,?,?,?,?,?,?,?)""", values)
                 stats["storefront_cards_added"] += cur.rowcount
 
         lead_map = {}
