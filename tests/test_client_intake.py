@@ -1,7 +1,10 @@
+import asyncio
 import json
 import unittest
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
+from aiogram.exceptions import TelegramNetworkError
+from aiogram.methods import GetMe
 
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from app import client_bot, storefront
@@ -24,6 +27,32 @@ class ClientIntakeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await client_bot.resolve_manager_username(owner, 101), "")
         with self.assertRaises(ValueError):
             await client_bot.resolve_manager_username(owner, 101, "https://example.test")
+
+    async def test_client_bot_recovers_transient_startup_failure(self):
+        failed=SimpleNamespace(get_me=AsyncMock(side_effect=TelegramNetworkError(GetMe(),"temporary")),session=SimpleNamespace(close=AsyncMock()))
+        healthy=SimpleNamespace(get_me=AsyncMock(return_value=SimpleNamespace(username=client_bot.BOT_USERNAME)),
+            get_webhook_info=AsyncMock(return_value=SimpleNamespace(url="")),session=SimpleNamespace(close=AsyncMock()))
+        async def polling(*args,**kwargs):
+            self.assertTrue(client_bot.is_ready())
+            raise asyncio.CancelledError()
+        dispatcher=MagicMock()
+        dispatcher.start_polling=AsyncMock(side_effect=polling)
+        with patch.object(client_bot.settings,"client_bot_token","synthetic-client"),patch.object(client_bot.settings,"bot_token","synthetic-owner"),patch.object(client_bot.settings,"owner_telegram_id",101),patch.object(client_bot.settings,"manager_username","manager_test"),patch.object(client_bot,"Bot",side_effect=[failed,healthy]),patch.object(client_bot,"Dispatcher",return_value=dispatcher),patch.object(client_bot.asyncio,"sleep",AsyncMock()) as sleep:
+            with self.assertRaises(asyncio.CancelledError):
+                await client_bot.run_client_bot(SimpleNamespace())
+            sleep.assert_awaited_once_with(2)
+        failed.session.close.assert_awaited_once()
+        healthy.session.close.assert_awaited_once()
+        dispatcher.include_router.assert_called_once()
+        self.assertFalse(client_bot.is_ready())
+
+    async def test_client_bot_never_retries_unexpected_identity(self):
+        wrong=SimpleNamespace(get_me=AsyncMock(return_value=SimpleNamespace(username="unexpected_bot")),session=SimpleNamespace(close=AsyncMock()))
+        with patch.object(client_bot.settings,"client_bot_token","synthetic-client"),patch.object(client_bot.settings,"bot_token","synthetic-owner"),patch.object(client_bot.settings,"owner_telegram_id",101),patch.object(client_bot.settings,"manager_username","manager_test"),patch.object(client_bot,"Bot",return_value=wrong),patch.object(client_bot.asyncio,"sleep",AsyncMock()) as sleep:
+            await client_bot.run_client_bot(SimpleNamespace())
+            sleep.assert_not_awaited()
+        wrong.session.close.assert_awaited_once()
+        self.assertFalse(client_bot.is_ready())
 
     async def test_storefront_links_exact_published_offer(self):
         offer = SimpleNamespace(id=12, name="Test offer", lead_type="РКО", referral_url="", active=True)

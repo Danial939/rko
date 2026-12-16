@@ -10,6 +10,7 @@ from urllib.parse import quote
 
 from aiogram import Bot, Dispatcher, Router, F
 from aiogram.filters import CommandStart
+from aiogram.exceptions import TelegramNetworkError, TelegramServerError, TelegramRetryAfter, TelegramConflictError
 from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton
 from sqlalchemy import text, select
 from .models import Lead, OfferTemplate
@@ -23,6 +24,7 @@ log = logging.getLogger(__name__)
 BOT_USERNAME = "clientrkobot"
 PRODUCTS = {"card": "Дебетовая карта", "creditcard": "Кредитная карта", "rko": "РКО", "business": "Регистрация бизнеса", "loan": "Заём", "other": "Другой продукт"}
 _ready = False
+TRANSIENT_TELEGRAM = (TelegramNetworkError, TelegramServerError, TelegramRetryAfter, TelegramConflictError)
 
 
 def is_ready():
@@ -343,6 +345,8 @@ async def resolve_manager_username(owner_bot, owner_id, configured=""):
         return username
     try:
         chat = await owner_bot.get_chat(owner_id)
+    except TRANSIENT_TELEGRAM:
+        raise
     except Exception as exc:
         log.warning("Manager contact lookup failed: %s", type(exc).__name__)
         return ""
@@ -363,36 +367,52 @@ async def run_client_bot(owner_bot):
     if settings.client_bot_token == settings.bot_token:
         log.error("Client bot disabled: tokens must differ")
         return
-    try:
-        manager_username = await resolve_manager_username(owner_bot, settings.owner_telegram_id, settings.manager_username)
-    except ValueError:
-        log.error("Client bot disabled: invalid manager username")
-        return
-    if not manager_username:
-        log.warning("Client bot disabled: owner's private chat has no verified public username")
-        return
-    client = None
-    try:
-        client = Bot(settings.client_bot_token)
-        identity = await client.get_me()
-        if (identity.username or "").lower() != BOT_USERNAME:
-            log.error("Client bot disabled: unexpected bot identity")
+    dispatcher = None
+    delay = 2
+    while True:
+        client = None
+        retry_delay = delay
+        try:
+            manager_username = await resolve_manager_username(owner_bot, settings.owner_telegram_id, settings.manager_username)
+            if not manager_username:
+                log.warning("Client bot disabled: owner's private chat has no verified public username")
+                return
+            client = Bot(settings.client_bot_token)
+            identity = await client.get_me()
+            if (identity.username or "").lower() != BOT_USERNAME:
+                log.error("Client bot disabled: unexpected bot identity")
+                return
+            if (await client.get_webhook_info()).url:
+                log.error("Client bot disabled: an existing webhook is configured")
+                return
+            if dispatcher is None:
+                dispatcher = Dispatcher(owner_bot=owner_bot, owner_id=settings.owner_telegram_id,
+                                        manager_username=manager_username)
+                dispatcher.include_router(router)
+            else:
+                dispatcher["manager_username"] = manager_username
+            _ready = True
+            log.info("Client intake ready: @%s", BOT_USERNAME)
+            await dispatcher.start_polling(client, handle_signals=False, handle_as_tasks=False, close_bot_session=False)
+            log.warning("Client polling ended; reconnecting")
+        except asyncio.CancelledError:
+            raise
+        except TRANSIENT_TELEGRAM as exc:
+            # Retry a temporary Telegram failure, including startup getMe.
+            # Do not log the exception message or any tokens.
+            if isinstance(exc, TelegramRetryAfter):
+                retry_delay = max(retry_delay, float(exc.retry_after))
+            log.warning("Client bot temporarily unavailable: %s; retrying", type(exc).__name__)
+        except Exception as exc:
+            # Permanent configuration/identity/permission failures must not retry blindly.
+            log.error("Client bot stopped: %s", type(exc).__name__)
             return
-        if (await client.get_webhook_info()).url:
-            log.error("Client bot disabled: an existing webhook is configured")
-            return
-        dispatcher = Dispatcher(owner_bot=owner_bot, owner_id=settings.owner_telegram_id,
-                                manager_username=manager_username)
-        dispatcher.include_router(router)
-        _ready = True
-        log.info("Client intake ready: @%s", BOT_USERNAME)
-        await dispatcher.start_polling(client, handle_signals=False, handle_as_tasks=False, close_bot_session=False)
-    except asyncio.CancelledError:
-        raise
-    except Exception as exc:
-        # Never log credentials from Telegram or HTTP exceptions.
-        log.error("Client bot stopped: %s", type(exc).__name__)
-    finally:
-        _ready = False
-        if client:
-            await client.session.close()
+        finally:
+            _ready = False
+            if client:
+                try:
+                    await client.session.close()
+                except Exception as exc:
+                    log.warning("Client bot session cleanup failed: %s", type(exc).__name__)
+        await asyncio.sleep(retry_delay)
+        delay = min(delay * 2, 60)
