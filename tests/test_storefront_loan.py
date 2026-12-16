@@ -27,6 +27,8 @@ class LoanEligibilityTests(unittest.TestCase):
         self.assertEqual(loan.suggest(crm_action="Новый клиент. Отсутствие действующей карты.",loan=False)["account_rule"],"no_active_card")
         self.assertEqual(loan.suggest(crm_action="Новый клиент.",loan=False)["account_rule"],"")
         self.assertEqual(loan.suggest(crm_action="Не имел карты последние 90 дней",loan=False)["account_rule"],"")
+        self.assertIn("90 дней",loan.suggest(crm_action="Не имел карты последние 90 дней",loan=False)["offer_notes"])
+        self.assertIn("первая покупка",loan.suggest(crm_action="Первая покупка по карте",loan=False)["offer_notes"])
         self.assertEqual(loan.suggest(crm_action="Вознаграждение от 3000 рублей",loan=False)["min_amount"],0)
 
     def test_public_review_boundary(self):
