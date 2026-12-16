@@ -4,7 +4,7 @@ import base64
 import binascii
 import json
 import logging
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, unquote
 from pathlib import Path
 from aiohttp import web
 from sqlalchemy import text
@@ -86,7 +86,12 @@ def client_link(value):
         return ""
     if not safe_url(value):
         return ""
-    u = urlsplit(value)
+    try:
+        u = urlsplit(value)
+        if u.port not in (None,443):
+            return ""
+    except ValueError:
+        return ""
     host = u.hostname.lower().rstrip(".")
     if "." not in host or host.endswith((".local", ".internal")):
         return ""
@@ -96,7 +101,7 @@ def client_link(value):
             return ""
     except ValueError:
         pass
-    if host in ("rko-group.ru", "www.rko-group.ru") and u.path.lower().startswith(("/lk", "/api", "/spec")):
+    if host in ("rko-group.ru", "www.rko-group.ru") and unquote(u.path).lower().startswith(("/lk", "/api", "/spec")):
         return ""
     return value
 
@@ -270,7 +275,7 @@ def sourced_suggestion(offer, item=None):
 
 async def suggest_card(request):
     from .rko_group import offer_detail, scan_catalog, CatalogError
-    from .storefront_sources import match_catalog, rko_offer_uuid, rko_evidence, rko_candidate, find_web_sources
+    from .storefront_sources import match_catalog, rko_offer_uuid, rko_evidence, rko_candidate, rko_benefit_candidates, find_web_sources
     owner = request["uid"]
     oid = int(request.match_info["id"])
     offer = await db.get_offer(owner, oid)
@@ -322,6 +327,10 @@ async def suggest_card(request):
             if candidate:
                 result["description"] = candidate
                 result["notice"] += " Краткое описание RKO подготовлено для ручной проверки, не опубликовано."
+            benefits = rko_benefit_candidates(evidence)
+            if benefits:
+                result["benefits"] = benefits
+                result["notice"] += " Преимущества выделены из соответствующего блока RKO; сверьте их с условиями продукта."
             result["web_sources"], result["web_status"] = await find_web_sources(evidence["title"],result["provider"])
     if notice:
         result["notice"] = notice + result["notice"]
@@ -461,7 +470,7 @@ async def admin_save(request):
     if not isinstance(raw_rko_url,str) or (raw_rko_url and not rko_offer_uuid(raw_rko_url)):
         return web.json_response({"error":"Некорректная ссылка на оффер RKO Group"},status=400)
     rko_uuid = rko_offer_uuid(raw_rko_url)
-    client_url = raw_client_url
+    client_url = raw_client_url if raw_client_url != getattr(offer,"referral_url","") else ""
     if rko_uuid:
         mappings = (await mapped_rko_uuids(owner)).get(oid, [])
         if len(mappings)>1 or (mappings and rko_uuid not in mappings):
@@ -493,7 +502,7 @@ async def admin_save(request):
         return web.json_response({"error": "Клиентский бот пока не запущен"}, status=400)
     if published and (not description.strip() or (mode == "direct" and not effective_client_link(offer, {"client_url":client_url}))):
         return web.json_response({"error": "Для публикации нужны описание и действительная HTTPS-ссылка"}, status=400)
-    if published and (offer.platform == "RKO Group" or rko_uuid):
+    if published and (getattr(offer,"platform","") == "RKO Group" or rko_uuid):
         from .rko_group import offer_detail, CatalogError
         mappings = (await mapped_rko_uuids(owner)).get(oid, [])
         if len(mappings) > 1:
