@@ -55,6 +55,7 @@ def main():
                     return
                 values = {"/api/client-requests":{"ready":True,"items":[request_item]}, "/api/leads":[], "/api/notes":[], "/api/offers":OFFERS,
                           "/api/storefront":cards, "/api/storefront/analytics":ANALYTICS,
+                          "/api/storefront/from-link":{"id":1,"rko_url":"https://rko-group.ru/lk/offer/42257f58-a38d-4219-9bd6-efc8bee5e80a"},
                           "/api/storefront/1/preview-logo":{"suggested":True,"data":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR1sAAAAASUVORK5CYII="},
                           "/api/rko/drafts":[], "/api/storefront/1/suggest":{"public_title":"Расчётный счёт","description":"Описание из RKO","benefits":["Подача заявки онлайн"],"notice":"Проверьте условия","recommended_mode":"assisted","rko_url":"https://rko-group.ru/lk/offer/42257f58-a38d-4219-9bd6-efc8bee5e80a","rko_title":"Тестовый оффер 1","rko_evidence":{"short_description":"Описание из RKO","description":"Преимущества"},"web_status":"not_configured","customer_copy":{"description":"Короткое описание","benefits":["Заявка онлайн"],"conditions":"Проверьте тариф"}}}
                 route.fulfill(status=200 if path in values else 404,content_type="application/json",
@@ -105,6 +106,8 @@ def main():
                 expect(page.locator("#publicLogoStatus")).to_contain_text("Логотип найден автоматически")
                 expect(page.locator("#publicLogo")).to_be_checked()
                 expect(page.locator("#previewIcon img")).to_have_count(1)
+                expect(page.locator("#publicClientUrl")).to_be_hidden()
+                page.locator("#publicAdvanced summary").first.click()
                 expect(page.locator("#publicClientUrl")).to_be_visible()
                 expect(page.locator("#previewAction")).to_contain_text("Обсудить с менеджером")
                 page.locator("#publicClientUrl").fill("https://example.test/initial")
@@ -115,14 +118,9 @@ def main():
                 expect(page.locator("#publicClientUrl")).to_be_visible()
 
                 page.locator("#publicRkoUrl").fill("https://rko-group.ru/lk/offer/42257f58-a38d-4219-9bd6-efc8bee5e80a")
-                expect(page.locator("#publicConcise")).to_be_enabled()
-                page.locator("#publicConcise").click()
-                expect(page.locator("#publicSuggestNotice")).to_contain_text("Сначала нажмите")
-                page.locator("#publicSuggest").click()
-                expect(page.locator("#publicDescription")).to_have_value("Описание из RKO")
-                expect(page.locator("#previewBenefits")).to_contain_text("Подача заявки онлайн")
+                expect(page.locator("#publicSuggestNotice")).to_contain_text("Карточка подготовлена автоматически")
                 expect(page.locator("#publicSourceEvidence")).to_contain_text("Данные RKO")
-                page.locator("#publicConcise").click()
+                expect(page.locator("#publicDescription")).to_have_value("Короткое описание")
                 expect(page.locator("#previewDescription")).to_have_text("Короткое описание")
                 expect(page.locator("#previewBenefits")).to_contain_text("Заявка онлайн")
                 expect(page.locator("#publicConditions")).to_have_value("Проверьте тариф")
@@ -153,6 +151,13 @@ def main():
                 expect(page.get_by_role("dialog")).to_be_hidden()
                 expect(edit).to_be_focused()
                 assert not page.locator("#view").evaluate("(el)=>el.inert")
+            page.locator("#quickRkoUrl").fill("https://rko-group.ru/lk/offer/42257f58-a38d-4219-9bd6-efc8bee5e80a")
+            expect(page.locator("#previewDescription")).to_have_text("Короткое описание")
+            expect(page.locator("#publicAdvanced")).not_to_have_attribute("open","")
+            expect(page.locator("#publicClientUrl")).to_be_hidden()
+            assert "/api/storefront/from-link" in calls
+            page.keyboard.press("Escape")
+            expect(page.get_by_role("dialog")).to_be_hidden()
             if width in (390,1440):
                 directory=ROOT/"browser-checks"
                 directory.mkdir(exist_ok=True)
