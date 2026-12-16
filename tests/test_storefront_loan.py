@@ -1,0 +1,28 @@
+import unittest
+from app import storefront_loan as loan
+
+class LoanEligibilityTests(unittest.TestCase):
+    def test_extract_explicit_minima(self):
+        item={"user_rate":{"actions":[{"rate":98765,"target_action":{"title":"Новый клиент. Займ от 3 000 рублей. Срок займа от 7 дней."}}]}}
+        result=loan.suggest(item,"")
+        self.assertEqual((result["new_customer"],result["min_amount"],result["min_days"]),("required",3000,7))
+        self.assertFalse(result["reviewed"])
+        self.assertNotIn("98765",str(result))
+
+    def test_no_guesses_or_hold_period(self):
+        result=loan.suggest(crm_action="Выданный займ. Вознаграждение от 3000 рублей. Холд 7 дней.")
+        self.assertEqual(result,loan.EMPTY)
+        self.assertEqual(loan.suggest(crm_action="Новый клиент; займ от 3000 руб; займ от 5000 руб")["min_amount"],0)
+
+    def test_public_review_boundary(self):
+        value=loan.suggest(crm_action="Новый клиент. Займ от 3000 рублей.")
+        import json
+        self.assertEqual(loan.public({"loan_check_json":json.dumps(value)})["min_amount"],0)
+        value["reviewed"]=True
+        public=loan.public({"loan_check_json":json.dumps(value)})
+        self.assertEqual(public["min_amount"],3000)
+        self.assertNotIn("reviewed",public)
+        with self.assertRaises(ValueError):
+            loan.validate({"min_amount":True})
+        with self.assertRaises(ValueError):
+            loan.validate({"reward":100})
