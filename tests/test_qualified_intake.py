@@ -48,7 +48,7 @@ class QualityTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(ai.ai_gateway,"configured",return_value=True),patch.object(ai.ai_gateway,"request_json",AsyncMock(side_effect=fake)):
             copy,status=await ai.enhance(base,facts)
         self.assertEqual(status,"used")
-        self.assertEqual(len(copy["benefits"]),1)
+        self.assertEqual(len(copy["benefits"]),2)
         self.assertIn("5%",copy["benefits"][0])
         self.assertIn("кешб",copy["description"].casefold())
         self.assertIn("Проверьте тариф",copy["conditions"])

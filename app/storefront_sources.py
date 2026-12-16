@@ -216,13 +216,13 @@ class PlainText(HTMLParser):
     def handle_starttag(self, tag, attrs):
         if tag in ("script", "style", "template"):
             self.skip += 1
-        elif tag in ("p","br","li","div","h1","h2","h3"):
+        elif tag in ("p","br","li","div","h1","h2","h3","h4","h5","h6","ul","ol","tr","td","th","section","article"):
             self.parts.append("\n")
 
     def handle_endtag(self, tag):
         if tag in ("script", "style", "template"):
             self.skip = max(0,self.skip-1)
-        elif tag in ("p","li","div","h1","h2","h3"):
+        elif tag in ("p","li","div","h1","h2","h3","h4","h5","h6","ul","ol","tr","td","th","section","article"):
             self.parts.append("\n")
 
     def handle_data(self, data):
@@ -235,17 +235,21 @@ def plain(value, limit=4000):
         return ""
     p = PlainText()
     try:
-        p.feed(value[:20000])
+        p.feed(value[:max(20000, min(limit*4, 800000))])
     except ValueError:
         return ""
     return "\n".join(" ".join(line.split()) for line in "".join(p.parts).splitlines() if line.strip())[:limit]
 
 
 def rko_evidence(item):
-    """Only content fields of the official detail response; never compensation or target actions."""
+    """Read the whole bounded product description, including late product sections.
+
+    This is OWNER-only evidence. It may contain private partner instructions;
+    it must never be directly passed to the public-card model or public API.
+    """
     return {"title":plain(item.get("title"),160),
-            "short_description":plain(item.get("short_description"),1200),
-            "description":plain(item.get("description"),4000)}
+            "short_description":plain(item.get("short_description"),12000),
+            "description":plain(item.get("description"),120000)}
 
 
 INTERNAL = re.compile(r"вознагражден|выплат[аы]|партн[её]р|целев[а-я]+ действ|арбитраж|трафик|лид[а-я]*\b|ставк[аи] за|конверси|холд|оплат[аы] за|кабинет|запрещ|разреш[её]н|сверк|срез|провер[коч]+[аи] лида|гарантир|без отказ|одобрим всем|https?://|@\w|паспорт[а-я]*\s*[:№]|\d{5,}",re.I)

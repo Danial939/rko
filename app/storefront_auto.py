@@ -211,9 +211,13 @@ async def prepare(result,item,offer,saved,public_ai_facts=None):
     from .storefront import effective_client_link
     from .storefront_loan import is_loan, participation, participation_conflict, stored
     loan=is_loan(offer.lead_type,offer.name)
-    result["customer_copy"]=enrich_copy(result,item,product_context(offer,item))
-    from .storefront_ai import enhance, rko_product_facts
+    context=product_context(offer,item)
+    result["customer_copy"]=enrich_copy(result,item,context)
+    from .storefront_ai import enhance, rko_product_facts, INTERNAL_TITLE
     local_facts=rko_product_facts(result.get("rko_evidence")) if item else []
+    result["customer_copy"]["_product_context"]=context
+    result["customer_copy"]["description"]=INTERNAL_TITLE.sub("",result["customer_copy"].get("description","")).strip()
+    result["product_evidence_count"]=len(local_facts)
     import asyncio
     raw_check=eligibility(result,item,loan)
     if loan:
@@ -243,7 +247,7 @@ async def prepare(result,item,offer,saved,public_ai_facts=None):
     if loan and participation_conflict(raw_check): missing.append("точный срок оффера несовместим с условиями участия от 5 дней")
     if loan and not raw_check["min_amount"]: missing.append("сумма по ЦД не подтверждена; действует наше условие участия от 5 000 ₽")
     if loan and not raw_check["min_days"]: missing.append("срок по ЦД не подтверждён; действует наше условие участия от 5 дней")
-    if not result["customer_copy"].get("benefits"): missing.append("существенные преимущества не подтверждены; стандартные функции не выдаются за выгоду")
+    if not result["customer_copy"].get("benefits"): missing.append("существенные преимущества не извлечены из доступного текста; стандартные функции не выдаются за выгоду")
     if not url: missing.append("прямая партнёрская ссылка не найдена; доступно обращение через менеджера")
     result["auto_missing"]=missing
     return result
