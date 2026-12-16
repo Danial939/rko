@@ -364,6 +364,8 @@ async def suggest_card(request):
     result["customer_copy"] = concise_card_copy(result, offer.lead_type)
     if storefront_loan.is_loan(offer.lead_type,offer.name):
         result["loan_suggestion"] = storefront_loan.suggest(item,getattr(offer,"target_action",""))
+        if result.get("source_url")=="https://boostra.ru/" and result.get("provider")=="Boostra":
+            result["loan_suggestion"]["borrower"] = "Возраст от 18 лет, паспорт РФ, телефон и именная банковская карта."
     if include_logo and not card_logo(offer,saved):
         from .storefront_logos import suggest_logo
         from .storefront_sources import advertiser_name
@@ -537,6 +539,8 @@ async def admin_save(request):
         from .storefront_sources import PROFILES, CHECKED
         if any(source_url == p["source_url"] and description.strip() == p["description"] and all(fields[k] == p[k] for k in ("public_title","provider","benefits","conditions")) for p in PROFILES):
             source_checked = CHECKED
+    if published and storefront_loan.is_loan(offer.lead_type,offer.name) and not loan_check["reviewed"]:
+        return web.json_response({"error":"Сверьте требования МФО и отметьте проверку"},status=400)
     if published and not fields["public_title"]:
         return web.json_response({"error": "Для публикации нужно отдельное название для клиента"}, status=400)
     if published and not source_url and not rko_uuid:
