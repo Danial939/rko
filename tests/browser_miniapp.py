@@ -8,7 +8,7 @@ HTML = (ROOT / "app/miniapp/index.html").read_text(encoding="utf-8")
 ORIGIN = "https://miniapp.test"
 OFFERS = [dict(id=i, name=f"Тестовый оффер {i}", lead_type="РКО", platform="RKO Group", active=True,
                requires=[], logo="", partner_reward=1000, client_payout=0) for i in range(1, 25)]
-CARDS = [dict(id=o["id"], name=o["name"], category="РКО", mode="assisted", description="Тест",
+CARDS = [dict(id=o["id"], name=o["name"], platform="RKO Group", category="РКО", mode="assisted", description="Тест",
               published=False, has_card=True, direct_available=False, assisted_available=True,
               logo_available=False, benefits=[], conditions="") for o in OFFERS]
 ANALYTICS = {"sources":[dict(source=s, views=1, clicks=0, requests=0) for s in ("threads","tiktok","instagram","telegram","vk","direct")]}
