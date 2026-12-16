@@ -22,6 +22,13 @@ class LoanEligibilityTests(unittest.TestCase):
         self.assertEqual(exact["offer_notes"],"Срок по предложению: 7 дн.")
         self.assertEqual(loan.suggest(crm_action="Новый клиент; повторный клиент")["new_customer"],"unknown")
 
+    def test_bank_eligibility_is_not_guessed(self):
+        self.assertEqual(loan.suggest(crm_action="Новый клиент. Нет действующего счета в банке.",loan=False)["account_rule"],"no_active_account")
+        self.assertEqual(loan.suggest(crm_action="Новый клиент. Отсутствие действующей карты.",loan=False)["account_rule"],"no_active_card")
+        self.assertEqual(loan.suggest(crm_action="Новый клиент.",loan=False)["account_rule"],"")
+        self.assertEqual(loan.suggest(crm_action="Не имел карты последние 90 дней",loan=False)["account_rule"],"")
+        self.assertEqual(loan.suggest(crm_action="Вознаграждение от 3000 рублей",loan=False)["min_amount"],0)
+
     def test_public_review_boundary(self):
         value=loan.suggest(crm_action="Новый клиент. Займ от 3000 рублей.")
         import json
