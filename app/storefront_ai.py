@@ -140,7 +140,7 @@ def rko_product_facts(evidence):
 def make_candidates(facts,local_facts=()):
     result=[]
     seen=set()
-    for raw,source in [(x,"public") for x in facts]+[(x,"rko") for x in local_facts]:
+    for raw,source in [(x,"rko") for x in local_facts]+[(x,"public") for x in facts]:
         fact=public_line(raw)
         if not fact or fact.casefold() in seen:
             continue
@@ -155,15 +155,19 @@ def make_candidates(facts,local_facts=()):
             continue
         # A compact quote retains its qualifiers and exact numbers. Longer
         # passages may only use a neutral predefined label plus the full fact.
-        label=clean(fact).rstrip(".") if len(fact)<=140 else (matched[0][2] if matched else "")
+        # Keep numeric claims compact enough that the card does not hide a
+        # material qualifier behind its line clamp. Put long detail in the dialog.
+        label=clean(fact).rstrip(".") if len(fact)<=88 else (matched[0][2] if matched else "")
         if not label or len(label)<8:
             continue
         # Avoid letting a generic label claim a different feature (e.g. free
         # service vs free issuance). Long facts are excluded rather than guessed.
-        if len(fact)>140:
-            if not matched or matched[0][0] not in ("cashback","grace","delivery","registration","account","online"):
+        if len(fact)>88:
+            if not matched or matched[0][0] not in ("cashback","free_service","free_issue","grace","delivery","registration","account","online","transfer","discount","business","loan_card"):
                 continue
         kind=matched[0][0] if matched else ("other" if other else "description")
+        if kind=="service_fee" and not re.search(r"бесплат|без\s+комисси|0\s*(?:₽|руб)|скидк|сниж",fact,re.I):
+            continue
         if kind=="loan_card" and not re.search(r"после\s+одобрен|при\s+одобрен",label,re.I):
             label=(label+" после одобрения") if len(label)+18<=140 else "Получение средств после одобрения"
         if kind=="free_service" and not QUALIFIER.search(label):
