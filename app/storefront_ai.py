@@ -20,6 +20,8 @@ QUALIFIER = re.compile(r"\d|[%₽$€]|\b(?:если|при|только|кро�
 # Ordered by usefulness, not by convenience of application.
 FEATURES = (
     ("account_open",r"бесплатн\w*\s+(?:открыти|открыть|открыва)|(?:открыти|открыть|открыва).{0,55}(?:бесплатн|(?<![\d.,])0\s*(?:руб|₽))","Бесплатное открытие счёта"),
+    ("cash_management",r"зарплатн\w+\s+проект|массов\w+\s+платеж|платеж\w+\s+по\s+реестр|валютн\w+\s+контрол|провер\w+\s+контрагент","Сервисы для расчётов бизнеса"),
+    ("tax",r"налог\w*.{0,60}(?:рассчита|расч[её]т|автомат|календар)|(?:рассчита|расч[её]т|автомат|календар).{0,60}налог","Сервис расчёта налогов"),
     ("accounting",r"бухгалтер\w*","Бухгалтерский сервис"),
     ("acquiring",r"эквайринг|при[её]м\s+платежей","Эквайринг и приём платежей"),
     ("trial",r"бесплатн\w+\s+(?:пробн|тестов)\w*\s+период|пробн\w+\s+период.{0,70}бесплат","Бесплатный пробный период по условиям тарифа"),
@@ -29,12 +31,14 @@ FEATURES = (
     ("cashback",r"к[еэ]шб[еэ]к|возврат\s+части\s+(?:сумм|покуп)","Кешбэк по условиям программы"),
     ("free_service",r"(?:бесплатн|(?<![\d.,])0\s*₽|(?<![\d.,])0\s*руб).{0,65}обслужив|обслужив.{0,65}(?:бесплатн|(?<![\d.,])0\s*₽|(?<![\d.,])0\s*руб)","Бесплатное обслуживание по условиям тарифа"),
     ("free_issue",r"(?:бесплатн|(?<![\d.,])0\s*₽|(?<![\d.,])0\s*руб).{0,65}выпуск|выпуск.{0,65}(?:бесплатн|(?<![\d.,])0\s*₽|(?<![\d.,])0\s*руб)","Бесплатный выпуск по условиям тарифа"),
+    ("installments",r"рассрочк\w*.{0,70}(?:без\s+переплат|без\s+процент|бесплат|до\s+\d+\s+месяц)|(?:без\s+переплат|без\s+процент).{0,70}рассрочк","Рассрочка по условиям продукта"),
     ("discount",r"скидк\w+\s+(?:до|на|при|за|в)|экономия\s+на\s+","Скидки по условиям программы"),
     ("deposit",r"накопительн\w+\s+сч[её]т|срочн\w+\s+депозит|вклад\w*","Накопительные продукты по отдельным условиям"),
     ("balance",r"процент\w*\s+на\s+остаток|доход\s+на\s+остаток","Доход на остаток по условиям тарифа"),
     ("grace",r"льготн\w+\s+период|беспроцентн\w+\s+период","Льготный период по условиям договора"),
     ("transfer",r"(?:перевод|платеж).{0,65}(?:бесплат|без комисс|0\s*₽)|(?:бесплат|без комисс).{0,65}(?:перевод|платеж)","Переводы или платежи без комиссии по условиям тарифа"),
     ("withdrawal",r"(?:снят|сним|выдач).{0,60}наличн","Снятие наличных по условиям тарифа"),
+    ("fee_saving",r"(?:без\s+(?:комисси|абонентской\s+платы|платы\s+за)|бесплатн\w+).{0,70}(?:пополнен|снят|обмен|уведомлен|смс|страхован|подключен|электронн|подпис)|(?:пополнен|снят|обмен|уведомлен|смс|страхован|подключен|электронн|подпис).{0,70}(?:без\s+(?:комисси|абонентской\s+платы)|бесплатн)","Экономия на дополнительных услугах"),
     ("bonus",r"бонус\w*\s+(?:за|при|в\s+виде)|балл\w*\s+за\s+покуп","Бонусы за покупки по правилам программы"),
     ("business",r"эквайринг|бухгалтер\w*|интеграци\w*\s+с\s+1с|выставл\w*\s+счет|электронн\w+\s+подпис|сервис\w*\s+для\s+бизнес","Сервисы для бизнеса по условиям банка"),
     ("service_fee",r"(?:комисси|стоимость|тариф|обслужив).{0,70}(?:руб|₽|бесплат|без\s+комисси)|(?:руб|₽|бесплат).{0,70}(?:комисси|тариф|обслужив)","Стоимость по условиям тарифа"),
@@ -165,6 +169,25 @@ def source_product_lines(raw, short=False):
                 continue
             line+=". "+next_line
         yield line
+
+def compatible_product(fact,context):
+    """Avoid lifting separate cross-sold products into the selected offer."""
+    if not context:
+        return True
+    n=context.casefold().replace("ё","е")
+    f=fact.casefold().replace("ё","е")
+    loan=bool(re.search(r"мфо|микрозайм|микрокредит|заем|займ",n))
+    rko=bool(re.search(r"\bрко\b|расчетн\w+\s+счет|счет\s+для\s+бизнеса",n))
+    if rko:
+        # Business-card features can belong to RKO, a separate retail card cannot.
+        if re.search(r"оформите\s+.{0,45}карт|с\s+.{0,30}картой",f) and not re.search(r"бизнес.карт|корпоративн\w+\s+карт",f):
+            return False
+    if loan or rko:
+        if re.search(r"накопительн\w+\s+счет|срочн\w+\s+депозит|\bвклад\w*",f):
+            return False
+    if loan and re.search(r"кешб[еэ]к|кэшб[еэ]к|расчетн\w+\s+счет|эквайринг|бухгалтер",f):
+        return False
+    return True
 
 def rko_product_facts(evidence):
     if not isinstance(evidence,dict):
@@ -423,7 +446,8 @@ async def enhance(base,public_facts,local_facts=()):
     """AI ranks substantive facts only. Never fill unused space with routine features."""
     base=substantial_base(base)
     fallback={k:v for k,v in base.items() if not k.startswith("_")}
-    all_candidates=make_candidates(public_facts,local_facts)
+    context=base.get("_product_context","")
+    all_candidates=make_candidates([f for f in public_facts if compatible_product(f,context)],[f for f in local_facts if compatible_product(f,context)])
     candidates=[c for c in all_candidates if c["description"] or material(c)]
     # A descriptive candidate with a routine feature can be used in the
     # description, but not as a benefit. Exclude it from selection entirely if
@@ -440,8 +464,11 @@ async def enhance(base,public_facts,local_facts=()):
     if not ai_gateway.configured():
         return fallback,"not_configured"
     if not unique:
-        # Do not charge for ranking an empty benefit list. The separate health
-        # check verifies the provider independent of evidence availability.
+        # Clean and normalize the description even when there are no benefits.
+        empty_copy=build_copy({"description_id":None,"benefit_ids":[]},candidates,base)
+        if empty_copy:
+            fallback={**empty_copy,"benefits":fallback.get("benefits",[])}
+            fallback["limited"]=not bool(fallback["benefits"])
         return fallback,"no_public_facts"
     chosen,status=await choose(candidates)
     if not chosen:
@@ -455,6 +482,8 @@ async def enhance(base,public_facts,local_facts=()):
     local_by_kind={c["kind"]:c for c in reversed(unique) if c["source"]=="rko"}
     ids=[local_by_kind.get(by_id[i]["kind"],by_id[i])["id"] for i in ids]
     ids=list(dict.fromkeys(ids))
+    # Always give offer-specific benefits priority over supplemental sources.
+    ids.sort(key=lambda i:by_id[i]["source"]!="rko")
     kinds_selected={by_id[i]["kind"] for i in ids}
     for c in unique:
         if len(ids)>=4:
@@ -462,6 +491,16 @@ async def enhance(base,public_facts,local_facts=()):
         if c["kind"] not in kinds_selected:
             ids.append(c["id"])
             kinds_selected.add(c["kind"])
+    # Prefer the exact offer even when all model-selected slots were external.
+    exact=[c for c in unique if c["source"]=="rko"]
+    if exact:
+        own=[i for i in ids if by_id[i]["source"]=="rko"]
+        used_kinds={by_id[i]["kind"] for i in own}
+        for c in exact:
+            if len(own)>=4: break
+            if c["kind"] not in used_kinds:
+                own.append(c["id"]);used_kinds.add(c["kind"])
+        ids=(own+[i for i in ids if by_id[i]["kind"] not in used_kinds])[:4]
     chosen={**chosen,"benefit_ids":ids}
     copy=build_copy(chosen,candidates,base)
     return (copy,status) if copy else (fallback,"invalid_response")
