@@ -275,7 +275,7 @@ def sourced_suggestion(offer, item=None):
 
 async def suggest_card(request):
     from .rko_group import offer_detail, scan_catalog, CatalogError
-    from .storefront_sources import match_catalog, rko_offer_uuid, rko_evidence, rko_candidate, rko_benefit_candidates, find_web_sources
+    from .storefront_sources import match_catalog, rko_offer_uuid, rko_evidence, rko_candidate, rko_benefit_candidates, research_official_product, find_reference
     owner = request["uid"]
     oid = int(request.match_info["id"])
     offer = await db.get_offer(owner, oid)
@@ -321,17 +321,32 @@ async def suggest_card(request):
         result["rko_evidence"] = evidence
         result["rko_url"] = "https://rko-group.ru/lk/offer/"+ident
         result["rko_title"] = evidence["title"]
-        result["notice"] = "Сверьте найденный оффер с выбранным в CRM. "+result["notice"]
-        if not result.get("source_url"):
+        reference = find_reference(evidence["title"], offer.lead_type, result["provider"])
+        if not reference:
             candidate = rko_candidate(evidence)
             if candidate:
                 result["description"] = candidate
-                result["notice"] += " Краткое описание RKO подготовлено для ручной проверки, не опубликовано."
             benefits = rko_benefit_candidates(evidence)
             if benefits:
                 result["benefits"] = benefits
-                result["notice"] += " Преимущества выделены из соответствующего блока RKO; сверьте их с условиями продукта."
-            result["web_sources"], result["web_status"] = await find_web_sources(evidence["title"],result["provider"])
+        research = await research_official_product(evidence["title"],offer.lead_type,result["provider"],reference)
+        result.update({k:v for k,v in research.items() if k not in ("official_benefits","provider","source_url")})
+        if research.get("official_benefits"):
+            result["benefits"] = list(dict.fromkeys([*result["benefits"],*research["official_benefits"]]))[:5]
+            result["provider"] = research["provider"]
+            result["source_url"] = research["source_url"]
+            if not reference and any(k in offer.lead_type.casefold() for k in ("мфо","заём","заем","займ","микрокредит")):
+                if "Подача заявки онлайн" in research["official_benefits"]:
+                    result["public_title"] = "Онлайн-заём · "+research["provider"]
+                    result["description"] = "Заявка на потребительский заём оформляется онлайн. Сумма, срок и стоимость определяются индивидуальными условиями договора."
+                result["conditions"] = "Перед подписанием договора изучите полную стоимость займа, проценты, срок погашения и дополнительные услуги. Оценивайте свои финансовые возможности и риски."
+            result["notice"] = "Оффер RKO найден. Добавлены преимущества из официальной страницы. Проверьте соответствие акции и итоговые условия."
+        elif reference:
+            result["notice"] = "Оффер RKO найден. Заполнена справка для совпавшего продукта; подтвердите актуальный тариф."
+        elif result["benefits"]:
+            result["notice"] = "Оффер RKO найден. Подготовлены преимущества из описания RKO; сверьте их с условиями для клиента."
+        else:
+            result["notice"] = "Оффер RKO найден. Описание получено; конкретные преимущества пока не подтверждены."
     if notice:
         result["notice"] = notice + result["notice"]
     return web.json_response(result, headers={"Cache-Control":"no-store"})
