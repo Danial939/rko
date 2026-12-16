@@ -165,6 +165,8 @@ label{font-size:13px;font-weight:550;line-height:1.4}.lcard,.ocard,.pnr,.note{bo
 .unified-actions{display:grid;grid-template-columns:minmax(0,.7fr) minmax(0,1.3fr);gap:8px;margin-top:auto}.unified-actions .btn{width:100%;margin:0;min-width:0;padding:10px 8px;white-space:normal}.unified-offer{gap:9px}.offer-publish-box{margin:0 0 14px;padding:16px}.offer-publish-box .btn{width:100%}
 
 .field-heading{display:flex;align-items:baseline;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-top:8px}.field-heading label{margin:0}.inline-action{background:none;border:0;color:var(--blue);font:inherit;font-size:12px;padding:8px 0;min-height:44px;cursor:pointer;text-align:left}
+
+.research-panel{border:1px solid var(--line);border-radius:16px;background:var(--card2);padding:14px;margin:12px 0 18px}.research-panel label:first-child{margin-top:0}.research-evidence{margin:12px 0;border-top:1px solid var(--line);padding-top:10px;font-size:13px}.research-evidence summary{cursor:pointer;color:var(--txt);font-weight:550}.research-evidence p{white-space:pre-wrap;overflow-wrap:anywhere;max-height:240px;overflow:auto;color:var(--mut);margin:8px 0}.research-result{width:100%;margin:8px 0;text-align:left;overflow-wrap:anywhere;white-space:normal}.research-panel .lsub{white-space:normal}
 </style>
 </head>
 <body>
@@ -512,7 +514,7 @@ function storefrontSheet(item) {
   sheet("Карточка · "+item.name, `
     <div class="studio-editor"><section class="studio-fields" aria-label="Редактирование карточки"><h3>01 · Содержание</h3>
     <div class="infobox" style="margin:0 0 12px"><b>${esc(item.name)}</b><div>${esc(item.category)} · ${esc(item.platform||"")} · №${item.id}</div><div>Данные CRM уже привязаны к карточке. Повторно вводить их не нужно.</div></div>
-    <div class="studio-tools"><button class="btn" id="publicSuggest">Заполнить из источников</button><button class="btn ghost" id="publicResearch">Найти условия</button></div><div class="infobox" id="publicSuggestNotice" role="status" hidden></div>
+    <div class="research-panel"><label for="publicRkoUrl">Ссылка на оффер в RKO Group</label><input id="publicRkoUrl" type="text" maxlength="1024" placeholder="https://rko-group.ru/lk/offer/…" value="${esc(item.rko_url||"")}"><div class="studio-tools"><button class="btn" id="publicSuggest">Заполнить из источников</button><button class="btn ghost" id="publicResearch">Найти условия</button></div><div class="lsub" style="white-space:normal">Вставьте ссылку из партнёрского кабинета. Она нужна для получения информации и не будет видна клиенту.</div><div class="infobox" id="publicSuggestNotice" role="status" aria-live="polite" hidden></div><div id="publicSourceEvidence" hidden></div></div>
     <div class="field-heading"><label for="publicTitle">Название на витрине</label><button type="button" class="inline-action" id="reuseOfferTitle">Взять название из CRM</button></div><input id="publicTitle" maxlength="160" placeholder="Например: Дебетовая карта" value="${esc(item.public_title || "")}">
     <label>Банк / поставщик</label><input id="publicProvider" maxlength="100" placeholder="Название банка" value="${esc(item.provider || "")}">
     <label>Описание для клиента</label><textarea id="publicDescription" maxlength="4000" style="min-height:140px">${esc(item.description)}</textarea>
@@ -521,8 +523,9 @@ function storefrontSheet(item) {
     <label for="publicSource">Официальный источник условий · только для владельца</label><input id="publicSource" type="url" maxlength="1024" placeholder="https://официальный-сайт/тарифы" value="${esc(item.source_url || "")}"><div class="lsub" id="publicSourceNote" style="white-space:normal">${item.source_checked?"Справка проверена: "+esc(item.source_checked):"Укажите страницу конкретного продукта, а не партнёрскую ставку."}</div><button class="btn ghost" id="openPublicSource" type="button" style="margin-top:8px">Открыть источник</button>
     <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="publicLogo" ${item.show_logo && item.logo_available ? "checked" : ""} ${item.logo_available ? "" : "disabled"}> Показывать логотип из CRM (если разрешено)</label>
     <label>Способ обращения</label>
-    <div class="lsub" style="white-space:normal">${item.direct_available?"Реферальная HTTPS-ссылка уже сохранена в оффере.":"В CRM пока нет действительной HTTPS-ссылки."} ${item.assisted_available?"Можно направить клиента к менеджеру.":""}</div>
+    <div class="lsub" style="white-space:normal">Клиент перейдёт по ссылке ниже или в Telegram к менеджеру.</div>
     ${chipGroup("publicMode", ["По ссылке", "Через менеджера"], [item.mode === "direct" ? "По ссылке" : "Через менеджера"], false)}
+    <div id="clientLinkPanel"><label for="publicClientUrl">Ссылка для клиента на сайте</label><input id="publicClientUrl" type="url" maxlength="2048" placeholder="https://…" value="${esc(item.client_url||item.crm_client_url||"")}"><div class="lsub" style="white-space:normal">Можно вставить свою реферальную ссылку. Она применяется только к этой карточке; существующий оффер CRM не изменится.</div></div>
     </section><section class="studio-preview-pane" aria-label="Клиентский вид">
       <div class="preview-controls"><h3>Предпросмотр на сайте</h3><button class="btn ghost" type="button" id="previewTheme">Светлая / тёмная</button></div>
       <div class="client-preview" id="publicPreview" aria-label="Предпросмотр карточки" data-preview-theme="${document.documentElement.dataset.uiTheme==="dark"?"dark":"light"}">
@@ -537,6 +540,8 @@ function storefrontSheet(item) {
     () => {
       const modeNow=()=>pick("publicMode")[0]==="По ссылке"?"direct":"assisted";
       let logoData="";
+      let verifiedRkoUrl=item.rko_url||"";
+      function directLinkOK(){try{const u=new URL(val("publicClientUrl"));return u.protocol==="https:"&&!!u.hostname&&!u.username&&!u.password&&!(["rko-group.ru","www.rko-group.ru"].includes(u.hostname)&&/^\/(lk|api|spec)/i.test(u.pathname));}catch{return false;}}
       const preview=$("#publicPreview");
       function updatePreview() {
         $("#previewProvider").textContent=val("publicProvider");
@@ -551,20 +556,22 @@ function storefrontSheet(item) {
         $("#previewTerms").hidden=!val("publicConditions");
         const mode=modeNow();
         $("#previewAction").textContent=mode==="direct"?"Узнать условия ↗":"Обсудить с менеджером ↗";
-        $("#previewRoute").textContent=mode==="direct"?"Самостоятельное оформление":"Переход в Telegram";
+        $("#clientLinkPanel").hidden=mode!=="direct";
+        $("#previewRoute").textContent=mode==="direct"?(directLinkOK()?"Самостоятельное оформление · "+new URL(val("publicClientUrl")).hostname:"Самостоятельное оформление · добавьте ссылку"):"Переход в Telegram";
         const issues=[];
-        if(!val("publicSource"))issues.push("официальный источник");
+        if(!val("publicSource")&&!verifiedRkoUrl)issues.push("источник условий");
         if(!val("publicTitle"))issues.push("название");
         if(!val("publicDescription"))issues.push("описание");
         if(benefits.length>5||benefits.some(x=>x.length>140))issues.push("сократите преимущества");
-        if(mode==="direct"&&!item.direct_available)issues.push("HTTPS-ссылка в оффере");
+        if(mode==="direct"&&!directLinkOK())issues.push("HTTPS-ссылка для клиента");
         if(mode==="assisted"&&!item.assisted_available)issues.push("доступность бота");
         $("#publicReadiness").textContent=issues.length?"Перед публикацией: "+issues.join(" · "):"Технически готово. Проверьте факты и право на публикацию.";
       }
-      for(const id of ["publicTitle","publicProvider","publicDescription","publicBenefits","publicConditions","publicSource","publicLogo"])$("#"+id).addEventListener("input",updatePreview);
+      for(const id of ["publicTitle","publicProvider","publicDescription","publicBenefits","publicConditions","publicSource","publicLogo","publicClientUrl"])$("#"+id).addEventListener("input",updatePreview);
       document.querySelector('.chips2[data-group="publicMode"]').addEventListener("pickchange",updatePreview);
       $("#previewTheme").onclick=()=>preview.dataset.previewTheme=preview.dataset.previewTheme==="dark"?"light":"dark";
       $("#reuseOfferTitle").onclick=()=>{ $("#publicTitle").value=String(item.name||"").slice(0,160); $("#publicSuggestNotice").hidden=false; $("#publicSuggestNotice").textContent="Название перенесено в черновик. Уберите внутренние пометки перед публикацией."; updatePreview(); };
+      $("#publicRkoUrl").addEventListener("input",()=>{verifiedRkoUrl="";updatePreview();});
       $("#publicSource").addEventListener("input",()=>{$("#publicSourceNote").textContent="Ссылка указана вручную; проверьте соответствие условиям продукта.";});
       const openLink=url=>{if(tg&&tg.openLink)tg.openLink(url);else window.open(url,"_blank","noopener,noreferrer");};
       $("#openPublicSource").onclick=()=>{try{const u=new URL(val("publicSource"));if(u.protocol!=="https:"||u.username||u.password)throw Error();openLink(u.href);}catch{toast("Укажите действительную HTTPS-ссылку на источник");}};
@@ -577,19 +584,20 @@ function storefrontSheet(item) {
         const provider = val("publicProvider");
         const benefits = val("publicBenefits").split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
         const conditions = val("publicConditions");
-        const source_url=val("publicSource");
+        const source_url=val("publicSource"), client_url=val("publicClientUrl"), rko_url=val("publicRkoUrl");
         const show_logo = $("#publicLogo").checked;
         if (benefits.length > 5 || benefits.some(x=>x.length>140)) { toast("До 5 преимуществ по 140 символов"); return; }
         const mode = pick("publicMode")[0] === "По ссылке" ? "direct" : "assisted";
         if (published && !public_title) { toast("Добавь отдельное название для витрины"); $("#publicTitle").focus(); return; }
         if (published && !description) { toast("Добавь описание"); return; }
-        if (published && !source_url) { toast("Укажите официальный источник условий"); $("#publicSource").focus(); return; }
-        if (published && mode === "direct" && !item.direct_available) { toast("Добавь действительную HTTPS-ссылку в оффер"); return; }
+        if (published && !source_url && !verifiedRkoUrl) { toast("Проверьте оффер RKO или укажите официальный источник"); $("#publicRkoUrl").focus(); return; }
+        if(published&&rko_url&&!verifiedRkoUrl){toast("Сначала загрузите оффер по новой ссылке RKO");return;}
+        if (published && mode === "direct" && !directLinkOK()) { toast("Добавьте действительную HTTPS-ссылку для клиента"); $("#publicClientUrl").focus(); return; }
         if (published && mode === "assisted" && !item.assisted_available) { toast("Клиентский бот пока не запущен"); return; }
         const buttons = [$("#publicSave"), $("#publicPublish")];
         buttons.forEach(b => b.disabled = true);
         try {
-          await api("/api/storefront/"+item.id,"PUT",{description, mode, published, public_title, provider, benefits, conditions, show_logo, source_url});
+          await api("/api/storefront/"+item.id,"PUT",{description, mode, published, public_title, provider, benefits, conditions, show_logo, source_url, client_url, rko_url});
           if(buttons[0].isConnected && $("#ov").classList.contains("open")) closeSheet();
           toast(published ? "Опубликовано в каталоге" : "Сохранено скрытым");
           $("#storefrontAdmin")?.click();
@@ -599,27 +607,41 @@ function storefrontSheet(item) {
       $("#publicSuggest").onclick=async()=>{
         const button=$("#publicSuggest");button.disabled=true;
         const fieldMap=[["publicTitle","public_title"],["publicProvider","provider"],["publicDescription","description"],["publicConditions","conditions"],["publicSource","source_url"]];
-        const before=JSON.stringify([...fieldMap.map(x=>val(x[0])),val("publicBenefits")]);
-        const note=$("#publicSuggestNotice");note.hidden=false;note.textContent="Проверяем каталог и доступные источники…";
+        const snapshot=()=>JSON.stringify([...fieldMap.map(x=>val(x[0])),val("publicBenefits"),val("publicRkoUrl")]);
+        const before=snapshot(), note=$("#publicSuggestNotice"), evidence=$("#publicSourceEvidence");
+        note.hidden=false;note.textContent="1 · Получаем карточку RKO и проверяем доступные источники…";
+        evidence.hidden=true;evidence.replaceChildren();
+        button.textContent="Получаем сведения…";
         try{
-          const suggested=await api("/api/storefront/"+item.id+"/suggest");
+          const suggested=await api("/api/storefront/"+item.id+"/suggest","POST",{rko_url:val("publicRkoUrl")});
           if(!button.isConnected||!$("#ov").classList.contains("open"))return;
-          note.textContent=suggested.notice||"Проверьте предложенные условия.";
-          if(before!==JSON.stringify([...fieldMap.map(x=>val(x[0])),val("publicBenefits")])){note.textContent+=" Поля изменились во время проверки; запустите её повторно.";return;}
-          if(suggested.source_url){
-            confirmDo("Заменить содержание карточки найденным предложением с официального сайта? Изменения пока не сохраняются.",()=>{
-              if(!button.isConnected)return;
-              for(const [id,key] of fieldMap)$("#"+id).value=suggested[key]||"";
-              $("#publicBenefits").value=(suggested.benefits||[]).join("\n");
-              $("#publicSourceNote").textContent="Справка проверена: "+(suggested.source_checked||"дата не указана")+". Подтвердите текущий тариф.";
-              updatePreview();
-            });
-          }else{
-            for(const [id,key] of fieldMap)if(!val(id))$("#"+id).value=suggested[key]||"";
-            if(!val("publicBenefits"))$("#publicBenefits").value=(suggested.benefits||[]).join("\n");
-            updatePreview();
+          if(before!==snapshot()){note.textContent="Поля изменились во время проверки; запустите её повторно.";return;}
+          if(suggested.rko_evidence){
+            const details=document.createElement("details");details.className="research-evidence";
+            const summary=document.createElement("summary");summary.textContent="Данные RKO · "+(suggested.rko_title||"Оффер");details.append(summary);
+            const p=document.createElement("p");p.textContent=[suggested.rko_evidence.short_description,suggested.rko_evidence.description].filter(Boolean).join("\n\n")||"Описание в API отсутствует.";
+            details.append(p);evidence.append(details);
           }
-        }catch(e){if(button.isConnected)note.textContent=e.message;}finally{button.disabled=false;}
+          if(suggested.web_sources?.length){
+            const title=document.createElement("div");title.className="lsub";title.textContent="Результаты поиска · проверьте официальный сайт";evidence.append(title);
+            for(const result of suggested.web_sources){
+              const link=document.createElement("button");link.className="btn ghost research-result";link.type="button";link.textContent=result.title||result.url;link.onclick=()=>openLink(result.url);evidence.append(link);
+              const snippet=document.createElement("div");snippet.className="lsub";snippet.textContent=result.description||"";evidence.append(snippet);
+            }
+          }
+          evidence.hidden=!evidence.children.length;
+          note.textContent="2 · "+(suggested.notice||"Проверьте предложенные условия.")+(suggested.web_status==="not_configured"?" Автоматический поиск новых источников ещё не подключён; можно открыть поиск вручную.":"");
+          const apply=()=>{
+            if(!button.isConnected||before!==snapshot())return;
+            if(suggested.rko_url){$("#publicRkoUrl").value=suggested.rko_url;verifiedRkoUrl=suggested.rko_url;}
+            for(const [id,key] of fieldMap)if(suggested[key]!==undefined&&(suggested[key]||!val(id)))$("#"+id).value=suggested[key]||"";
+            if(Array.isArray(suggested.benefits)&&suggested.benefits.length)$("#publicBenefits").value=suggested.benefits.join("\n");
+            $("#publicSourceNote").textContent=suggested.source_checked?"Справка проверена: "+suggested.source_checked+". Подтвердите текущий тариф.":"Сверьте описание с источником.";
+            updatePreview();
+            note.textContent="3 · Предпросмотр обновлён. Проверьте текст, условия и клиентскую ссылку. Изменения ещё не сохранены.";
+          };
+          confirmDo("Применить предложенное заполнение для "+(suggested.rko_title||item.name)+"? Проверьте, что это тот же продукт. Текст пока не опубликован.",apply);
+        }catch(e){if(button.isConnected)note.textContent=e.message;}finally{button.disabled=false;button.textContent="Заполнить из источников";}
       };
       $("#publicSave").onclick = () => item.published?confirmDo("Скрыть карточку с сайта?",()=>save(false)):save(false);
       $("#publicPublish").onclick = () => confirmDo("Условия и способ обращения проверены, публикация разрешена партнёром?", () => save(true));
