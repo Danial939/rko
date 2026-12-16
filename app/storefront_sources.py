@@ -5,7 +5,7 @@ are inferred; confirm the actual campaign and current tariffs before publication
 import re
 from copy import deepcopy
 from html.parser import HTMLParser
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urlunsplit
 from uuid import UUID
 import os
 import httpx
@@ -242,3 +242,125 @@ async def find_web_sources(title, provider):
         return [], "identity_unavailable"
     query = " ".join((provider,title,"официальный сайт условия тарифы"))[:260]
     return await firecrawl_search(query)
+
+
+# Public provider domains reviewed independently. Ambiguous brands are deliberately
+# not included. Do not fetch a referral link, a private cabinet or an arbitrary URL.
+PUBLIC_LOAN_SITES = (
+    (r"быстро[ -]?деньги|bistrodengi", "Быстроденьги", "https://bistrodengi.ru/online/"),
+    (r"умные\s+наличные|smartcash", "Умные Наличные", "https://smartcash.ru/"),
+)
+
+
+def official_product_page(title, category, provider, reference=None):
+    if reference and reference.get("source_url"):
+        return reference["source_url"], reference["provider"]
+    label = normalized(title)
+    context = normalized(f"{title} {category}")
+    if not re.search(r"мфо|микрокредит|микрозайм|заем|займ",context):
+        return "", ""
+    if re.search(r"залог|авто|ипотек|бизнес|рефинанс",context):
+        return "", ""
+    matches = [(url,name) for pattern,name,url in PUBLIC_LOAN_SITES if re.search(pattern,label)]
+    return matches[0] if len(matches)==1 else ("","")
+
+
+def official_url_equal(value, expected):
+    """Only allow the exact reviewed public product path, with harmless www/trailing slash."""
+    try:
+        a,b=urlsplit(value),urlsplit(expected)
+        return bool(a.scheme=="https" and a.hostname and b.hostname
+            and not a.username and not a.password and a.port in (None,443)
+            and a.hostname.lower().removeprefix("www.")==b.hostname.lower().removeprefix("www.")
+            and a.path.rstrip("/")==b.path.rstrip("/")
+            and not a.query and not a.fragment)
+    except (ValueError,TypeError):
+        return False
+
+
+async def fetch_official_text(url):
+    key = os.environ.get("FIRECRAWL_API_KEY","").strip()
+    if not key:
+        return "", "not_configured"
+    try:
+        async with httpx.AsyncClient(timeout=24,follow_redirects=False) as client:
+            response=await client.post("https://api.firecrawl.dev/v2/scrape",
+                headers={"Authorization":"Bearer "+key},
+                json={"url":url,"formats":["markdown"],"onlyMainContent":True,"timeout":20000})
+            if response.status_code in (401,403):
+                return "", "unauthorized"
+            if response.status_code==402:
+                return "", "quota"
+            if response.status_code==429:
+                return "", "rate_limited"
+            response.raise_for_status()
+            body=response.json()
+        data=body.get("data") if isinstance(body,dict) and body.get("success") is True else None
+        if not isinstance(data,dict):
+            return "", "unavailable"
+        metadata=data.get("metadata") or {}
+        if not isinstance(metadata,dict) or metadata.get("statusCode",200)!=200 or metadata.get("error"):
+            return "", "unavailable"
+        # Require the final page identity rather than trusting an unrelated redirect.
+        final_url=metadata.get("url") or metadata.get("sourceURL")
+        if not isinstance(final_url,str) or not official_url_equal(final_url,url):
+            return "", "official_no_facts"
+        markdown=data.get("markdown")
+        return (markdown[:50000],"found") if isinstance(markdown,str) and markdown.strip() else ("","official_no_facts")
+    except (httpx.HTTPError,ValueError,TypeError):
+        return "", "unavailable"
+
+
+def extract_official_features(markdown, name, category):
+    """Propose conservative, evidence-backed wording from public page text.
+    No rates, amounts, guarantees, urgency or conditional free offers are inferred.
+    Return short source excerpts for owner verification, not raw page copy for publication.
+    """
+    if not isinstance(markdown,str):
+        return [], []
+    brand=normalized(name).replace("-","").replace(" ","")
+    compact=normalized(markdown).replace("-","").replace(" ","")
+    if len(brand)<4 or brand not in compact:
+        return [], []
+    is_loan=bool(re.search(r"мфо|заем|займ|микрокредит",normalized(category)))
+    is_card=bool(re.search(r"карт",normalized(category)))
+    if not (is_loan or is_card):
+        return [], []
+    patterns = (
+        (r"(?:оформ(?:ить|ление|ляется)|под(?:ать|ача)|заполн(?:ить|ение))[^.!?\n]{0,80}(?:заявк|заем|займ)[^.!?\n]{0,65}(?:онлайн|дистанционно)|(?:заявк[ауи]|заем|займ)[^.!?\n]{0,55}(?:онлайн|дистанционно)", "Подача заявки онлайн", is_loan),
+        (r"(?:перевод|перечисл|получ)[^.!?\n]{0,75}(?:на (?:банковскую |именную )?карту)", "Получение на карту при одобрении и соблюдении условий", is_loan),
+        (r"(?:выбир|выбор|выбрат)[^.!?\n]{0,65}категори[^.!?\n]{0,55}к[еэ]шб[еэ]к|категори[^.!?\n]{0,55}к[еэ]шб[еэ]к[^.!?\n]{0,55}(?:выбир|выбор)", "Выбор категорий кешбэка по условиям программы", is_card),
+        (r"(?:управля|управление)[^.!?\n]{0,55}карт[^.!?\n]{0,55}(?:приложени|онлайн)", "Управление картой в приложении или онлайн", is_card),
+    )
+    benefits,evidence=[],[]
+    # Reject navigation, links and numerical/conditional offers as sources of automatic claims.
+    for raw in markdown.splitlines():
+        line=re.sub(r"[*_#\x60]","",raw).strip(" \t-•")
+        if not 12<=len(line)<=240 or "[" in line or "http" in line or "|" in line:
+            continue
+        if INTERNAL.search(line) or re.search(r"\d|[%₽$€]|бесплат|без процент|без отказ|первый за[её]м|только для|до \d",line,re.I):
+            continue
+        for pattern,claim,enabled in patterns:
+            if enabled and claim not in benefits and re.search(pattern,normalized(line)):
+                benefits.append(claim)
+                evidence.append(line[:180])
+        if len(benefits)>=3:
+            break
+    return benefits[:3],evidence[:3]
+
+
+async def research_official_product(title, category, provider, reference=None):
+    url,name=official_product_page(title,category,provider,reference)
+    if not url:
+        links,status=await find_web_sources(title,provider)
+        return {"web_sources":links,"web_status":status}
+    markdown,status=await fetch_official_text(url)
+    if status!="found":
+        return {"web_sources":[{"url":url,"title":name+" · официальный сайт","description":""}],"web_status":status}
+    benefits,evidence=extract_official_features(markdown,name,category)
+    result={"web_sources":[{"url":url,"title":name+" · официальный сайт","description":""}],
+            "web_status":"official_extracted" if benefits else "official_no_facts",
+            "official_evidence":evidence}
+    if benefits:
+        result.update({"provider":name,"source_url":url,"official_benefits":benefits})
+    return result

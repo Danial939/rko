@@ -101,6 +101,15 @@ def main():
                 expect(page.locator("#sx")).to_be_focused()
                 expect(page.locator("#sheetTitle")).to_contain_text("Тестовый оффер 1")
                 expect(page.locator("#publicTitle")).to_have_value("Заём")
+                expect(page.locator("#publicClientUrl")).to_be_visible()
+                expect(page.locator("#previewAction")).to_contain_text("Обсудить с менеджером")
+                page.locator("#publicClientUrl").fill("https://example.test/initial")
+                page.locator("#publicClientUrl").press("Tab")
+                expect(page.locator("#previewAction")).to_contain_text("Перейти к оформлению")
+                page.locator("#publicClientUrl").fill("")
+                page.locator('[data-group="publicMode"] [data-pk="Через менеджера"]').click()
+                expect(page.locator("#publicClientUrl")).to_be_visible()
+
                 page.locator("#publicRkoUrl").fill("https://rko-group.ru/lk/offer/42257f58-a38d-4219-9bd6-efc8bee5e80a")
                 page.locator("#publicSuggest").click()
                 expect(page.locator("#publicDescription")).to_have_value("Описание из RKO")
@@ -119,10 +128,10 @@ def main():
                 page.locator("#publicBenefits").fill("Первое преимущество\nВторое преимущество")
                 expect(page.locator("#previewBenefits li")).to_have_count(2)
                 page.locator('[data-group="publicMode"] [data-pk="По ссылке"]').click()
-                expect(page.locator("#previewAction")).to_contain_text("Узнать условия")
+                expect(page.locator("#previewAction")).to_contain_text("Перейти к оформлению")
                 expect(page.locator("#publicReadiness")).to_contain_text("HTTPS-ссылка")
                 page.locator("#publicClientUrl").fill("https://example.test/customer")
-                expect(page.locator("#previewRoute")).to_contain_text("example.test")
+                expect(page.locator("#clientLinkHelp")).to_contain_text("example.test")
                 expect(page.locator("#publicReadiness")).not_to_contain_text("HTTPS-ссылка")
 
                 if width in (390,1440) and _==0:
