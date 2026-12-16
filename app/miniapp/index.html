@@ -733,7 +733,7 @@ function renderOffers() {
           }
           channelBox.append(row);
         }
-        if(!channel.sources.some(x=>x.invite_link)){const setup=document.createElement("div");setup.className="infobox";setup.textContent="Добавьте @clientrkobot в администраторы канала с правом приглашать пользователей. В личном чате CRM-бота отправьте /channel_links. Заявки принимаются вручную.";channelBox.append(setup);}
+        if(channel.sources.some(x=>!x.invite_link)){const setup=document.createElement("div");setup.className="infobox";setup.textContent="Добавьте @clientrkobot в администраторы канала с правом приглашать пользователей. Заявки принимаются вручную.";const create=document.createElement("button");create.className="btn";create.textContent="Создать недостающие приглашения";create.style.marginTop="10px";create.onclick=()=>confirmDo("Создать отдельные ссылки с заявкой на вступление? Существующие ссылки не изменятся.",async()=>{create.disabled=true;try{await api("/api/channel/setup","POST",{});toast("Приглашения готовы");storefront.querySelector("#storefrontAnalytics").click();}catch(e){toast(e.message);}finally{create.disabled=false;}});setup.append(create);channelBox.append(setup);}
       }catch{const unavailable=document.createElement("div");unavailable.className="lsub";unavailable.textContent="Статистика канала пока недоступна.";channelBox.append(unavailable);}
 
     } catch(e) { out.textContent = e.message; }
