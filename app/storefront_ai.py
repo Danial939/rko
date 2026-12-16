@@ -216,11 +216,22 @@ def material(candidate):
         return bool(SPECIFIC.search(fact))
     return True
 
+def visible_benefits(values):
+    """Suppress legacy generic bullets without deleting stored/manual facts."""
+    output=[]
+    for label in values:
+        hits=kinds(label)
+        weak=bool(hits) and all(k in ROUTINE and not material({"kind":k,"fact":label}) for k,_,_ in hits)
+        bare=bool(re.fullmatch(r"(?:выдача|заявк[аи]|оформление|получение|поддержка|сервис|работа|прием заявок|приём заявок)(?:\s+\w+){0,3}\s+(?:онлайн|24/7|круглосуточно)[.!]?",label,re.I))
+        if not (weak or bare):
+            output.append(label)
+    return output[:4]
+
 def substantial_base(base):
     """Remove boilerplate benefits even when the API is offline."""
     result=dict(base)
     benefits=[]
-    for label in base.get("benefits",[]):
+    for label in visible_benefits(base.get("benefits",[])):
         candidates=make_candidates([label])
         if any(material(c) for c in candidates):
             benefits.append(label)
@@ -279,6 +290,11 @@ def build_copy(choice,candidates,base):
         terms=[facets[c["kind"]] for c in selected if c["kind"] in facets][:2]
         if terms:
             description="Расчётный счёт для предпринимателей с "+" и ".join(terms)+"."
+    if description==previous and not intermediary and re.search(r"за[её]м|займ|микрокредит",description,re.I):
+        if any(c["kind"]=="repayment" for c in selected):
+            description="Потребительский заём с досрочным погашением по условиям договора. Перед оформлением проверьте полную стоимость."
+        elif len(description)<35:
+            description="Потребительский заём. Сравните полную стоимость, условия погашения и дополнительные услуги до подписания договора."
     conditions=str(base.get("conditions") or "").strip()
     details=[]
     for c in selected:
