@@ -55,7 +55,7 @@ def main():
                     return
                 values = {"/api/client-requests":{"ready":True,"items":[request_item]}, "/api/leads":[], "/api/notes":[], "/api/offers":OFFERS,
                           "/api/storefront":cards, "/api/storefront/analytics":ANALYTICS,
-                          "/api/rko/drafts":[], "/api/storefront/1/suggest":{"public_title":"Расчётный счёт","description":"Описание из RKO","benefits":["Подача заявки онлайн"],"notice":"Проверьте условия","recommended_mode":"assisted","rko_url":"https://rko-group.ru/lk/offer/42257f58-a38d-4219-9bd6-efc8bee5e80a","rko_title":"Тестовый оффер 1","rko_evidence":{"short_description":"Описание из RKO","description":"Преимущества"},"web_status":"not_configured"}}
+                          "/api/rko/drafts":[], "/api/storefront/1/suggest":{"public_title":"Расчётный счёт","description":"Описание из RKO","benefits":["Подача заявки онлайн"],"notice":"Проверьте условия","recommended_mode":"assisted","rko_url":"https://rko-group.ru/lk/offer/42257f58-a38d-4219-9bd6-efc8bee5e80a","rko_title":"Тестовый оффер 1","rko_evidence":{"short_description":"Описание из RKO","description":"Преимущества"},"web_status":"not_configured","customer_copy":{"description":"Короткое описание","benefits":["Заявка онлайн"],"conditions":"Проверьте тариф"}}}
                 route.fulfill(status=200 if path in values else 404,content_type="application/json",
                               body=json.dumps(values.get(path,{"error":"Unknown test route"}),ensure_ascii=False))
             page.route(ORIGIN+"/**",handler)
@@ -115,6 +115,10 @@ def main():
                 expect(page.locator("#publicDescription")).to_have_value("Описание из RKO")
                 expect(page.locator("#previewBenefits")).to_contain_text("Подача заявки онлайн")
                 expect(page.locator("#publicSourceEvidence")).to_contain_text("Данные RKO")
+                page.locator("#publicConcise").click()
+                expect(page.locator("#previewDescription")).to_have_text("Короткое описание")
+                expect(page.locator("#previewBenefits")).to_contain_text("Заявка онлайн")
+                expect(page.locator("#publicConditions")).to_have_value("Проверьте тариф")
                 page.locator("#reuseOfferTitle").click()
                 expect(page.locator("#previewTitle")).to_have_text("Тестовый оффер 1")
                 assert page.locator("#view").evaluate("(el)=>el.inert")
