@@ -42,6 +42,22 @@ class FullOfferTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("12345",str(facts))
         self.assertNotIn("трафик",str(facts))
 
+    def test_keeps_every_consecutive_benefit_qualifier(self):
+        evidence={"description":"Преимущества:\nКешбэк до 10% за покупки.\nПри оплате картой.\nТолько в выбранных категориях."}
+        facts=ai.rko_product_facts(evidence)
+        candidates=ai.make_candidates([], facts)
+        self.assertEqual(len(candidates), 1)
+        self.assertIn("При оплате картой", candidates[0]["fact"])
+        self.assertIn("Только в выбранных категориях", candidates[0]["label"])
+
+    async def test_offline_fallback_preserves_product_context_without_returning_it(self):
+        base={"description":"Узнайте условия обслуживания.","benefits":[],"conditions":"","_product_context":"РКО Ozon Банк"}
+        with patch.object(ai.ai_gateway,"configured",return_value=False):
+            copy,status=await ai.enhance(base,[],["Бесплатная бухгалтерия для ИП"])
+        self.assertEqual(status,"not_configured")
+        self.assertIn("Расчётный счёт",copy["description"])
+        self.assertNotIn("_product_context",copy)
+
     async def test_empty_model_response_cannot_erase_exact_rko_benefits(self):
         evidence=sources.rko_evidence({"description":RKO_TEXT})
         facts=ai.rko_product_facts(evidence)

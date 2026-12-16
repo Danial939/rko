@@ -163,12 +163,19 @@ def source_product_lines(raw, short=False):
             continue
         if RKO_PRIVATE.search(line.casefold().replace("ё","е")) or PRIVATE_LINE.search(line):
             continue
-        if i+1<len(lines) and re.match(r"^(?:при\s|если\s|только\s|для\s+новых|за\s+исключением)",lines[i+1],re.I):
-            next_line=lines[i+1]
+        # A benefit can have more than one qualifier on separate HTML lines.
+        # Never publish a stronger claim by dropping any of those qualifiers.
+        clauses=[line]
+        for j in range(i+1,len(lines)):
+            next_line=lines[j]
+            if not re.match(r"^(?:при\s|если\s|только\s|для\s+новых|за\s+исключением)",next_line,re.I):
+                break
             if RKO_PRIVATE.search(next_line) or PRIVATE_LINE.search(next_line):
-                continue
-            line+=". "+next_line
-        yield line
+                clauses=[]
+                break
+            clauses.append(next_line)
+        if clauses:
+            yield ". ".join(part.rstrip(" .") for part in clauses)
 
 def compatible_product(fact,context):
     """Avoid lifting separate cross-sold products into the selected offer."""
@@ -463,7 +470,7 @@ async def enhance(base,public_facts,local_facts=()):
             unique.append(c)
     if unique:
         default={"description_id":None,"benefit_ids":[c["id"] for c in unique[:4]]}
-        fallback=build_copy(default,candidates,fallback) or fallback
+        fallback=build_copy(default,candidates,base) or fallback
     if not ai_gateway.configured():
         return fallback,"not_configured"
     if not unique:
