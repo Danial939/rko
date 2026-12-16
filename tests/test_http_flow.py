@@ -66,6 +66,18 @@ class HttpFlowTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(public[0]["name"],"Расчётный счёт")
                     self.assertNotIn("PRIVATE",str(public))
                     self.assertNotIn("98765",str(public))
+                    logo = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR1sAAAAASUVORK5CYII="
+                    body={"public_title":"Расчётный счёт","description":"Synthetic public text","mode":"assisted","source_url":"https://example.test/tariff","published":True,"show_logo":True,"public_logo_data":logo}
+                    self.assertEqual((await client.put(f"/api/storefront/{offer.id}",headers=headers,json={**body,"public_logo_data":"data:image/svg+xml;base64,AAAA"})).status,400)
+                    self.assertEqual((await client.put(f"/api/storefront/{offer.id}",headers=headers,json=body)).status,200)
+                    public = await (await client.get("/public/offers")).json()
+                    self.assertEqual(public[0]["logo_url"],f"/public/offers/{offer.id}/logo")
+                    self.assertNotIn("public_logo_data",public[0])
+                    self.assertEqual((await client.get(f"/public/offers/{offer.id}/logo")).status,200)
+                    self.assertEqual((await client.get(f"/api/storefront/{offer.id}/preview-logo",headers=signed(102))).status,403)
+                    self.assertEqual((await (await client.get(f"/api/storefront/{offer.id}/preview-logo",headers=headers)).json())["data"],logo)
+                    self.assertFalse((await db.get_offer(101,offer.id)).logo_data)
+
                     # A storefront-only URL must not alter the CRM record or leak source details.
                     url = "https://example.test/customer"
                     response = await client.put(f"/api/storefront/{offer.id}",headers=headers,json={"public_title":"Расчётный счёт","description":"Synthetic public text","mode":"direct","source_url":"https://example.test/tariff","client_url":url,"published":True})
