@@ -223,7 +223,9 @@ def build_copy(choice,candidates,base):
     selected=[lookup[i] for i in choice["benefit_ids"]]
     description=clean(base.get("description",""))
     previous=description
-    if choice["description_id"] is not None:
+    # Never remove the existing intermediary/non-lender disclosure.
+    intermediary=bool(re.search(r"мфо.партн|не\s+(?:является\s+)?кредитор|займы\s+предоставляют",description,re.I))
+    if choice["description_id"] is not None and not intermediary:
         fact=lookup[choice["description_id"]]["fact"]
         if lookup[choice["description_id"]]["description"] and len(fact)<=220 and not QUALIFIER.search(fact):
             description=fact
