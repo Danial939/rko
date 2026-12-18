@@ -11,9 +11,12 @@ class SubscriptionTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         config = patch.multiple(bot.settings, subscription_gate_enabled=True,
             storefront_bridge_chat="@bridge_test",main_subscription_chat="@main_test",main_subscription_username="@main_test",
-            storefront_bridge_invite="https://t.me/+SyntheticInvite")
+            storefront_bridge_invite="https://t.me/+SyntheticInvite",main_subscription_invite="")
         config.start()
         self.addCleanup(config.stop)
+        link=patch.object(bot,"_main_subscription_url",None)
+        link.start()
+        self.addCleanup(link.stop)
 
     def fake_bot(self, bridge="left", main="left", admin=True):
         async def member(chat,uid):
@@ -107,3 +110,44 @@ class SubscriptionTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(bot.settings,"storefront_bridge_chat","-1001234567890"):
             self.assertEqual(await bot.subscription_step(client,200,True),"verified")
             self.assertEqual(client.get_chat_member.await_args_list[0].args,(-1001234567890,100))
+
+    async def test_error_keeps_subscription_buttons_and_offer(self):
+        offer=SimpleNamespace(name="Synthetic offer",id=12,check={},loan=False,digest="0123456789ab")
+        callback=SimpleNamespace(id="test",data="intake:offer_12:threads:"+offer.digest,
+            bot=self.fake_bot(),from_user=SimpleNamespace(id=200,full_name="Synthetic",username="test_user"),
+            message=SimpleNamespace(chat=SimpleNamespace(type="private"),answer=AsyncMock()),answer=AsyncMock())
+        callback.bot.get_chat_member.side_effect=RuntimeError("Telegram unavailable")
+        with patch.object(bot,"published_offer",AsyncMock(return_value=offer)), \
+             patch.object(bot,"record_request",AsyncMock()) as record, \
+             patch.object(bot,"clear_selection",AsyncMock()) as clear:
+            await bot.intake(callback,None,101,"manager_test")
+            record.assert_not_awaited()
+            clear.assert_not_awaited()
+            kb=callback.message.answer.await_args.kwargs["reply_markup"].inline_keyboard
+            self.assertEqual(kb[0][0].url,"https://t.me/+SyntheticInvite")
+            self.assertEqual(kb[1][0].url,"https://t.me/main_test")
+            self.assertEqual(kb[2][0].callback_data,callback.data)
+            self.assertIn("продукт сохранён",callback.message.answer.await_args.args[0])
+
+    async def test_external_error_never_exposes_storefront_invite(self):
+        callback=SimpleNamespace(data="intake:rko:threads",answer=AsyncMock(),
+            message=SimpleNamespace(answer=AsyncMock()))
+        await bot.show_subscription_step(callback,"error",False)
+        kb=callback.message.answer.await_args.kwargs["reply_markup"].inline_keyboard
+        self.assertEqual(len(kb),2)
+        self.assertEqual(kb[0][0].url,"https://t.me/main_test")
+        self.assertEqual(kb[1][0].callback_data,callback.data)
+
+    async def test_main_link_resolved_from_numeric_chat(self):
+        client=SimpleNamespace(get_chat=AsyncMock(return_value=SimpleNamespace(
+            id=-1001234567890,username="new_main_test",invite_link=None)))
+        with patch.object(bot.settings,"main_subscription_chat","-1001234567890"),patch.object(bot,"_main_subscription_url",None):
+            await bot.resolve_main_subscription_url(client)
+            client.get_chat.assert_awaited_once_with(-1001234567890)
+            self.assertEqual(bot.main_subscription_button().url,"https://t.me/new_main_test")
+            client.get_chat.return_value=SimpleNamespace(id=-1001234567890,username=None,invite_link="https://t.me/+MainSynthetic")
+            await bot.resolve_main_subscription_url(client)
+            self.assertEqual(bot.main_subscription_button().url,"https://t.me/+MainSynthetic")
+            client.get_chat.return_value.invite_link=None
+            await bot.resolve_main_subscription_url(client)
+            self.assertEqual(bot.main_subscription_button().url,"https://t.me/bridge_test")
