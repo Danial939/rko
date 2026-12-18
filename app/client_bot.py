@@ -269,16 +269,62 @@ async def subscription_step(bot, uid, from_storefront):
         return "error"
 
 
-async def show_subscription_step(callback, step):
+# Resolved at startup from Telegram's current channel metadata; never log invites.
+_main_subscription_url = None
+
+
+def main_subscription_button(from_storefront=False):
+    if settings.main_subscription_invite!=settings.storefront_bridge_invite and settings.main_subscription_invite and re.fullmatch(r"https://t\.me/\+[A-Za-z0-9_-]+",settings.main_subscription_invite):
+        return InlineKeyboardButton(text="Подписаться на основной канал",url=settings.main_subscription_invite)
+    if _main_subscription_url:
+        return InlineKeyboardButton(text="Подписаться на основной канал",url=_main_subscription_url)
+    if _main_subscription_url is None and re.fullmatch(r"@[A-Za-z0-9_]{5,32}",settings.main_subscription_username):
+        return InlineKeyboardButton(text="Подписаться на основной канал",url="https://t.me/"+settings.main_subscription_username.lstrip("@"))
+    # A private channel without an available invitation can still be reached
+    # using the main-channel link in the public bridge, never its dedicated invite.
+    if from_storefront and re.fullmatch(r"https://t\.me/\+[A-Za-z0-9_-]+",settings.storefront_bridge_invite):
+        return InlineKeyboardButton(text="Основной канал — ссылка в переходнике",url=settings.storefront_bridge_invite)
+    if re.fullmatch(r"@[A-Za-z0-9_]{5,32}",settings.storefront_bridge_chat):
+        return InlineKeyboardButton(text="Основной канал — ссылка в переходнике",url="https://t.me/"+settings.storefront_bridge_chat.lstrip("@"))
+    return None
+
+
+async def resolve_main_subscription_url(bot):
+    global _main_subscription_url
+    try:
+        chat=await bot.get_chat(subscription_chat_id(settings.main_subscription_chat))
+        username=getattr(chat,"username",None)
+        invite=getattr(chat,"invite_link",None)
+        if username and re.fullmatch(r"[A-Za-z0-9_]{5,32}",username):
+            _main_subscription_url="https://t.me/"+username
+        elif invite and re.fullmatch(r"https://t\.me/\+[A-Za-z0-9_-]+",invite) and invite!=settings.storefront_bridge_invite:
+            _main_subscription_url=invite
+        else:
+            _main_subscription_url=""
+        log.info("Main subscription channel resolved: id=%s public=%s subscription_link=%s",
+                 chat.id,bool(username),bool(_main_subscription_url or settings.main_subscription_invite))
+    except Exception as exc:
+        _main_subscription_url=""
+        log.warning("Main subscription link lookup failed: %s",type(exc).__name__)
+
+
+async def show_subscription_step(callback, step, from_storefront):
     buttons=[]
+    if from_storefront and step in ("bridge","error"):
+        if re.fullmatch(r"https://t\.me/\+[A-Za-z0-9_-]+",settings.storefront_bridge_invite):
+            buttons.append([InlineKeyboardButton(text="Вступить в канал-переходник",url=settings.storefront_bridge_invite)])
+    if step in ("main","error"):
+        main=main_subscription_button(from_storefront)
+        if main and not any(row[0].url==main.url for row in buttons):
+            buttons.append([main])
     if step=="bridge":
         message="Шаг 1 из 2. Вступите в канал-переходник, затем вернитесь в бот и нажмите «Проверить подписку»."
-        buttons.append([InlineKeyboardButton(text="Вступить в канал",url=settings.storefront_bridge_invite)])
     elif step=="main":
-        message="Подпишитесь на основной канал, затем вернитесь в бот и нажмите «Проверить подписку»."
-        buttons.append([InlineKeyboardButton(text="Подписаться на основной канал",url="https://t.me/"+settings.main_subscription_username.lstrip("@"))])
+        message="Подпишитесь на основной канал, затем вернитесь в бот и нажмите «Проверить подписку». Ссылку на него также можно найти в канале-переходнике."
     else:
-        message="Не удалось проверить подписку. Попробуйте ещё раз чуть позже. Ваш выбор сохранён."
+        message=("Для связи с менеджером необходима подписка на канал-переходник и основной канал. " if from_storefront else
+                 "Для связи с менеджером необходима подписка на основной канал. ")
+        message+="Откройте каналы по кнопкам ниже, подпишитесь и вернитесь сюда. Ссылку на основной канал также можно найти в переходнике. Сейчас Telegram не подтвердил подписку; попробуйте проверить её ещё раз чуть позже. Ваш продукт сохранён."
     buttons.append([InlineKeyboardButton(text="Проверить подписку",callback_data=callback.data)])
     await callback.answer()
     await callback.message.answer(message,parse_mode=None,reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons))
@@ -349,7 +395,7 @@ async def intake(callback: CallbackQuery, owner_bot: Bot, owner_id: int, manager
     if settings.subscription_gate_enabled:
         step = await subscription_step(callback.bot,callback.from_user.id,from_storefront)
         if step != "verified":
-            await show_subscription_step(callback,step)
+            await show_subscription_step(callback,step,from_storefront)
             return
     confirmation=confirmation_text(offer) if offer else ""
     try:
@@ -519,6 +565,7 @@ async def run_client_bot(owner_bot):
                             # Whitelist reason labels, not raw Telegram errors or credentials.
                             reason=next((x for x in ("chat not found","bot is not a member","user not found","not enough rights","chat_admin_required") if x in str(exc).lower()),"unknown")
                             log.warning("Subscription gate readiness: %s failed: %s (%s)",label,type(exc).__name__,reason)
+                await resolve_main_subscription_url(client)
             _ready = True
             log.info("Client intake ready: @%s", BOT_USERNAME)
             await dispatcher.start_polling(client, handle_signals=False, handle_as_tasks=False, close_bot_session=False)
