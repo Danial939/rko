@@ -716,7 +716,7 @@ async def public_page(request):
 
 async def public_contact(request):
     ready = bool(settings.owner_telegram_id and client_bot.is_ready())
-    return web.json_response({"consultation_available": ready}, headers={"Cache-Control": "no-store"})
+    return web.json_response({"consultation_available": ready, **({"subscription_gate": True} if settings.subscription_gate_enabled else {})}, headers={"Cache-Control": "no-store"})
 
 
 async def public_offers(request):
@@ -729,11 +729,15 @@ async def public_offers(request):
         p = saved.get(o.id)
         if not p or not p["published"] or p["mode"] not in ("direct", "assisted"):
             continue
-        if p["mode"] == "assisted" and not client_bot.is_ready():
+        if (p["mode"] == "assisted" or settings.subscription_gate_enabled) and not client_bot.is_ready():
             continue
         url = effective_client_link(o,p) if p["mode"] == "direct" else f"https://t.me/{client_bot.BOT_USERNAME}?start=offer_{o.id}"
         if not url:
             continue
+        mode = p["mode"]
+        if settings.subscription_gate_enabled:
+            mode = "assisted"
+            url = f"https://t.me/{client_bot.BOT_USERNAME}?start=offer_{o.id}"
         is_loan=storefront_loan.is_loan(o.lead_type,o.name)
         if is_loan and storefront_loan.participation_conflict(storefront_loan.merge_explicit_crm_minima(storefront_loan.stored(p),getattr(o,"target_action",""))):
             continue
@@ -741,7 +745,7 @@ async def public_offers(request):
         from .storefront_ai import visible_benefits
         fields["benefits"]=visible_benefits(fields["benefits"])
         result.append({"id": o.id, "name": fields["public_title"] or o.name, "category": o.lead_type,
-            "description": p["description"], "mode": p["mode"], "url": url,
+            "description": p["description"], "mode": mode, "url": url,
             "provider": fields["provider"], "benefits": fields["benefits"], "conditions": fields["conditions"],
             "logo_url": f"/public/offers/{o.id}/logo" if fields["show_logo"] and card_logo(o,p) else "",
             "is_loan":is_loan, "loan_check":storefront_loan.participation_public(p,is_loan,getattr(o,"target_action","")), "contact_available":client_bot.is_ready()})

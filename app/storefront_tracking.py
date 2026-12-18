@@ -75,6 +75,8 @@ async def register_click(owner, oid, click_id, source):
         return url
 
 async def click(request):
+    if settings.subscription_gate_enabled:
+        raise web.HTTPNotFound()
     owner=settings.owner_telegram_id
     if not owner or request.content_length is None or request.content_length>512:
         raise web.HTTPBadRequest()
