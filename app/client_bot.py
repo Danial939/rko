@@ -38,6 +38,10 @@ async def init_intake():
             display_name VARCHAR(200), source VARCHAR(64), interest VARCHAR(40),
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )"""))
+        await conn.execute(text("""CREATE TABLE IF NOT EXISTS client_pending_selection (
+            telegram_id BIGINT PRIMARY KEY, offer_key TEXT NOT NULL, source TEXT NOT NULL,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )"""))
         await conn.execute(text("""CREATE TABLE IF NOT EXISTS client_requests (
             request_id VARCHAR(128) PRIMARY KEY, owner_id BIGINT NOT NULL,
             telegram_id BIGINT NOT NULL, username VARCHAR(80), display_name VARCHAR(200),
@@ -181,15 +185,99 @@ async def start(message: Message):
         if not offer:
             await message.answer("Это предложение больше недоступно. Нажмите /start, чтобы выбрать другой продукт.")
             return
+        if settings.subscription_gate_enabled:
+            await remember_selection(message.from_user.id,key,channel)
         await show_offer(message,offer,key,channel)
         return
-    source = normalize_source(source)
+    if settings.subscription_gate_enabled and source in ("","resume"):
+        pending = await pending_selection(message.from_user.id)
+        if pending:
+            key,channel = pending
+            offer = await published_offer(key)
+            if offer:
+                await show_offer(message,offer,key,channel)
+                return
+            await clear_selection(message.from_user.id,key)
+    web_source = source.startswith("web_")
+    source = normalize_source(source[4:] if web_source else source)
+    if web_source: source = "web_"+source
     await message.answer(
         INTRO+"\n\nВыберите интересующий продукт. При выборе мы сохраним ваш Telegram-контакт и интерес, чтобы менеджер мог ответить.",
         parse_mode="HTML",reply_markup=InlineKeyboardMarkup(inline_keyboard=[
             [InlineKeyboardButton(text=label, callback_data=f"intake:{key}:{source}")]
             for key, label in PRODUCTS.items()
         ]))
+
+async def remember_selection(uid, key, source):
+    async with db.engine.begin() as conn:
+        await conn.execute(text("""INSERT INTO client_pending_selection (telegram_id,offer_key,source)
+            VALUES (:uid,:key,:source) ON CONFLICT(telegram_id) DO UPDATE SET
+            offer_key=excluded.offer_key,source=excluded.source,updated_at=CURRENT_TIMESTAMP"""),
+            dict(uid=uid,key=key,source=source))
+
+
+async def pending_selection(uid):
+    async with db.Session() as session:
+        return (await session.execute(text("""SELECT offer_key,source FROM client_pending_selection
+            WHERE telegram_id=:uid AND updated_at>=datetime('now','-7 days')"""),dict(uid=uid))).first()
+
+
+async def clear_selection(uid, key):
+    async with db.engine.begin() as conn:
+        await conn.execute(text("DELETE FROM client_pending_selection WHERE telegram_id=:uid AND offer_key=:key"),
+                           dict(uid=uid,key=key))
+
+
+def gate_configuration_valid():
+    return (re.fullmatch(r"https://t\.me/\+[A-Za-z0-9_-]+",settings.storefront_bridge_invite)
+            and all(re.fullmatch(r"@[A-Za-z0-9_]{5,32}",chat) for chat in
+                    (settings.storefront_bridge_chat,settings.main_subscription_chat))
+            and settings.storefront_bridge_chat.lower()!=settings.main_subscription_chat.lower())
+
+
+async def subscription_admin(bot, chat):
+    member = await bot.get_chat_member(chat, bot.id)
+    return member.status in ("administrator","creator")
+
+
+def subscribed(member):
+    return member.status in ("member","administrator","creator") or (
+        member.status=="restricted" and getattr(member,"is_member",False) is True)
+
+
+async def subscription_step(bot, uid, from_storefront):
+    """Fail closed on any Telegram/configuration error; never assume membership."""
+    if not gate_configuration_valid():
+        return "error"
+    try:
+        chats = [(settings.storefront_bridge_chat,"bridge")] if from_storefront else []
+        chats.append((settings.main_subscription_chat,"main"))
+        for chat, step in chats:
+            if not await subscription_admin(bot,chat):
+                log.warning("Subscription check unavailable: bot is not admin (%s)",step)
+                return "error"
+            if not subscribed(await bot.get_chat_member(chat,uid)):
+                return step
+        return "verified"
+    except Exception as exc:
+        log.warning("Subscription check unavailable: %s",type(exc).__name__)
+        return "error"
+
+
+async def show_subscription_step(callback, step):
+    buttons=[]
+    if step=="bridge":
+        message="Шаг 1 из 2. Вступите в канал-переходник, затем вернитесь в бот и нажмите «Проверить подписку»."
+        buttons.append([InlineKeyboardButton(text="Вступить в канал",url=settings.storefront_bridge_invite)])
+    elif step=="main":
+        message="Подпишитесь на основной канал, затем вернитесь в бот и нажмите «Проверить подписку»."
+        buttons.append([InlineKeyboardButton(text="Подписаться на основной канал",url="https://t.me/"+settings.main_subscription_chat.lstrip("@"))])
+    else:
+        message="Не удалось проверить подписку. Попробуйте ещё раз чуть позже. Ваш выбор сохранён."
+    buttons.append([InlineKeyboardButton(text="Проверить подписку",callback_data=callback.data)])
+    await callback.answer()
+    await callback.message.answer(message,parse_mode=None,reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons))
+
 
 async def record_request(callback, owner_id, key, source, offer_id, product_name, confirmation="", terms_digest=""):
     user = callback.from_user
@@ -226,7 +314,8 @@ async def intake(callback: CallbackQuery, owner_bot: Bot, owner_id: int, manager
         return
     _, key, source = parts[:3]
     digest=parts[3] if len(parts)==4 else ""
-    source = normalize_source(source, "storefront" if key.startswith("offer_") else "direct")
+    from_storefront = key.startswith("offer_") or source.startswith("web_") or source=="storefront"
+    source = normalize_source(source[4:] if source.startswith("web_") else source, "storefront" if key.startswith("offer_") else "direct")
     offer = await published_offer(key) if key.startswith("offer_") else None
     if key in PRODUCTS:
         product, offer_id = PRODUCTS[key], None
@@ -239,6 +328,11 @@ async def intake(callback: CallbackQuery, owner_bot: Bot, owner_id: int, manager
     else:
         await callback.answer("Предложение недоступно", show_alert=True)
         return
+    if settings.subscription_gate_enabled:
+        step = await subscription_step(callback.bot,callback.from_user.id,from_storefront)
+        if step != "verified":
+            await show_subscription_step(callback,step)
+            return
     confirmation=confirmation_text(offer) if offer else ""
     try:
         created = await record_request(callback, owner_id, key, source, offer_id, product,confirmation,digest if offer else "")
@@ -251,6 +345,11 @@ async def intake(callback: CallbackQuery, owner_bot: Bot, owner_id: int, manager
         log.exception("Client intake database write failed")
         await callback.answer("Не удалось сохранить обращение. Попробуйте ещё раз.", show_alert=True)
         return
+    if settings.subscription_gate_enabled and offer:
+        try:
+            await clear_selection(callback.from_user.id,key)
+        except Exception as exc:
+            log.warning("Could not clear pending selection: %s",type(exc).__name__)
     await callback.answer("Обращение принято" if created else "Обращение уже принято")
     await callback.message.answer("Обращение принято. Напишите менеджеру — сообщение уже подготовлено.",
         parse_mode=None,reply_markup=manager_keyboard(manager_username,product,offer))
@@ -391,6 +490,14 @@ async def run_client_bot(owner_bot):
                 dispatcher.include_router(router)
             else:
                 dispatcher["manager_username"] = manager_username
+            if settings.subscription_gate_enabled:
+                try:
+                    valid = bool(gate_configuration_valid())
+                    bridge = valid and await subscription_admin(client,settings.storefront_bridge_chat)
+                    main = valid and await subscription_admin(client,settings.main_subscription_chat)
+                    log.info("Subscription gate admin readiness: bridge=%s main=%s",bridge,main)
+                except Exception as exc:
+                    log.warning("Subscription gate readiness check failed: %s",type(exc).__name__)
             _ready = True
             log.info("Client intake ready: @%s", BOT_USERNAME)
             await dispatcher.start_polling(client, handle_signals=False, handle_as_tasks=False, close_bot_session=False)

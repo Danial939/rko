@@ -6,6 +6,10 @@ class Settings(BaseSettings):
     bot_token: str = ""
     client_bot_token: str = ""
     manager_username: str = ""
+    subscription_gate_enabled: bool = False
+    storefront_bridge_chat: str = "@south_player"
+    main_subscription_chat: str = "@bank1r"
+    storefront_bridge_invite: str = ""
     owner_telegram_id: int | None = None
     database_url: str = "sqlite+aiosqlite:///data/rko_manager.db"
     timezone: str = "Europe/Moscow"

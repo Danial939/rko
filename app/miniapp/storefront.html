@@ -206,13 +206,15 @@ syncTheme();if(media.addEventListener)media.addEventListener("change",syncTheme)
 function kindMatches(x,key){if(!key)return true;const str=[x.category,x.name].join(" ");if(key==="rko"&&kinds.business.pattern.test(str))return false;return kinds[key].pattern.test(str);}
 function categories(){const active=document.activeElement;const focused=filters.contains(active)?active.textContent:null;filters.replaceChildren();const options=["",...new Set(items.map(x=>x.category).filter(Boolean))];if(kind){const b=node("button","",kinds[kind].label+" ×");b.type="button";b.setAttribute("aria-pressed","true");b.onclick=()=>{kind="";category="";categories();draw();};filters.append(b);}for(const name of options){const b=node("button","",name||"Все");b.type="button";b.setAttribute("aria-pressed",String(!kind&&name===category));b.onclick=()=>{kind="";category=name;categories();draw();};filters.append(b);}if(focused!==null){const next=[...filters.querySelectorAll("button")].find(b=>b.textContent===focused)||filters.querySelector("button[aria-pressed=true]");next?.focus({preventScroll:true});}}
 function empty(title,body){const el=node("div","empty");el.append(node("strong","",title),node("span","",body));return el;}
-function consultationLink(){return "https://t.me/clientrkobot?start="+encodeURIComponent(channel);}
+let subscriptionGate=false;
+function consultationLink(){return "https://t.me/clientrkobot?start="+encodeURIComponent((subscriptionGate?"web_":"")+channel);}
 async function loadContact(){
   try{
     const response=await fetch("/public/contact",{cache:"no-store",credentials:"omit"});
     if(!response.ok)return;
     const data=await response.json();
     consultationAvailable=data.consultation_available===true;
+    subscriptionGate=data.subscription_gate===true;
     document.getElementById("consultationLink").href=consultationLink();
     document.getElementById("consultation").hidden=!consultationAvailable;
     if(loaded&&!items.length)draw();
