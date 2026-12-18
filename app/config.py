@@ -9,6 +9,7 @@ class Settings(BaseSettings):
     subscription_gate_enabled: bool = False
     storefront_bridge_chat: str = "@south_player"
     main_subscription_chat: str = "@bank1r"
+    main_subscription_username: str = "@bank1r"
     storefront_bridge_invite: str = ""
     owner_telegram_id: int | None = None
     database_url: str = "sqlite+aiosqlite:///data/rko_manager.db"
