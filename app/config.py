@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     main_subscription_username: str = "@bank1r"
     main_subscription_invite: str = ""
     storefront_bridge_invite: str = ""
+    bridge_to_main_invite: str = ""
     owner_telegram_id: int | None = None
     database_url: str = "sqlite+aiosqlite:///data/rko_manager.db"
     timezone: str = "Europe/Moscow"

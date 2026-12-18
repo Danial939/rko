@@ -274,9 +274,9 @@ _main_subscription_url = None
 
 
 def main_subscription_button(from_storefront=False):
-    if settings.main_subscription_invite!=settings.storefront_bridge_invite and settings.main_subscription_invite and re.fullmatch(r"https://t\.me/\+[A-Za-z0-9_-]+",settings.main_subscription_invite):
+    if settings.main_subscription_invite not in (settings.storefront_bridge_invite,settings.bridge_to_main_invite) and settings.main_subscription_invite and re.fullmatch(r"https://t\.me/\+[A-Za-z0-9_-]+",settings.main_subscription_invite):
         return InlineKeyboardButton(text="Подписаться на основной канал",url=settings.main_subscription_invite)
-    if _main_subscription_url:
+    if _main_subscription_url and _main_subscription_url not in (settings.storefront_bridge_invite,settings.bridge_to_main_invite):
         return InlineKeyboardButton(text="Подписаться на основной канал",url=_main_subscription_url)
     if _main_subscription_url is None and re.fullmatch(r"@[A-Za-z0-9_]{5,32}",settings.main_subscription_username):
         return InlineKeyboardButton(text="Подписаться на основной канал",url="https://t.me/"+settings.main_subscription_username.lstrip("@"))
@@ -297,7 +297,7 @@ async def resolve_main_subscription_url(bot):
         invite=getattr(chat,"invite_link",None)
         if username and re.fullmatch(r"[A-Za-z0-9_]{5,32}",username):
             _main_subscription_url="https://t.me/"+username
-        elif invite and re.fullmatch(r"https://t\.me/\+[A-Za-z0-9_-]+",invite) and invite!=settings.storefront_bridge_invite:
+        elif invite and re.fullmatch(r"https://t\.me/\+[A-Za-z0-9_-]+",invite) and invite not in (settings.storefront_bridge_invite,settings.bridge_to_main_invite):
             _main_subscription_url=invite
         else:
             _main_subscription_url=""
@@ -309,6 +309,24 @@ async def resolve_main_subscription_url(bot):
 
 
 async def show_subscription_step(callback, step, from_storefront):
+    # The second invite belongs to the bridge post, not the bot:
+    # opening it here would misattribute joins to the bridge.
+    if from_storefront and settings.bridge_to_main_invite:
+        buttons=[]
+        if step=="main" and re.fullmatch(r"@[A-Za-z0-9_]{5,32}",settings.storefront_bridge_chat):
+            buttons.append([InlineKeyboardButton(text="Открыть канал-переходник",url="https://t.me/"+settings.storefront_bridge_chat.lstrip("@"))])
+        elif re.fullmatch(r"https://t\.me/\+[A-Za-z0-9_-]+",settings.storefront_bridge_invite):
+            buttons.append([InlineKeyboardButton(text="Вступить в канал-переходник",url=settings.storefront_bridge_invite)])
+        if step=="main":
+            message="Шаг 2 из 2. Откройте канал-переходник, найдите ссылку на основной канал и подпишитесь. Вернитесь в бот и нажмите «Проверить подписку»."
+        else:
+            message="1. Вступите в канал-переходник по кнопке ниже.\n2. Внутри канала откройте ссылку на основной канал и подпишитесь.\n3. Вернитесь сюда и нажмите «Проверить подписку»."
+            if step=="error":
+                message+="\n\nTelegram пока не подтвердил подписку. Ваш продукт сохранён; попробуйте проверить ещё раз чуть позже."
+        buttons.append([InlineKeyboardButton(text="Проверить подписку",callback_data=callback.data)])
+        await callback.answer()
+        await callback.message.answer(message,parse_mode=None,reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons))
+        return
     buttons=[]
     if from_storefront and step in ("bridge","error"):
         if re.fullmatch(r"https://t\.me/\+[A-Za-z0-9_-]+",settings.storefront_bridge_invite):

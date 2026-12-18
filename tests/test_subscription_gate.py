@@ -11,7 +11,7 @@ class SubscriptionTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         config = patch.multiple(bot.settings, subscription_gate_enabled=True,
             storefront_bridge_chat="@bridge_test",main_subscription_chat="@main_test",main_subscription_username="@main_test",
-            storefront_bridge_invite="https://t.me/+SyntheticInvite",main_subscription_invite="")
+            storefront_bridge_invite="https://t.me/+SyntheticInvite",main_subscription_invite="",bridge_to_main_invite="")
         config.start()
         self.addCleanup(config.stop)
         link=patch.object(bot,"_main_subscription_url",None)
@@ -151,3 +151,18 @@ class SubscriptionTests(unittest.IsolatedAsyncioTestCase):
             client.get_chat.return_value.invite_link=None
             await bot.resolve_main_subscription_url(client)
             self.assertEqual(bot.main_subscription_button().url,"https://t.me/bridge_test")
+
+    async def test_storefront_routes_via_bridge_post_only(self):
+        callback=SimpleNamespace(data="intake:offer_12:threads:0123456789ab",answer=AsyncMock(),
+            message=SimpleNamespace(answer=AsyncMock()))
+        with patch.object(bot.settings,"bridge_to_main_invite","https://t.me/+ReservedMain"),patch.object(bot,"_main_subscription_url","https://t.me/+ReservedMain"):
+            for step in ("bridge","error","main"):
+                await bot.show_subscription_step(callback,step,True)
+                kb=callback.message.answer.await_args.kwargs["reply_markup"].inline_keyboard
+                self.assertEqual(len(kb),2)
+                self.assertEqual(kb[0][0].url,"https://t.me/bridge_test" if step=="main" else "https://t.me/+SyntheticInvite")
+                self.assertEqual(kb[1][0].callback_data,callback.data)
+                self.assertIn("основной канал",callback.message.answer.await_args.args[0])
+            await bot.show_subscription_step(callback,"error",False)
+            kb=callback.message.answer.await_args.kwargs["reply_markup"].inline_keyboard
+            self.assertNotIn(kb[0][0].url,("https://t.me/+SyntheticInvite","https://t.me/+ReservedMain"))
