@@ -230,13 +230,18 @@ async def clear_selection(uid, key):
 
 def gate_configuration_valid():
     return (re.fullmatch(r"https://t\.me/\+[A-Za-z0-9_-]+",settings.storefront_bridge_invite)
-            and all(re.fullmatch(r"@[A-Za-z0-9_]{5,32}",chat) for chat in
+            and all(re.fullmatch(r"(?:@[A-Za-z0-9_]{5,32}|-100[0-9]{5,15})",chat) for chat in
                     (settings.storefront_bridge_chat,settings.main_subscription_chat))
+            and re.fullmatch(r"@[A-Za-z0-9_]{5,32}",settings.main_subscription_username)
             and settings.storefront_bridge_chat.lower()!=settings.main_subscription_chat.lower())
 
 
+def subscription_chat_id(chat):
+    return int(chat) if chat.startswith("-100") else chat
+
+
 async def subscription_admin(bot, chat):
-    member = await bot.get_chat_member(chat, bot.id)
+    member = await bot.get_chat_member(subscription_chat_id(chat), bot.id)
     return member.status in ("administrator","creator")
 
 
@@ -256,7 +261,7 @@ async def subscription_step(bot, uid, from_storefront):
             if not await subscription_admin(bot,chat):
                 log.warning("Subscription check unavailable: bot is not admin (%s)",step)
                 return "error"
-            if not subscribed(await bot.get_chat_member(chat,uid)):
+            if not subscribed(await bot.get_chat_member(subscription_chat_id(chat),uid)):
                 return step
         return "verified"
     except Exception as exc:
@@ -271,12 +276,25 @@ async def show_subscription_step(callback, step):
         buttons.append([InlineKeyboardButton(text="Вступить в канал",url=settings.storefront_bridge_invite)])
     elif step=="main":
         message="Подпишитесь на основной канал, затем вернитесь в бот и нажмите «Проверить подписку»."
-        buttons.append([InlineKeyboardButton(text="Подписаться на основной канал",url="https://t.me/"+settings.main_subscription_chat.lstrip("@"))])
+        buttons.append([InlineKeyboardButton(text="Подписаться на основной канал",url="https://t.me/"+settings.main_subscription_username.lstrip("@"))])
     else:
         message="Не удалось проверить подписку. Попробуйте ещё раз чуть позже. Ваш выбор сохранён."
     buttons.append([InlineKeyboardButton(text="Проверить подписку",callback_data=callback.data)])
     await callback.answer()
     await callback.message.answer(message,parse_mode=None,reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons))
+
+
+@router.message(F.chat.type == "private", F.forward_origin)
+async def channel_identity(message: Message):
+    """Owner-only helper: forward a channel post to discover its numeric chat ID."""
+    if not settings.owner_telegram_id or message.from_user.id != settings.owner_telegram_id:
+        return
+    origin=message.forward_origin
+    chat=getattr(origin,"chat",None)
+    if getattr(chat,"type",None) not in ("channel","supergroup"):
+        await message.answer("Перешлите сообщение из нужного канала, не копируя текст.")
+        return
+    await message.answer(f"Chat ID: {chat.id}",parse_mode=None)
 
 
 async def record_request(callback, owner_id, key, source, offer_id, product_name, confirmation="", terms_digest=""):
@@ -491,13 +509,16 @@ async def run_client_bot(owner_bot):
             else:
                 dispatcher["manager_username"] = manager_username
             if settings.subscription_gate_enabled:
-                try:
-                    valid = bool(gate_configuration_valid())
-                    bridge = valid and await subscription_admin(client,settings.storefront_bridge_chat)
-                    main = valid and await subscription_admin(client,settings.main_subscription_chat)
-                    log.info("Subscription gate admin readiness: bridge=%s main=%s",bridge,main)
-                except Exception as exc:
-                    log.warning("Subscription gate readiness check failed: %s",type(exc).__name__)
+                if not gate_configuration_valid():
+                    log.warning("Subscription gate configuration invalid")
+                else:
+                    for label,chat in (("bridge",settings.storefront_bridge_chat),("main",settings.main_subscription_chat)):
+                        try:
+                            log.info("Subscription gate admin readiness: %s=%s",label,await subscription_admin(client,chat))
+                        except Exception as exc:
+                            # Whitelist reason labels, not raw Telegram errors or credentials.
+                            reason=next((x for x in ("chat not found","bot is not a member","user not found","not enough rights","chat_admin_required") if x in str(exc).lower()),"unknown")
+                            log.warning("Subscription gate readiness: %s failed: %s (%s)",label,type(exc).__name__,reason)
             _ready = True
             log.info("Client intake ready: @%s", BOT_USERNAME)
             await dispatcher.start_polling(client, handle_signals=False, handle_as_tasks=False, close_bot_session=False)

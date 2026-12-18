@@ -10,7 +10,7 @@ from app import client_bot as bot, storefront, storefront_tracking
 class SubscriptionTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         config = patch.multiple(bot.settings, subscription_gate_enabled=True,
-            storefront_bridge_chat="@bridge_test",main_subscription_chat="@main_test",
+            storefront_bridge_chat="@bridge_test",main_subscription_chat="@main_test",main_subscription_username="@main_test",
             storefront_bridge_invite="https://t.me/+SyntheticInvite")
         config.start()
         self.addCleanup(config.stop)
@@ -99,3 +99,11 @@ class SubscriptionTests(unittest.IsolatedAsyncioTestCase):
         from aiohttp.web import HTTPNotFound
         with self.assertRaises(HTTPNotFound):
             await storefront_tracking.click(None)
+
+    async def test_numeric_bridge_chat(self):
+        client=self.fake_bot()
+        client.get_chat_member.side_effect=None
+        client.get_chat_member.return_value=SimpleNamespace(status="administrator")
+        with patch.object(bot.settings,"storefront_bridge_chat","-1001234567890"):
+            self.assertEqual(await bot.subscription_step(client,200,True),"verified")
+            self.assertEqual(client.get_chat_member.await_args_list[0].args,(-1001234567890,100))
