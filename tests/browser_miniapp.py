@@ -188,6 +188,12 @@ def main():
                 expect(page.get_by_role("dialog")).to_be_hidden()
                 expect(edit).to_be_focused()
                 assert not page.locator("#view").evaluate("(el)=>el.inert")
+            page.locator("#quickRkoUrl").fill("https://example.test/private/offer")
+            page.locator("#quickRkoPrepare").click()
+            expect(page.locator("#partner_url")).to_have_value("https://example.test/private/offer")
+            expect(page.locator("#referral_url")).to_have_value("")
+            expect(page.locator('[data-group="platform"] [data-pk="Альфа-Банк"]')).to_be_visible()
+            page.keyboard.press("Escape")
             page.locator("#quickRkoUrl").fill("https://rko-group.ru/lk/offer/42257f58-a38d-4219-9bd6-efc8bee5e80a")
             expect(page.locator("#previewDescription")).to_have_text("Короткое описание")
             expect(page.locator("#publicAdvanced")).not_to_have_attribute("open","")
@@ -212,6 +218,9 @@ def main():
             expect(page.locator("#sheetTitle")).to_contain_text("Тестовый оффер 12")
             page.locator("#publicAdvanced summary").first.click()
             page.locator("#publicTitle").fill("Клиентское название")
+            page.locator("#publicSource").fill("")
+            page.locator("#publicBenefits").fill("Первый\nВторой\nТретий\nЧетвёртый\nПятый")
+            expect(page.locator("#previewBenefits li")).to_have_count(5)
             page.locator('[data-group="publicMode"] [data-pk="По ссылке"]').click()
             page.locator("#publicClientUrl").fill("https://example.test/customer12")
             page.locator("#publicPublish").click()
@@ -220,6 +229,8 @@ def main():
             assert cards[11]["published"] is True and cards[11]["public_title"] == "Клиентское название"
             assert cards[0]["published"] is False
             assert cards[11]["client_url"] == "https://example.test/customer12"
+            assert cards[11]["conditions_confirmed"] is True
+            assert len(cards[11]["benefits"]) == 5
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth+1")
             page.locator('[data-tab="leads"]').click()
             expect(page.locator("#title")).to_have_text("Лиды")
