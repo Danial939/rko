@@ -13,7 +13,7 @@ ORIGIN = "https://storefront.test"
 PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aFGsAAAAASUVORK5CYII=")
 OFFERS = [
     dict(id=1, name="Дебетовая карта", provider="Тестовый банк", category="Карты",
-         description="Демонстрационная карточка для тестов.", benefits=["Условия на сайте банка"],
+         description="Демонстрационная карточка для тестов.", benefits=["Условия на сайте банка", "Преимущество 2", "Преимущество 3", "Преимущество 4", "Длинное преимущество номер пять, которое должно полностью переноситься на следующую строку"],
          conditions="Проверьте тариф перед оформлением.", logo_url="/public/offers/1/logo",
          mode="direct", url="https://partner.test/card"),
     dict(id=2, name="Расчётный счёт для малого бизнеса с длинным названием",
@@ -43,8 +43,8 @@ def check_card_alignment(page):
     for i, a in enumerate(rows):
         assert a["buttonHeight"] >= 44, ("Small CTA",a)
         for b in rows[i+1:]:
+            assert abs(a["height"]-b["height"]) < 2, ("Unequal card height",a,b)
             if abs(a["top"]-b["top"]) < 2:
-                assert abs(a["height"]-b["height"]) < 2, ("Unequal card height",a,b)
                 assert abs(a["width"]-b["width"]) < 2, ("Unequal card width",a,b)
                 assert abs(a["bottom"]-b["bottom"]) < 2, ("CTA baseline",a,b)
 

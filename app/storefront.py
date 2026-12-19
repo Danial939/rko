@@ -628,7 +628,7 @@ async def admin_save(request):
     from .storefront_sources import rko_offer_uuid
     raw_client_url = data.get("client_url", previous.get("client_url", ""))
     if not isinstance(raw_client_url,str) or (raw_client_url and not client_link(raw_client_url)):
-        return web.json_response({"error":"Введите клиентскую HTTPS-ссылку, не ссылку на личный кабинет RKO"},status=400)
+        return web.json_response({"error":"Введите клиентскую HTTPS-ссылку, не ссылку на личный кабинет"},status=400)
     raw_rko_url = data.get("rko_url", previous.get("rko_uuid", ""))
     if not isinstance(raw_rko_url,str) or (raw_rko_url and not rko_offer_uuid(raw_rko_url)):
         return web.json_response({"error":"Некорректная ссылка на оффер RKO Group"},status=400)
@@ -661,8 +661,8 @@ async def admin_save(request):
         return web.json_response({"error":"Сверьте требования предложения и отметьте проверку"},status=400)
     if published and not fields["public_title"]:
         return web.json_response({"error": "Для публикации нужно отдельное название для клиента"}, status=400)
-    if published and not source_url and not rko_uuid:
-        return web.json_response({"error": "Для публикации укажите официальный источник условий"}, status=400)
+    if published and not source_url and not rko_uuid and data.get("conditions_confirmed") is not True:
+        return web.json_response({"error": "Подтвердите проверку условий у поставщика или укажите источник"}, status=400)
     if published and mode == "assisted" and not client_bot.is_ready():
         return web.json_response({"error": "Клиентский бот пока не запущен"}, status=400)
     if published and (not description.strip() or (mode == "direct" and not effective_client_link(offer, {"client_url":client_url}))):
@@ -742,8 +742,7 @@ async def public_offers(request):
         if is_loan and storefront_loan.participation_conflict(storefront_loan.merge_explicit_crm_minima(storefront_loan.stored(p),getattr(o,"target_action",""))):
             continue
         fields = card_fields(p)
-        from .storefront_ai import visible_benefits
-        fields["benefits"]=visible_benefits(fields["benefits"])
+        # Published, owner-reviewed benefits must match the saved card exactly.
         result.append({"id": o.id, "name": fields["public_title"] or o.name, "category": o.lead_type,
             "description": p["description"], "mode": mode, "url": url,
             "provider": fields["provider"], "benefits": fields["benefits"], "conditions": fields["conditions"],

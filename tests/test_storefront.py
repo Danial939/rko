@@ -43,6 +43,33 @@ class StorefrontTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status, 400)
         self.assertIn("название", json.loads(response.text)["error"])
 
+    async def test_publish_manual_other_partner_without_rko_or_source_url(self):
+        class Request(dict):
+            match_info = {"id": "1"}
+        req = Request(uid=101)
+        benefits = ["Заявка онлайн", "Бесплатное обслуживание", "Пятый пункт", "Четвёртый пункт", "Ещё одно преимущество"]
+        body = {"published": True, "public_title": "Карта", "description": "Условия проверены",
+                "mode": "direct", "benefits": benefits}
+        req.json = AsyncMock(return_value=body)
+        offer = SimpleNamespace(id=1, active=True, platform="Альфа-Банк", name="Карта",
+                                lead_type="Карты", referral_url="https://example.test/card")
+        engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+        try:
+            with patch.object(storefront.db, "engine", engine), patch.object(storefront.db, "Session", async_sessionmaker(engine)), patch.object(storefront.db, "get_offer", AsyncMock(return_value=offer)), patch.object(storefront.db, "list_offers", AsyncMock(return_value=[offer])), patch.object(storefront.settings, "owner_telegram_id", 101), patch.object(storefront.settings, "subscription_gate_enabled", False), patch("app.rko_group.offer_detail", AsyncMock()) as detail:
+                await storefront.init_storefront()
+                self.assertEqual((await storefront.admin_save(req)).status, 400)
+                body["conditions_confirmed"] = True
+                self.assertEqual((await storefront.admin_save(req)).status, 200)
+                row = (await storefront.rows(101))[1]
+                self.assertEqual(row["rko_uuid"], "")
+                self.assertEqual(row["source_url"], "")
+                self.assertEqual(row["source_checked"], "")
+                data = json.loads((await storefront.public_offers(None)).text)
+                self.assertEqual(data[0]["benefits"], benefits)
+                detail.assert_not_awaited()
+        finally:
+            await engine.dispose()
+
     def test_https_links(self):
         for value in ("javascript:alert(1)", "http://example.test", "https://user:pass@example.test", "//example.test", ""):
             self.assertEqual(storefront.safe_url(value), "")
