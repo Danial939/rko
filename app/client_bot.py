@@ -17,7 +17,8 @@ from .models import Lead, OfferTemplate
 
 from . import database as db
 from .config import settings
-from .storefront_analytics import normalize_source, source_label
+from .storefront_analytics import normalize_source, source_label, SOURCES
+from .lead_magnets import SCREENS, GUIDE_INTERESTS
 
 router = Router()
 log = logging.getLogger(__name__)
@@ -174,9 +175,42 @@ async def show_offer(message,offer,key,source):
         await message.answer(content[start:start+1700],parse_mode=None)
     await message.answer(consent,parse_mode=None,reply_markup=keyboard)
 
+def guide_keyboard(page, source):
+    _, navigation, request_key = SCREENS[page]
+    buttons = []
+    if request_key:
+        buttons.append([InlineKeyboardButton(text="Обсудить с менеджером · отправить контакт",
+            callback_data=f"intake:{request_key}:{source}")])
+    buttons.extend([[InlineKeyboardButton(text=label,callback_data=f"guide:{target}:{source}")]
+                    for label,target in navigation])
+    return InlineKeyboardMarkup(inline_keyboard=buttons)
+
+
+async def show_guide(message, page, source):
+    await message.answer(SCREENS[page][0], parse_mode=None,
+                         reply_markup=guide_keyboard(page,source))
+
+
+@router.callback_query(F.data.startswith("guide:"))
+async def guide_navigation(callback: CallbackQuery):
+    if not callback.message or callback.message.chat.type != "private":
+        await callback.answer()
+        return
+    parts = (callback.data or "").split(":")
+    if len(parts)!=3 or parts[1] not in SCREENS or (parts[2] not in SOURCES and not (parts[2].startswith("web_") and parts[2][4:] in SOURCES)):
+        await callback.answer("Откройте гайд снова через /start guide",show_alert=True)
+        return
+    await callback.answer()
+    await show_guide(callback.message,parts[1],parts[2])
+
+
 @router.message(CommandStart(), F.chat.type == "private")
 async def start(message: Message):
     source = (message.text or "").partition(" ")[2].strip()
+    if source == "guide" or source.startswith("guide_"):
+        channel = normalize_source(source[6:] if source.startswith("guide_") else "")
+        await show_guide(message,"home",channel)
+        return
     if source.startswith("offer_"):
         match = re.fullmatch(r"(offer_[1-9][0-9]{0,11})(?:_([a-z]{1,15}))?", source)
         key = match.group(1) if match else ""
@@ -202,11 +236,11 @@ async def start(message: Message):
     source = normalize_source(source[4:] if web_source else source)
     if web_source: source = "web_"+source
     await message.answer(
-        INTRO+"\n\nВыберите интересующий продукт. При выборе мы сохраним ваш Telegram-контакт и интерес, чтобы менеджер мог ответить.",
+        INTRO+"\n\nВыберите интересующий продукт. При выборе мы сохраним ваш Telegram-контакт и интерес, чтобы менеджер мог ответить. Бесплатные гайды можно читать без отправки обращения.",
         parse_mode="HTML",reply_markup=InlineKeyboardMarkup(inline_keyboard=[
             [InlineKeyboardButton(text=label, callback_data=f"intake:{key}:{source}")]
             for key, label in PRODUCTS.items()
-        ]))
+        ]+[[InlineKeyboardButton(text="Бесплатные гайды",callback_data=f"guide:home:{source}")]]))
 
 async def remember_selection(uid, key, source):
     async with db.engine.begin() as conn:
@@ -401,6 +435,8 @@ async def intake(callback: CallbackQuery, owner_bot: Bot, owner_id: int, manager
     offer = await published_offer(key) if key.startswith("offer_") else None
     if key in PRODUCTS:
         product, offer_id = PRODUCTS[key], None
+    elif key in GUIDE_INTERESTS:
+        product, offer_id = GUIDE_INTERESTS[key], None
     elif offer:
         if digest!=offer.digest:
             await callback.answer("Условия обновились. Ознакомьтесь с ними ещё раз.")
@@ -415,7 +451,7 @@ async def intake(callback: CallbackQuery, owner_bot: Bot, owner_id: int, manager
         if step != "verified":
             await show_subscription_step(callback,step,from_storefront)
             return
-    confirmation=confirmation_text(offer) if offer else ""
+    confirmation=confirmation_text(offer) if offer else ("Запрошена консультация из бесплатного гайда; не заявка на банковский продукт." if key in GUIDE_INTERESTS else "")
     try:
         created = await record_request(callback, owner_id, key, source, offer_id, product,confirmation,digest if offer else "")
         if created and offer_id:
@@ -441,14 +477,14 @@ async def intake(callback: CallbackQuery, owner_bot: Bot, owner_id: int, manager
             await owner_bot.send_message(owner_id,
                 f"Новое обращение\nИмя: {user.full_name}\nTelegram: @{user.username or 'не указан'}\n"
                 f"ID: {user.id}\nПродукт: {product}\nИсточник: {source_label(source)}\n"
-                +("Подтверждение клиента: "+confirmation+"\nТребования к заявке: "+"; ".join(offer_requirements({k:v for k,v in offer.check.items() if k not in ("borrower","offer_notes")},offer.loan)) if confirmation else "Требования: необходимо уточнить"), parse_mode=None)
+                +("Подтверждение клиента: "+confirmation+"\nТребования к заявке: "+"; ".join(offer_requirements({k:v for k,v in offer.check.items() if k not in ("borrower","offer_notes")},offer.loan)) if offer and confirmation else ("Комментарий: "+confirmation if confirmation else "Требования: необходимо уточнить")), parse_mode=None)
         except Exception:
             log.exception("Intake saved; owner notification failed")
 
 
 async def list_requests(owner):
     async with db.Session() as session:
-        result = await session.execute(text("""SELECT request_id, telegram_id, username, display_name, source,
+        result = await session.execute(text("""SELECT request_id, telegram_id, username, display_name, source, interest,
             product_name, offer_id, created_at, status, lead_id, handled_at, confirmation FROM client_requests WHERE owner_id=:owner
             ORDER BY created_at DESC, request_id DESC LIMIT 100"""), {"owner": owner})
         return [dict(row) for row in result.mappings()]
@@ -476,6 +512,8 @@ async def convert_request(owner, request_id, offer_id):
             raise ValueError("Обращение не найдено")
         row = (await session.execute(text("""SELECT * FROM client_requests
             WHERE owner_id=:owner AND request_id=:rid"""), params)).mappings().one()
+        if row["interest"] == "guide_partner":
+            raise ValueError("Запрос на партнёрство не является заявкой клиента на финансовый продукт")
         if row["lead_id"]:
             existing = await session.scalar(select(Lead).where(Lead.id == row["lead_id"], Lead.owner_id == owner))
             if existing is None:

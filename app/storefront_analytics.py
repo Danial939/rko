@@ -76,7 +76,10 @@ async def report(request):
         counts = (await session.execute(text("""SELECT source, event, SUM(count) AS count FROM storefront_daily
             WHERE owner_id=:owner AND day>=:start GROUP BY source,event"""),dict(owner=owner,start=start))).mappings().all()
         requests = (await session.execute(text("""SELECT source, COUNT(*) AS count FROM client_requests
-            WHERE owner_id=:owner AND created_at>=:start GROUP BY source"""),dict(owner=owner,start=start))).mappings().all()
+            WHERE owner_id=:owner AND created_at>=:start AND COALESCE(interest,'')!='guide_partner' GROUP BY source"""),dict(owner=owner,start=start))).mappings().all()
+        guides = (await session.execute(text("""SELECT source, interest, COUNT(*) AS count FROM client_requests
+            WHERE owner_id=:owner AND created_at>=:start AND interest IN ('guide_partner','guide_rko')
+            GROUP BY source,interest"""),dict(owner=owner,start=start))).mappings().all()
     result = {source: {"source":source,"views":0,"clicks":0,"requests":0} for source in SOURCES}
     for row in counts:
         source = normalize_source(row["source"],"other")
@@ -84,4 +87,9 @@ async def report(request):
         result[source][field] += int(row["count"])
     for row in requests:
         result[normalize_source(row["source"],"other")]["requests"] += int(row["count"])
-    return web.json_response({"days":30,"sources":list(result.values())},headers={"Cache-Control":"no-store"})
+    guide_requests = {source: {"source":source,"partner":0,"rko":0} for source in SOURCES}
+    for row in guides:
+        source = normalize_source(row["source"],"other")
+        field = "partner" if row["interest"]=="guide_partner" else "rko"
+        guide_requests[source][field] += int(row["count"])
+    return web.json_response({"days":30,"sources":list(result.values()),"guide_requests":list(guide_requests.values())},headers={"Cache-Control":"no-store"})
