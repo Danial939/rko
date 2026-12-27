@@ -3,7 +3,7 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 from aiogram import Bot, Dispatcher, F, Router
 from aiogram.client.default import DefaultBotProperties
-from aiogram.filters import Command, CommandStart, StateFilter
+from aiogram.filters import Command, CommandStart, StateFilter, Filter
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, InlineKeyboardButton as Btn, InlineKeyboardMarkup as KB, KeyboardButton, Message, ReplyKeyboardMarkup
@@ -22,7 +22,20 @@ class LeadForm(StatesGroup):
 class EditForm(StatesGroup):
     value=State()
 
-def allowed(uid): return settings.owner_telegram_id is None or uid==settings.owner_telegram_id
+def allowed(uid): return bool(settings.owner_telegram_id and uid==settings.owner_telegram_id)
+
+
+class OwnerPrivate(Filter):
+    """The CRM bot must never expose private records in a group or to another user."""
+    async def __call__(self, event):
+        user = getattr(event, "from_user", None)
+        chat = getattr(event, "chat", None) or getattr(getattr(event, "message", None), "chat", None)
+        return bool(user and chat and chat.type == "private" and chat.id == user.id and allowed(user.id))
+
+
+router.message.filter(OwnerPrivate())
+router.callback_query.filter(OwnerPrivate())
+
 def menu(): return ReplyKeyboardMarkup(keyboard=[[KeyboardButton(text="➕ Новый лид"),KeyboardButton(text="🎯 Офферы")],[KeyboardButton(text="📋 Лиды"),KeyboardButton(text="📊 Аналитика")],[KeyboardButton(text="🤖 Джарвис"),KeyboardButton(text="⏰ Срочно")],[KeyboardButton(text="ℹ️ Помощь")]],resize_keyboard=True)
 def picker(items,prefix): return KB(inline_keyboard=[[Btn(text=x,callback_data=f"{prefix}:{i}")] for i,x in enumerate(items)])
 NAV={"➕ Новый лид","🎯 Офферы","🗂 Офферы","📋 Лиды","📋 Таблица","📊 Аналитика","⏰ Срочно","ℹ️ Помощь","🧩 В работе","В работе","🪄 ИИ","✨ ИИ","🤖 Джарвис","ИИ"}
