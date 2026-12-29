@@ -5,6 +5,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     bot_token: str = ""
     client_bot_token: str = ""
+    rko_news_enabled: bool = False
     manager_username: str = ""
     subscription_gate_enabled: bool = False
     storefront_bridge_chat: str = "@south_player"
